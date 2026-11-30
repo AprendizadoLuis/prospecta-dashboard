@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Novo cronograma · {{ client.name }} | Social media{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% macro val(name, default) -%}
+{{ form.get(name) if form else default }}
+{%- endmacro %}
+
+{% macro person_select(name, label, value, hint="") %}
+<div class="sm-field">
+    <label for="g-{{ name }}" class="form-label">{{ label }}</label>
+    <select id="g-{{ name }}" name="{{ name }}" class="form-select">
+        <option value="">—</option>
+        {% set chosen = form.get(name) if form else value %}
+        {% for user in users %}
+        <option value="{{ user.id }}" {% if chosen == user.id %}selected{% endif %}>{{ user.name }}</option>
+        {% endfor %}
+    </select>
+    {% if hint %}<small class="text-muted">{{ hint }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="tasks-page sm-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">CLIENTE</span>
+            <h1>{{ client.name }}</h1>
+            <p>Novo cronograma: o sistema cria o mês com as peças em Pauta e as tarefas do playbook.</p>
+        </div>
+    </div>
+
+    {% include "components/client_tabs.html" %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% endif %}
+
+    <form method="POST" class="sm-generate" data-generate-form>
+
+        <section class="sm-panel">
+            <h2>Mês</h2>
+            <div class="sm-grid">
+                <div class="sm-field">
+                    <label for="g-competence" class="form-label">Competência *</label>
+                    <input id="g-competence" type="month" name="competence" class="form-control" value="{{ val('competence', competence) }}" required data-existing="{{ existing|join(',') }}">
+                    <small class="text-muted" data-existing-warning hidden>Este cliente já tem cronograma neste mês.</small>
+                </div>
+                <div class="sm-field sm-check-field">
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" name="duplicate" value="1" {% if form and form.get('duplicate') %}checked{% endif %} data-duplicate>
+                        <span class="form-check-label">Duplicar o mês anterior como base</span>
+                    </label>
+                    <small class="text-muted">Copia formatos, pilares, títulos, CTAs e pessoas das peças do mês anterior, nos mesmos dias da semana (2ª terça → 2ª terça). Legendas, roteiros e links não são copiados.</small>
+                </div>
+            </div>
+        </section>
+
+        <section class="sm-panel" data-counts-panel>
+            <h2>Peças</h2>
+            <div class="sm-grid sm-grid-4">
+                {% for key, label in social_formats.items() %}
+                <div class="sm-field">
+                    <label for="g-count-{{ key }}" class="form-label">{{ label }}</label>
+                    <input id="g-count-{{ key }}" type="number" min="0" max="60" name="count_{{ key }}" class="form-control" value="{{ val('count_' ~ key, settings.counts[key]) }}">
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="sm-field">
+                <span class="form-label d-block">Dias de postagem</span>
+                <div class="sm-weekdays">
+                    {% set chosen_days = (form.getlist('weekdays')|map('int')|list) if form else settings.weekdays %}
+                    {% for number, name in weekday_names.items() %}
+                    <label class="sm-weekday">
+                        <input type="checkbox" name="weekdays" value="{{ number }}" {% if number in chosen_days %}checked{% endif %}>
+                        <span>{{ name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="sm-grid">
+                <div class="sm-field">
+                    <label for="g-time" class="form-label">Horário</label>
+                    <input id="g-time" type="time" name="post_time" class="form-control" value="{{ val('post_time', settings.post_time) }}">
+                </div>
+            </div>
+            <p class="sm-hint">As peças são distribuídas pelos dias escolhidos, intercalando os formatos, e recebem os códigos CRIATIVO 1, 2, 3... do mês.</p>
+        </section>
+
+        <section class="sm-panel">
+            <h2>Pessoas</h2>
+            <div class="sm-grid">
+                {{ person_select("owner_id", "Social media responsável", settings.owner_id, "Padrão: responsável pelo Social media no cadastro do cliente. Recebe as tarefas do playbook.") }}
+                {{ person_select("approver_id", "Aprovador interno", settings.approver_id, "Padrão do módulo (Ester).") }}
+                {{ person_select("designer_id", "Designer", settings.designer_id) }}
+                {{ person_select("editor_id", "Editor de vídeo", settings.editor_id) }}
+            </div>
+        </section>
+
+        <section class="sm-panel">
+            <h2>Padrões do cliente</h2>
+            <div class="sm-grid">
+                <div class="sm-field">
+                    <label for="g-hashtags" class="form-label">Hashtags fixas</label>
+                    <textarea id="g-hashtags" name="hashtags" class="form-control" rows="2">{{ val('hashtags', settings.hashtags or '') }}</textarea>
+                </div>
+                <div class="sm-field">
+                    <label for="g-drive" class="form-label">Pasta no Drive {% if settings.drive_folder_url %}<a href="{{ settings.drive_folder_url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}</label>
+                    <input id="g-drive" type="url" name="drive_folder_url" class="form-control" value="{{ val('drive_folder_url', settings.drive_folder_url or '') }}" placeholder="https://">
+                </div>
+                <div class="sm-field">
+                    <label for="g-line" class="form-label">Linha editorial do mês (Notion ou Drive)</label>
+                    <input id="g-line" type="url" name="editorial_line_url" class="form-control" value="{{ val('editorial_line_url', '') }}" placeholder="https://">
+                </div>
+            </div>
+            <label class="form-check">
+                <input class="form-check-input" type="checkbox" name="save_defaults" value="1" {% if not form or form.get('save_defaults') %}checked{% endif %}>
+                <span class="form-check-label">Salvar quantidades, dias, horário, pessoas, hashtags e pasta como padrão deste cliente</span>
+            </label>
+            <input type="hidden" name="create_tasks" value="0">
+            <label class="form-check">
+                <input class="form-check-input" type="checkbox" name="create_tasks" value="1" {% if not form or '1' in form.getlist('create_tasks') %}checked{% endif %}>
+                <span class="form-check-label">Criar as tarefas do playbook em Tarefas (planejamento, legendas, aprovação, programação e check-in)</span>
+            </label>
+        </section>
+
+        <div class="sm-form-actions">
+            <button type="submit" class="btn btn-primary tasks-new-button"><i class="bi bi-magic"></i> Gerar mês</button>
+            <a href="{{ url_for('cliente_social', client_id=client.id) }}" class="btn btn-light">Cancelar</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/social.js') }}"></script>
+{% endblock %}

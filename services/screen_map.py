@@ -40,6 +40,10 @@ SCREEN_TREE = [
         _screen("cliente", "Cliente", "editar_cliente", [
             _screen("dados", "Dados", "editar_cliente"),
             _screen("tarefas", "Tarefas", "cliente_tarefas"),
+            _screen("social", "Social media", "cliente_social", [
+                _screen("painel", "Painel de social media", "cliente_social"),
+                _screen("gerar", "Novo cronograma (Gerar mês)", "gerar_mes_social"),
+            ]),
             _screen("log", "Log de otimizações", "cliente_log"),
             _screen("relatorio", "Relatório", "relatorio_cliente"),
             _screen("meta", "Conectar Meta Ads", "selecionar_contas_meta"),
@@ -69,6 +73,16 @@ SCREEN_TREE = [
             _screen("geral", "Painel da equipe", "painel_tarefas"),
             _screen("gestor", "Painel do gestor", "painel_gestor"),
         ]),
+    ]),
+    _screen("social", "Social media", "social", [
+        _screen("kanban", "Kanban", "social"),
+        _screen("calendario", "Calendário", "social"),
+        _screen("lista", "Lista por cliente", "social"),
+        _screen("aprovacao", "Fila de aprovação", "social"),
+        _screen("grade", "Grade do mês", "social"),
+        _screen("peca", "Peça", "peca_social"),
+        _screen("cronograma", "Cronograma", "cronograma_social"),
+        _screen("configuracoes", "Configurações", "configuracoes_social"),
     ]),
     _screen("relatorios", "Relatórios", "relatorios", [
         _screen("lista", "Lista de relatórios", "relatorios"),

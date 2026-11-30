@@ -38,6 +38,7 @@ from routes.tasks import register_task_routes
 from routes.tickets import register_ticket_routes
 from routes.flows import register_flow_routes
 from routes.task_models import register_task_model_routes
+from routes.social import register_social_routes
 
 from services.pace_metrics import parse_monthly_budget
 from services.product_service import (
@@ -4533,6 +4534,7 @@ register_pace_routes(app, login_required)
 register_ticket_routes(app, login_required)
 register_flow_routes(app, login_required)
 register_task_model_routes(app, login_required)
+register_social_routes(app, login_required)
 
 
 # ============================================================

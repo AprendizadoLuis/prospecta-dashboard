@@ -550,6 +550,28 @@ def _status_notifications(cur, task, old_status, new_status, actor_id,
     ):
         notify(cur, task.get("created_by"), actor_id, "task_completed", task["id"])
 
+    if new_status == "completed" and old_status != "completed":
+        _social_task_completed(cur, task["id"], actor_id)
+
+
+def _social_task_completed(cur, task_id, actor_id):
+    """
+    Módulo Social media: concluir a última tarefa de design/edição de uma
+    peça leva a peça para a Revisão interna. Roda num savepoint e nunca
+    derruba a ação principal (ex.: migration 036 ainda não aplicada).
+    """
+    cur.execute("SAVEPOINT social_sync")
+
+    try:
+        from services.social_planning import on_task_completed
+
+        on_task_completed(cur.connection, task_id, actor_id)
+    except Exception as exc:
+        cur.execute("ROLLBACK TO SAVEPOINT social_sync")
+        print(f"ERRO AO SINCRONIZAR PEÇA DO SOCIAL: {exc}")
+    else:
+        cur.execute("RELEASE SAVEPOINT social_sync")
+
 
 # ============================================================
 # HISTÓRICO

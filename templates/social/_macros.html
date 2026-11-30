@@ -1,0 +1,58 @@
+{# Peças reaproveitadas pelas telas do módulo Social media. #}
+
+{% macro format_icon(post) -%}
+<i class="bi {{ post.format_icon }} sm-format-icon" title="{{ post.format_label }}" aria-label="{{ post.format_label }}"></i>
+{%- endmacro %}
+
+{% macro status_pill(status, label) -%}
+<span class="sm-status sm-status-{{ status }}">{{ label }}</span>
+{%- endmacro %}
+
+{% macro calendar_pill(calendar) -%}
+{% if calendar %}
+<span class="sm-cal-status sm-cal-{{ calendar.status }}">{{ calendar.status_label }}</span>
+{% else %}
+<span class="sm-cal-status sm-cal-none">Sem cronograma</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro post_alerts(post) -%}
+{% if post.rounds %}
+<span class="sm-badge sm-badge-rounds" title="Rodadas de ajuste com o cliente">
+    <i class="bi bi-arrow-repeat"></i> {{ post.rounds }}
+</span>
+{% endif %}
+{% if post.late %}
+<span class="sm-badge sm-badge-late" title="A data de postagem passou e a peça não foi aprovada">
+    <i class="bi bi-exclamation-triangle"></i> Atrasada
+</span>
+{% elif post.stage_late %}
+<span class="sm-badge sm-badge-warn" title="Prazo interno desta etapa: {{ post.stage_due.strftime('%d/%m') }}">
+    <i class="bi bi-clock"></i> Prazo {{ post.stage_due.strftime('%d/%m') }}
+</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro post_card(post, next_url, draggable=false) %}
+<article
+    class="sm-card {% if post.late %}is-late{% endif %}"
+    data-post-id="{{ post.id }}"
+    data-post-status="{{ post.status }}"
+    data-post-format="{{ post.format }}"
+    data-calendar-approved="{{ '1' if post.calendar_approved else '0' }}"
+    {% if draggable %}draggable="true"{% endif %}
+    style="--client-color: {{ post.client_color }}"
+>
+    <div class="sm-card-top">
+        <span class="sm-card-client">{{ post.client_name }}</span>
+        {{ format_icon(post) }}
+    </div>
+    <a class="sm-card-code" href="{{ url_for('peca_social', post_id=post.id, next=next_url) }}" draggable="false">{{ post.code }}</a>
+    {% if post.title %}<div class="sm-card-title">{{ post.title }}</div>{% endif %}
+    <div class="sm-card-meta">
+        <span><i class="bi bi-calendar-event"></i> {{ post.post_at.strftime('%d/%m %H:%M') }}</span>
+        {% if post.owner_name %}<span><i class="bi bi-person"></i> {{ post.owner_name.split(' ')[0] }}</span>{% endif %}
+    </div>
+    <div class="sm-card-badges">{{ post_alerts(post) }}</div>
+</article>
+{% endmacro %}

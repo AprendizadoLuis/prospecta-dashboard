@@ -21,6 +21,15 @@
     </a>
 
     <a
+        href="{{ url_for('cliente_social', client_id=client.id) }}"
+        class="client-tab {% if client_tab == 'social' %}active{% endif %}"
+        {% if client_tab == 'social' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-instagram"></i>
+        Social media
+    </a>
+
+    <a
         href="{{ url_for('cliente_log', client_id=client.id) }}"
         class="client-tab {% if client_tab == 'log' %}active{% endif %}"
         {% if client_tab == 'log' %}aria-current="page"{% endif %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Configurações · Social media | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="tasks-page sm-page">
+    <div class="tasks-header">
+        <div>
+            <a href="{{ url_for('social') }}" class="sm-back"><i class="bi bi-arrow-left"></i> Social media</a>
+            <span class="page-eyebrow d-block">CONFIGURAÇÕES</span>
+            <h1>Social media</h1>
+        </div>
+    </div>
+
+    {% if message %}
+        <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
+    {% endif %}
+
+    <form method="POST" class="sm-panel sm-settings">
+        <div class="sm-field">
+            <label for="s-approver" class="form-label">Aprovador interno padrão</label>
+            <select id="s-approver" name="approver_id" class="form-select">
+                <option value="">—</option>
+                {% for user in users %}
+                <option value="{{ user.id }}" {% if approver_id == user.id %}selected{% endif %}>{{ user.name }}</option>
+                {% endfor %}
+            </select>
+            <small class="text-muted">Entra como aprovador das peças novas e das tarefas de entrega do playbook. Sem escolha, o módulo usa a usuária ativa chamada Ester.</small>
+        </div>
+        <button class="btn btn-primary">Salvar</button>
+    </form>
+</div>
+{% endblock %}

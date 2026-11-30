@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% from "social/_macros.html" import post_card, format_icon, status_pill, calendar_pill, post_alerts %}
+
+{% block title %}Social media | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set here = request.full_path.rstrip('?') %}
+
+<div class="tasks-page sm-page" data-social-page data-can-edit="{{ '1' if can_edit else '0' }}">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">CONTEÚDO</span>
+            <h1>Social media</h1>
+            <p>Cronogramas, peças e aprovações de todos os clientes.</p>
+        </div>
+
+        <div class="sm-header-actions">
+            {% if can_configure %}
+            <a href="{{ url_for('configuracoes_social') }}" class="btn btn-light" title="Configurações do módulo">
+                <i class="bi bi-gear"></i>
+            </a>
+            {% endif %}
+            {% if can_edit %}
+            <a href="{{ url_for('nova_peca_social', cliente=filters.client_id or None, next=here) }}" class="btn btn-primary tasks-new-button">
+                <i class="bi bi-plus-lg"></i>
+                Nova peça
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <nav class="tasks-tabs sm-tabs" aria-label="Visões do Social media">
+        {% for key, (label, icon) in views.items() %}
+        <a href="{{ url_for('social', **query_args(visao=key)) }}"
+           class="tasks-tab {% if view == key %}active{% endif %}"
+           {% if view == key %}aria-current="page"{% endif %}>
+            <i class="bi {{ icon }}"></i>
+            {{ label }}
+        </a>
+        {% endfor %}
+    </nav>
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% elif message %}
+        <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
+    {% endif %}
+    <div class="tasks-notice" id="smInfo" role="status" hidden></div>
+    <div class="tasks-notice tasks-notice-error" id="smError" role="alert" hidden></div>
+
+    {# FILTROS #}
+    <form method="GET" action="{{ url_for('social') }}" class="sm-filters">
+        <input type="hidden" name="visao" value="{{ view }}">
+        {% if filters.period %}<input type="hidden" name="periodo" value="{{ filters.period }}">{% endif %}
+        {% if filters.month %}<input type="hidden" name="mes" value="{{ filters.month.strftime('%Y-%m') }}">{% endif %}
+        {% if request.args.get('modo') %}<input type="hidden" name="modo" value="{{ request.args.get('modo') }}">{% endif %}
+
+        <select name="cliente" class="form-select form-select-sm" aria-label="Cliente" onchange="this.form.submit()">
+            <option value="">Todos os clientes</option>
+            {% for client in clients %}
+            <option value="{{ client.id }}" {% if filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="responsavel" class="form-select form-select-sm" aria-label="Responsável" onchange="this.form.submit()">
+            <option value="">Todas as pessoas</option>
+            {% for user in users %}
+            <option value="{{ user.id }}" {% if filters.owner_id == user.id %}selected{% endif %}>{{ user.name }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="formato" class="form-select form-select-sm" aria-label="Formato" onchange="this.form.submit()">
+            <option value="">Todos os formatos</option>
+            {% for key, label in social_formats.items() %}
+            <option value="{{ key }}" {% if filters.format == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+
+        {% if view not in ("kanban", "aprovacao") %}
+        <select name="status" class="form-select form-select-sm" aria-label="Status" onchange="this.form.submit()">
+            <option value="">Todos os status</option>
+            {% for key, label in social_statuses.items() %}
+            <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+
+        {% if filters.client_id or filters.owner_id or filters.format or filters.status %}
+        <a href="{{ url_for('social', **query_args(visao=view, cliente=None, responsavel=None, formato=None, status=None)) }}" class="btn btn-sm btn-link">Limpar</a>
+        {% endif %}
+    </form>
+
+    {% if view not in ("aprovacao",) %}
+    <div class="sm-periods" role="group" aria-label="Período">
+        {% for key, label in periods.items() if not (view in ("calendario", "grade") and key in ("overdue", "published")) %}
+        <a href="{{ url_for('social', **query_args(visao=view, periodo=key, mes=None, semana=None)) }}"
+           class="sm-period {% if filters.period == key and not filters.month %}active{% endif %}">
+            {% if key == "plus2" %}{{ label }} <small>(estamos adiantados)</small>{% else %}{{ label }}{% endif %}
+        </a>
+        {% endfor %}
+        {% if filters.month %}
+        <span class="sm-period active">{{ filters.month.strftime('%m/%Y') }}</span>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {# ============================== KANBAN ============================== #}
+    {% if view == "kanban" %}
+    <div class="sm-kanban" data-sm-kanban>
+        {% for column in columns %}
+        <section class="sm-column" data-column-status="{{ column.status }}">
+            <header class="sm-column-header">
+                <span>{{ column.label }}</span>
+                <span class="sm-column-count" data-column-count>{{ column.posts|length }}</span>
+            </header>
+            <div class="sm-column-cards" data-column-cards>
+                {% for post in column.posts %}{{ post_card(post, here, draggable=can_edit) }}{% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+    {% if not post_total %}
+    <p class="sm-empty">Nenhuma peça neste período. {% if can_edit %}Gere o mês na aba <strong>Social media</strong> do cliente ou crie uma <a href="{{ url_for('nova_peca_social', next=here) }}">nova peça</a>.{% endif %}</p>
+    {% endif %}
+    {% endif %}
+
+    {# ============================== CALENDÁRIO ============================== #}
+    {% if view == "calendario" %}
+    <div class="sm-cal-nav">
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='calendario', periodo=None, mes=prev_month, semana=None)) }}" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+        <strong class="sm-cal-title">{{ shown_month_name|capitalize }}</strong>
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='calendario', periodo=None, mes=next_month, semana=None)) }}" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+        <div class="sm-cal-modes">
+            <a href="{{ url_for('social', **query_args(visao='calendario', modo=None)) }}" class="sm-period {% if calendar_mode != 'semana' %}active{% endif %}">Mês</a>
+            <a href="{{ url_for('social', **query_args(visao='calendario', modo='semana')) }}" class="sm-period {% if calendar_mode == 'semana' %}active{% endif %}">Semana</a>
+        </div>
+    </div>
+
+    {% set day_names = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] %}
+
+    {% if calendar_mode == "semana" %}
+    <div class="sm-cal-nav sm-week-nav">
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='calendario', modo='semana', semana=prev_week)) }}"><i class="bi bi-chevron-left"></i> Semana anterior</a>
+        <span>{{ week_days[0].strftime('%d/%m') }} a {{ week_days[-1].strftime('%d/%m') }}</span>
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='calendario', modo='semana', semana=next_week)) }}">Próxima semana <i class="bi bi-chevron-right"></i></a>
+    </div>
+    <div class="sm-calendar sm-calendar-week" data-sm-calendar>
+        {% for day in week_days %}
+        <div class="sm-day {% if day == today %}is-today{% endif %}" data-day="{{ day.isoformat() }}">
+            <div class="sm-day-head">{{ day_names[loop.index0] }} {{ day.strftime('%d/%m') }}</div>
+            {% for post in posts_by_day.get(day, []) %}
+            <a class="sm-chip sm-chip-large {% if post.late %}is-late{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}">
+                {{ format_icon(post) }}
+                <span class="sm-chip-code">{{ post.code }}</span>
+                <span class="sm-chip-client">{{ post.client_name }}</span>
+                <span class="sm-chip-status">{{ post.post_at.strftime('%H:%M') }} · {{ post.status_label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="sm-calendar" data-sm-calendar>
+        {% for name in day_names %}<div class="sm-cal-weekday">{{ name }}</div>{% endfor %}
+        {% for week in weeks %}
+            {% for day in week %}
+            <div class="sm-day {% if day.month != shown_month.month %}is-other{% endif %} {% if day == today %}is-today{% endif %}" data-day="{{ day.isoformat() }}">
+                <div class="sm-day-head">{{ day.day }}</div>
+                {% for post in posts_by_day.get(day, []) %}
+                <a class="sm-chip {% if post.late %}is-late{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}" title="{{ post.client_name }} · {{ post.code }} · {{ post.status_label }}">
+                    {{ format_icon(post) }}
+                    <span class="sm-chip-code"><strong>{{ post.number }}</strong> {{ post.client_name }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if can_edit %}<p class="sm-hint"><i class="bi bi-arrows-move"></i> Arraste uma peça para outro dia para remarcar (o horário continua o mesmo).</p>{% endif %}
+    {% endif %}
+
+    {# ============================== LISTA POR CLIENTE ============================== #}
+    {% if view == "lista" %}
+    {% for group in groups %}
+    <section class="sm-group">
+        <h2 class="sm-group-title" style="--client-color: {{ group.color }}">
+            <span class="sm-dot"></span>{{ group.name }}
+            <a class="sm-group-link" href="{{ url_for('cliente_social', client_id=group.id) }}">ver cliente</a>
+        </h2>
+        {% for week in group.weeks %}
+        <div class="sm-week">
+            <h3>{{ week.label }}</h3>
+            <div class="table-responsive">
+            <table class="table sm-table">
+                <thead>
+                    <tr><th>Código</th><th>Título</th><th>Formato</th><th>Data</th><th>Status</th><th>Responsável</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for post in week.posts %}
+                    <tr>
+                        <td><a href="{{ url_for('peca_social', post_id=post.id, next=here) }}">{{ post.code }}</a></td>
+                        <td>{{ post.title or "—" }}</td>
+                        <td>{{ format_icon(post) }} {{ post.format_label }}</td>
+                        <td>{{ post.post_at.strftime('%d/%m %H:%M') }}</td>
+                        <td>{{ status_pill(post.status, post.status_label) }}</td>
+                        <td>{{ post.owner_name or "—" }}</td>
+                        <td>{{ post_alerts(post) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% else %}
+    <p class="sm-empty">Nenhuma peça com estes filtros.</p>
+    {% endfor %}
+    {% endif %}
+
+    {# ============================== FILA DE APROVAÇÃO ============================== #}
+    {% if view == "aprovacao" %}
+    <p class="sm-hint">Tudo o que está com o cliente ou em ajustes, do que espera há mais tempo para o mais recente.</p>
+    <ul class="sm-queue">
+        {% for entry in queue %}
+        {% set item = entry.item %}
+        <li class="sm-queue-item {% if entry.days >= 3 %}is-waiting{% endif %}">
+            <div class="sm-queue-days" title="Dias esperando">
+                <strong>{{ entry.days }}</strong>
+                <span>{{ "dia" if entry.days == 1 else "dias" }}</span>
+            </div>
+
+            <div class="sm-queue-main">
+                {% if entry.type == "post" %}
+                <a class="sm-queue-title" href="{{ url_for('peca_social', post_id=item.id, next=here) }}">{{ format_icon(item) }} {{ item.code }}{% if item.title %} · {{ item.title }}{% endif %}</a>
+                <div class="sm-queue-meta">
+                    <span>{{ item.client_name }}</span>
+                    <span>{{ status_pill(item.status, item.status_label) }}</span>
+                    <span><i class="bi bi-calendar-event"></i> {{ item.post_at.strftime('%d/%m %H:%M') }}</span>
+                    {% if item.owner_name %}<span><i class="bi bi-person"></i> {{ item.owner_name }}</span>{% endif %}
+                    {{ post_alerts(item) }}
+                </div>
+                {% else %}
+                <a class="sm-queue-title" href="{{ url_for('cronograma_social', calendar_id=item.id, next=here) }}"><i class="bi bi-calendar3"></i> Cronograma de {{ item.competence_name }}</a>
+                <div class="sm-queue-meta">
+                    <span>{{ item.client_name }}</span>
+                    <span>{{ calendar_pill(item) }}</span>
+                    <span>{{ item.post_count }} peça(s)</span>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if can_edit %}
+            <div class="sm-queue-actions">
+                {% if entry.type == "post" %}
+                    {% set action = url_for('mover_peca_social', post_id=item.id) %}
+                    {% if item.status == "client" %}
+                    <form method="POST" action="{{ action }}">
+                        <input type="hidden" name="status" value="approved">
+                        <input type="hidden" name="next" value="{{ here }}">
+                        <button class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> Cliente aprovou</button>
+                    </form>
+                    <details class="sm-inline-form">
+                        <summary class="btn btn-sm btn-light"><i class="bi bi-chat-left-text"></i> Cliente pediu ajuste</summary>
+                        <form method="POST" action="{{ action }}">
+                            <input type="hidden" name="status" value="adjustments">
+                            <input type="hidden" name="next" value="{{ here }}">
+                            <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que o cliente pediu?" required></textarea>
+                            <button class="btn btn-sm btn-warning">Registrar ajuste</button>
+                        </form>
+                    </details>
+                    {% else %}
+                    <form method="POST" action="{{ action }}">
+                        <input type="hidden" name="status" value="client">
+                        <input type="hidden" name="next" value="{{ here }}">
+                        <button class="btn btn-sm btn-primary"><i class="bi bi-send"></i> Ajuste enviado</button>
+                    </form>
+                    {% endif %}
+                {% else %}
+                    {% set action = url_for('cronograma_social', calendar_id=item.id) %}
+                    {% if item.status == "sent" %}
+                    <form method="POST" action="{{ action }}">
+                        <input type="hidden" name="status" value="approved">
+                        <input type="hidden" name="next" value="{{ here }}">
+                        <button class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> Cliente aprovou</button>
+                    </form>
+                    <details class="sm-inline-form">
+                        <summary class="btn btn-sm btn-light"><i class="bi bi-chat-left-text"></i> Cliente pediu ajuste</summary>
+                        <form method="POST" action="{{ action }}">
+                            <input type="hidden" name="status" value="adjusting">
+                            <input type="hidden" name="next" value="{{ here }}">
+                            <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que o cliente pediu?" required></textarea>
+                            <button class="btn btn-sm btn-warning">Registrar ajuste</button>
+                        </form>
+                    </details>
+                    {% else %}
+                    <form method="POST" action="{{ action }}">
+                        <input type="hidden" name="status" value="sent">
+                        <input type="hidden" name="next" value="{{ here }}">
+                        <button class="btn btn-sm btn-primary"><i class="bi bi-send"></i> Ajuste enviado</button>
+                    </form>
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% endif %}
+        </li>
+        {% else %}
+        <li class="sm-empty">Nada esperando o cliente agora.</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {# ============================== GRADE DO MÊS ============================== #}
+    {% if view == "grade" %}
+    <div class="sm-cal-nav">
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='grade', periodo=None, mes=prev_month)) }}" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+        <strong class="sm-cal-title">{{ shown_month_name|capitalize }}</strong>
+        <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='grade', periodo=None, mes=next_month)) }}" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+    </div>
+    <p class="sm-hint">Cada célula: previstas · aprovadas · publicadas. Linha em vermelho: cronograma do mês ainda não aprovado.</p>
+    <div class="table-responsive">
+    <table class="table sm-grade">
+        <thead>
+            <tr>
+                <th>Cliente</th>
+                <th>Cronograma</th>
+                {% for number, start, end in grade_weeks %}
+                <th>Semana {{ number }}<small>{{ start.strftime('%d/%m') }}–{{ end.strftime('%d/%m') }}</small></th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in grade_rows %}
+            <tr class="{% if not row.approved %}is-unapproved{% endif %}">
+                <th><a href="{{ url_for('cliente_social', client_id=row.client.id) }}">{{ row.client.name }}</a></th>
+                <td>
+                    {% if row.calendar %}
+                    <a href="{{ url_for('cronograma_social', calendar_id=row.calendar.id, next=here) }}">{{ calendar_pill(row.calendar) }}</a>
+                    {% elif can_edit %}
+                    <a class="btn btn-sm btn-light" href="{{ url_for('gerar_mes_social', client_id=row.client.id, mes=shown_month.strftime('%Y-%m')) }}">Gerar mês</a>
+                    {% else %}{{ calendar_pill(none) }}{% endif %}
+                </td>
+                {% for cell in row.cells %}
+                <td class="sm-grade-cell {% if not row.approved %}is-unapproved{% endif %}">
+                    {% if cell.planned %}
+                    <span title="previstas">{{ cell.planned }}</span> ·
+                    <span title="aprovadas" class="text-success">{{ cell.approved }}</span> ·
+                    <span title="publicadas" class="text-primary">{{ cell.published }}</span>
+                    {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ grade_weeks|length + 2 }}" class="sm-empty">Nenhum cliente com Social media contratado. Marque o produto no cadastro do cliente.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+
+</div>
+
+{# Diálogo das transições que pedem informação (ajuste, publicação). #}
+<dialog class="sm-dialog" id="smMoveDialog">
+    <form method="dialog" class="sm-dialog-form">
+        <h2 id="smMoveTitle">Mover peça</h2>
+        <p id="smMoveHint" class="sm-hint"></p>
+        <textarea id="smMoveComment" class="form-control" rows="3" maxlength="2000" hidden></textarea>
+        <input id="smMoveLink" class="form-control" type="url" placeholder="https://instagram.com/p/..." hidden>
+        <div class="sm-dialog-actions">
+            <button value="cancel" class="btn btn-light">Cancelar</button>
+            <button value="ok" class="btn btn-primary" id="smMoveConfirm">Confirmar</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/social.js') }}"></script>
+{% endblock %}

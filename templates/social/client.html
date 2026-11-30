@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "social/_macros.html" import format_icon, status_pill, calendar_pill, post_alerts %}
+
+{% block title %}Social media · {{ client.name }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="tasks-page sm-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">CLIENTE</span>
+            <h1>{{ client.name }}</h1>
+            <p>Cronogramas, peças e aprovações de social media deste cliente.</p>
+        </div>
+        {% if can_edit %}
+        <a href="{{ url_for('gerar_mes_social', client_id=client.id) }}" class="btn btn-primary tasks-new-button">
+            <i class="bi bi-calendar-plus"></i>
+            Novo cronograma
+        </a>
+        {% endif %}
+    </div>
+
+    {% include "components/client_tabs.html" %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% elif message %}
+        <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
+    {% endif %}
+
+    <div class="sm-client-grid">
+        {% for month in (panel.current, panel.next) %}
+        <section class="sm-panel sm-month-card">
+            <span class="sm-month-label">{{ "Mês atual" if loop.first else "Próximo mês" }}</span>
+            <h2>{{ month.label|capitalize }}</h2>
+            {% if month.calendar %}
+                <a href="{{ url_for('cronograma_social', calendar_id=month.calendar.id) }}">{{ calendar_pill(month.calendar) }}</a>
+                <p class="sm-hint">{{ month.calendar.post_count }} peça(s) · {{ month.calendar.post_approved }} aprovada(s) · {{ month.calendar.post_published }} publicada(s)</p>
+            {% else %}
+                {{ calendar_pill(none) }}
+                {% if can_edit %}
+                <p><a class="btn btn-sm btn-light" href="{{ url_for('gerar_mes_social', client_id=client.id, mes=month.competence.strftime('%Y-%m')) }}">Gerar {{ month.label }}</a></p>
+                {% endif %}
+            {% endif %}
+        </section>
+        {% endfor %}
+
+        <section class="sm-panel sm-month-card">
+            <span class="sm-month-label">Aprovação de primeira</span>
+            <h2>{% if panel.first_approval_rate is not none %}{{ panel.first_approval_rate }}%{% else %}—{% endif %}</h2>
+            <p class="sm-hint">{{ panel.first_time_total }} de {{ panel.approved_total }} peça(s) aprovada(s) sem nenhum ajuste.</p>
+        </section>
+    </div>
+
+    <section class="sm-panel">
+        <h2>Peças por status <small class="text-muted">(mês atual e próximo)</small></h2>
+        <div class="sm-status-counts">
+            {% for item in panel.counts %}
+            <a class="sm-status-count" href="{{ url_for('social', visao='lista', cliente=client.id, status=item.status, periodo='current') }}">
+                <strong>{{ item.count }}</strong>
+                <span>{{ item.label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <div class="sm-client-grid sm-client-grid-2">
+        <section class="sm-panel">
+            <h2>Próximas postagens</h2>
+            {% if panel.upcoming %}
+            <ul class="sm-tasks">
+                {% for post in panel.upcoming %}
+                <li>
+                    <a href="{{ url_for('peca_social', post_id=post.id, next=request.path) }}">{{ format_icon(post) }} {{ post.code }}{% if post.title %} · {{ post.title }}{% endif %}</a>
+                    <small>{{ post.post_at.strftime('%d/%m %H:%M') }} · {{ status_pill(post.status, post.status_label) }}</small>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="sm-hint">Nenhuma postagem futura.</p>
+            {% endif %}
+        </section>
+
+        <section class="sm-panel">
+            <h2>Pendências com o cliente</h2>
+            {% if panel.pending %}
+            <ul class="sm-tasks">
+                {% for post in panel.pending %}
+                <li>
+                    <a href="{{ url_for('peca_social', post_id=post.id, next=request.path) }}">{{ format_icon(post) }} {{ post.code }}{% if post.title %} · {{ post.title }}{% endif %}</a>
+                    <small>{{ status_pill(post.status, post.status_label) }} · há {{ post.waiting_days or 0 }} dia(s) {{ post_alerts(post) }}</small>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="sm-hint">Nada esperando o cliente.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="sm-panel">
+        <h2>Todos os cronogramas</h2>
+        {% if calendars %}
+        <ul class="sm-tasks">
+            {% for cal in calendars %}
+            <li>
+                <a href="{{ url_for('cronograma_social', calendar_id=cal.id) }}">{{ cal.competence_name|capitalize }}</a>
+                <small>{{ calendar_pill(cal) }} · {{ cal.post_count }} peça(s)</small>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="sm-hint">Nenhum cronograma ainda. Use <strong>Novo cronograma</strong> para gerar o mês.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

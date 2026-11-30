@@ -21,6 +21,8 @@ include = [
     "services/ticket_attachment_service.py",
     "services/screen_map.py",
     "services/storage_service.py",
+    "services/social_service.py",
+    "services/social_planning.py",
     "scripts/seed_demo.py",
     "tests/**/*.py",
     "migrate.py",

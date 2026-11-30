@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% from "social/_macros.html" import format_icon, status_pill, post_alerts %}
+
+{% block title %}{{ "Nova peça" if is_new else post.code }} | Social media{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% macro person_select(name, label, value) %}
+<div class="sm-field">
+    <label for="f-{{ name }}" class="form-label">{{ label }}</label>
+    <select id="f-{{ name }}" name="{{ name }}" class="form-select" {% if not can_edit %}disabled{% endif %}>
+        <option value="">—</option>
+        {% for user in users %}
+        <option value="{{ user.id }}" {% if value == user.id %}selected{% endif %}>{{ user.name }}</option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
+
+{% macro date_input(name, label, value) %}
+<div class="sm-field">
+    <label for="f-{{ name }}" class="form-label">{{ label }}</label>
+    <input id="f-{{ name }}" type="date" name="{{ name }}" class="form-control" value="{{ value.isoformat() if value and value.isoformat is defined else (value or '') }}" {% if not can_edit %}disabled{% endif %}>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="tasks-page sm-page">
+
+    <div class="tasks-header">
+        <div>
+            <a href="{{ next_url }}" class="sm-back"><i class="bi bi-arrow-left"></i> Social media</a>
+            <span class="page-eyebrow d-block">PEÇA</span>
+            <h1>{% if is_new %}Nova peça{% else %}{{ format_icon(post) }} {{ post.code }}{% endif %}</h1>
+            {% if not is_new %}
+            <p>
+                {{ post.client_name }} · {{ post.format_label }} · {{ post.post_at.strftime('%d/%m/%Y às %H:%M') }}
+                {% if post.calendar_id %}· <a href="{{ url_for('cronograma_social', calendar_id=post.calendar_id) }}">cronograma {{ post.competence_label }}</a> {% if post.calendar_status_label %}({{ post.calendar_status_label|lower }}){% endif %}{% endif %}
+            </p>
+            {% endif %}
+        </div>
+        {% if not is_new %}
+        <div class="sm-header-status">{{ status_pill(post.status, post.status_label) }} {{ post_alerts(post) }}</div>
+        {% endif %}
+    </div>
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% elif message %}
+        <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
+    {% endif %}
+
+    <div class="sm-post-layout">
+
+    <form method="POST" class="sm-post-form" id="smPostForm">
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <section class="sm-panel">
+            <h2>Peça</h2>
+            <div class="sm-grid">
+                {% if is_new %}
+                <div class="sm-field">
+                    <label for="f-client" class="form-label">Cliente *</label>
+                    <select id="f-client" name="client_id" class="form-select" required>
+                        <option value="">Selecione</option>
+                        {% for client in clients %}
+                        <option value="{{ client.id }}" {% if post.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <div class="sm-field">
+                    <label for="f-format" class="form-label">Formato *</label>
+                    <select id="f-format" name="format" class="form-select" data-format-select {% if not can_edit %}disabled{% endif %}>
+                        {% for key, label in social_formats.items() %}
+                        <option value="{{ key }}" {% if post.format == key %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="sm-field">
+                    <label for="f-post_at" class="form-label">Data de postagem *</label>
+                    <input id="f-post_at" type="datetime-local" name="post_at" class="form-control" value="{{ post.post_at_input or '' }}" required {% if not can_edit %}disabled{% endif %}>
+                </div>
+                <div class="sm-field">
+                    <label for="f-pillar" class="form-label">Pilar / intenção</label>
+                    <select id="f-pillar" name="pillar" class="form-select" {% if not can_edit %}disabled{% endif %}>
+                        <option value="">—</option>
+                        {% for key, label in pillars.items() %}
+                        <option value="{{ key }}" {% if post.pillar == key %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="sm-field">
+                    <label for="f-origin" class="form-label">Origem</label>
+                    <select id="f-origin" name="origin" class="form-select" {% if not can_edit %}disabled{% endif %}>
+                        {% for key, label in origins.items() %}
+                        <option value="{{ key }}" {% if post.origin == key %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section class="sm-panel">
+            <h2>Conteúdo</h2>
+            <div class="sm-field">
+                <label for="f-title" class="form-label">Título / tema</label>
+                <input id="f-title" name="title" class="form-control" value="{{ post.title or '' }}" maxlength="500" {% if not can_edit %}disabled{% endif %}>
+            </div>
+            <div class="sm-field">
+                <label for="f-support_text" class="form-label">Texto de apoio para a legenda</label>
+                <textarea id="f-support_text" name="support_text" class="form-control" rows="4" {% if not can_edit %}disabled{% endif %}>{{ post.support_text or '' }}</textarea>
+            </div>
+            <div class="sm-field" data-video-only {% if post.format != 'video' %}hidden{% endif %}>
+                <label for="f-script" class="form-label">Roteiro</label>
+                <textarea id="f-script" name="script" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.script or '' }}</textarea>
+            </div>
+            <div class="sm-field">
+                <label for="f-caption" class="form-label">Legenda final</label>
+                <textarea id="f-caption" name="caption" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.caption or '' }}</textarea>
+            </div>
+            <div class="sm-grid">
+                <div class="sm-field">
+                    <label for="f-hashtags" class="form-label">Hashtags</label>
+                    <textarea id="f-hashtags" name="hashtags" class="form-control" rows="2" {% if not can_edit %}disabled{% endif %}>{{ post.hashtags or '' }}</textarea>
+                </div>
+                <div class="sm-field">
+                    <label for="f-cta" class="form-label">CTA</label>
+                    <textarea id="f-cta" name="cta" class="form-control" rows="2" {% if not can_edit %}disabled{% endif %}>{{ post.cta or '' }}</textarea>
+                </div>
+            </div>
+            <div class="sm-field">
+                <label for="f-references_text" class="form-label">Referências (links)</label>
+                <textarea id="f-references_text" name="references_text" class="form-control" rows="2" placeholder="Um link por linha" {% if not can_edit %}disabled{% endif %}>{{ post.references_text or '' }}</textarea>
+            </div>
+        </section>
+
+        <section class="sm-panel">
+            <h2>Links</h2>
+            <div class="sm-grid">
+                {% for name, label in [("file_url", "Arquivo / criativo final (Drive, Canva, Figma)"), ("edit_card_url", "Card de edição de vídeo (Trello)"), ("published_url", "Post publicado")] %}
+                <div class="sm-field">
+                    <label for="f-{{ name }}" class="form-label">
+                        {{ label }}
+                        {% if post[name] %}<a href="{{ post[name] }}" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
+                    </label>
+                    <input id="f-{{ name }}" type="url" name="{{ name }}" class="form-control" value="{{ post[name] or '' }}" placeholder="https://" {% if not can_edit %}disabled{% endif %}>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="sm-panel">
+            <h2>Pessoas e prazos internos</h2>
+            <div class="sm-grid">
+                {{ person_select("owner_id", "Social media responsável", post.owner_id) }}
+                {{ person_select("designer_id", "Designer", post.designer_id) }}
+                {{ person_select("editor_id", "Editor de vídeo", post.editor_id) }}
+                {{ person_select("approver_id", "Aprovador interno", post.approver_id) }}
+            </div>
+            <div class="sm-grid">
+                {{ date_input("script_due", "Prazo do roteiro / copy", post.script_due) }}
+                <div data-video-only {% if post.format != 'video' %}hidden{% endif %}>{{ date_input("recording_due", "Prazo da gravação", post.recording_due) }}</div>
+                {{ date_input("design_due", "Prazo do design / edição", post.design_due) }}
+                {{ date_input("client_due", "Prazo de envio ao cliente", post.client_due) }}
+            </div>
+        </section>
+
+        {% if can_edit %}
+        <div class="sm-form-actions">
+            <button type="submit" class="btn btn-primary tasks-new-button"><i class="bi bi-check2"></i> {{ "Criar peça" if is_new else "Salvar" }}</button>
+            <a href="{{ next_url }}" class="btn btn-light">Voltar</a>
+        </div>
+        {% endif %}
+    </form>
+
+    {% if not is_new %}
+    <aside class="sm-side">
+
+        <section class="sm-panel" id="etapa">
+            <h2>Etapa</h2>
+            <ol class="sm-steps">
+                {% for key, label in social_statuses.items() if key != "recording" or post.format == "video" %}
+                <li class="{% if key == post.status %}is-current{% endif %}">{{ label }}</li>
+                {% endfor %}
+            </ol>
+
+            {% if can_edit %}
+            {% set move = url_for('mover_peca_social', post_id=post.id) %}
+
+            {% if post.status == "pauta" and not post.calendar_approved %}
+            <p class="sm-warning"><i class="bi bi-exclamation-triangle"></i> O cronograma do mês ainda não foi aprovado pelo cliente.</p>
+            {% endif %}
+
+            {% if post.status == "internal_review" %}
+                {% if can_review %}
+                <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="client">
+                    <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Aprovar e enviar ao cliente</button>
+                </form>
+                <details class="sm-inline-form">
+                    <summary class="btn btn-light w-100">Reprovar</summary>
+                    <form method="POST" action="{{ url_for('reprovar_peca_social', post_id=post.id) }}">
+                        <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que precisa mudar?" required></textarea>
+                        <button class="btn btn-warning">Reprovar e voltar para {{ social_statuses[previous_status] }}</button>
+                    </form>
+                </details>
+                {% else %}
+                <p class="sm-hint">Aguardando a revisão de {{ post.approver_name or "quem aprova" }}.</p>
+                {% endif %}
+
+            {% elif post.status == "client" %}
+                <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="approved">
+                    <input type="text" name="comment" class="form-control mb-2" maxlength="2000" placeholder="Comentário (opcional)">
+                    <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Cliente aprovou</button>
+                </form>
+                <details class="sm-inline-form">
+                    <summary class="btn btn-light w-100">Cliente pediu ajuste</summary>
+                    <form method="POST" action="{{ move }}">
+                        <input type="hidden" name="status" value="adjustments">
+                        <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que o cliente pediu?" required></textarea>
+                        <button class="btn btn-warning">Registrar ajuste</button>
+                    </form>
+                </details>
+
+            {% elif post.status == "approved" %}
+                <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="published">
+                    <input type="url" name="link" class="form-control mb-2" placeholder="Link do post (opcional)">
+                    <button class="btn btn-primary w-100"><i class="bi bi-megaphone"></i> Marcar como publicado</button>
+                </form>
+
+            {% elif next_status %}
+                <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="{{ next_status }}">
+                    <button class="btn btn-primary w-100">
+                        {% if post.status == "adjustments" %}<i class="bi bi-send"></i> Ajuste enviado ao cliente
+                        {% else %}Avançar para {{ social_statuses[next_status] }} <i class="bi bi-arrow-right"></i>{% endif %}
+                    </button>
+                </form>
+            {% endif %}
+
+            {% if previous_status and post.status not in ("client", "internal_review") %}
+            <form method="POST" action="{{ move }}" class="mt-2">
+                <input type="hidden" name="status" value="{{ previous_status }}">
+                <button class="btn btn-sm btn-link w-100"><i class="bi bi-arrow-left"></i> Voltar para {{ social_statuses[previous_status] }}</button>
+            </form>
+            {% endif %}
+            {% endif %}
+        </section>
+
+        <section class="sm-panel">
+            <h2>Aprovação com o cliente</h2>
+            <div class="sm-counters">
+                <div><strong>{{ rounds }}</strong><span>rodada(s) de ajuste</span></div>
+                <div><strong>{{ days_with_client|string|replace('.', ',') }}</strong><span>dias com o cliente</span></div>
+            </div>
+            {% if events %}
+            <ul class="sm-events">
+                {% for event in events %}
+                <li class="sm-event sm-event-{{ event.kind }}">
+                    <div><strong>{{ event.label }}</strong> <small>rodada {{ event.round }}</small></div>
+                    <div class="sm-event-meta">{{ event.created_at.strftime('%d/%m/%Y %H:%M') }}{% if event.created_by_name %} · {{ event.created_by_name }}{% endif %}</div>
+                    {% if event.comment %}<p>{{ event.comment }}</p>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="sm-hint">Nenhum envio ainda.</p>
+            {% endif %}
+        </section>
+
+        {% if tasks %}
+        <section class="sm-panel">
+            <h2>Tarefas vinculadas</h2>
+            <ul class="sm-tasks">
+                {% for task in tasks %}
+                <li>
+                    <a href="{{ url_for('editar_tarefa', task_id=task.id) }}">{{ task.title }}</a>
+                    <small>{{ task.assignee_name or "" }} · {{ task.status_label }} · {{ task.due_date.strftime('%d/%m') }}</small>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+
+        {% if can_edit %}
+        <form method="POST" action="{{ url_for('excluir_peca_social', post_id=post.id) }}" onsubmit="return confirm('Excluir a peça {{ post.code }}? O histórico dela também é apagado.')">
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash"></i> Excluir peça</button>
+        </form>
+        {% endif %}
+    </aside>
+    {% endif %}
+
+    </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/social.js') }}"></script>
+{% endblock %}

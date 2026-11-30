@@ -1,0 +1,54 @@
+{# Abas da área de Tarefas. O Painel só aparece para admin e coordenador. #}
+
+{% set current_tab = active_tab if active_tab in ("painel", "sprint", "recorrentes", "aprovacoes") else "lista" %}
+
+<nav class="tasks-tabs" aria-label="Seções de tarefas">
+
+    <a
+        href="{{ url_for('tarefas') }}"
+        class="tasks-tab {% if current_tab == 'lista' %}active{% endif %}"
+        {% if current_tab == 'lista' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-list-task"></i>
+        Lista
+    </a>
+
+    <a
+        href="{{ url_for('tarefas_recorrentes') }}"
+        class="tasks-tab {% if current_tab == 'recorrentes' %}active{% endif %}"
+        {% if current_tab == 'recorrentes' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-arrow-repeat"></i>
+        Recorrentes
+    </a>
+
+    <a
+        href="{{ url_for('aprovacoes_tarefas') }}"
+        class="tasks-tab {% if current_tab == 'aprovacoes' %}active{% endif %}"
+        {% if current_tab == 'aprovacoes' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-patch-check"></i>
+        Aprovações
+    </a>
+
+    <a
+        href="{{ url_for('sprint_tarefas') }}"
+        class="tasks-tab {% if current_tab == 'sprint' %}active{% endif %}"
+        {% if current_tab == 'sprint' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-flag"></i>
+        Sprint
+    </a>
+
+    {% if can_manage_team %}
+    <a
+        href="{{ url_for('painel_tarefas') }}"
+        class="tasks-tab {% if current_tab == 'painel' %}active{% endif %}"
+        {% if current_tab == 'painel' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-speedometer2"></i>
+        Painel
+    </a>
+    {% endif %}
+
+</nav>

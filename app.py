@@ -1,10 +1,10 @@
 
+import hashlib
 import os
 import secrets
-import json
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import wraps
+from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
@@ -18,8 +18,37 @@ from flask import (
     session,
     jsonify,
 )
+from jinja2 import FileSystemLoader
 
-from services.agenda_service import get_dashboard_data
+from routes.agenda import register_agenda_routes
+from routes.auth import (
+    google_login_available,
+    pop_login_notice,
+    register_auth_routes,
+    start_user_session,
+)
+from routes.dashboard import register_dashboard_routes
+from routes.google_ads import register_google_ads_routes
+from routes.notifications import register_notification_routes
+from routes.reports import register_report_routes
+from routes.optimization_logs import register_optimization_log_routes
+from routes.pace import register_pace_routes
+from routes.settings import register_settings_routes
+from routes.tasks import register_task_routes
+from routes.tickets import register_ticket_routes
+from routes.flows import register_flow_routes
+from routes.task_models import register_task_model_routes
+
+from services.pace_metrics import parse_monthly_budget
+from services.product_service import (
+    list_client_products,
+    list_products,
+    parse_client_products,
+)
+from services.recurrence_service import generate_recurring_tasks
+from services.task_service import APP_TZ, archive_completed_tasks, is_uuid
+from services.user_service import ROLE_LABELS, update_user_name
+
 
 from services.auth_service import (
     authenticate_user,
@@ -29,10 +58,15 @@ from services.auth_service import (
 
 from services.client_service import (
     CLIENT_STATUSES,
+    count_tasks_by_client,
     delete_client,
     get_client,
     list_clients,
     save_client,
+)
+from services.google_ads_overview_service import refresh_google_overview
+from services.google_ads_service import (
+    get_client_connection as get_client_google_ads_connection,
 )
 from services.meta_oauth_service import (
     MetaOAuthError,
@@ -46,8 +80,13 @@ from services.meta_oauth_service import (
     save_connection,
     save_selected_ad_accounts,
 )
+from services.overview_metrics import KPI_TYPES, requested_columns
+from services.overview_service import (
+    get_campaigns as get_overview_campaigns,
+    get_overview,
+    refresh_overview,
+)
 from services.report_service import (
-    get_client_report_data,
     calculate_period_comparison,
     get_quick_periods,
     get_period_display_name,
@@ -63,12 +102,92 @@ load_dotenv()
 
 app = Flask(__name__)
 
+
+# ============================================================
+# TEMPLATES SEM RECUO
+#
+# O recuo das linhas dos templates ia junto para o navegador: na lista
+# de tarefas era mais de 1 MB só de espaços. Ao carregar cada template,
+# tira o recuo do começo das linhas e as linhas vazias. Só o texto do
+# template muda; o que vem dos dados (descrições, comentários) não é
+# tocado, e as quebras de linha continuam, então nada se junta.
+# ============================================================
+
+class CompactTemplateLoader(FileSystemLoader):
+
+    def get_source(self, environment, template):
+        source, filename, uptodate = super().get_source(environment, template)
+
+        compact = "\n".join(
+            line.lstrip() for line in source.splitlines() if line.strip()
+        )
+
+        return compact, filename, uptodate
+
+
+app.jinja_loader = CompactTemplateLoader(
+    os.path.join(app.root_path, app.template_folder)
+)
+
 app.secret_key = os.getenv("FLASK_SECRET_KEY")
 
 if not app.secret_key:
     raise RuntimeError(
         "FLASK_SECRET_KEY não configurada no arquivo .env"
     )
+
+
+# ============================================================
+# VERSÃO DOS ARQUIVOS ESTÁTICOS
+#
+# url_for("static", ...) ganha ?v=<hash do conteúdo>. Quando um JS ou
+# CSS muda num deploy, o endereço muda junto e o navegador baixa a
+# versão nova, em vez de continuar com a antiga guardada.
+# ============================================================
+
+_static_versions = {}
+
+
+@app.url_defaults
+def add_static_version(endpoint, values):
+    if endpoint != "static" or "v" in values or "filename" not in values:
+        return
+
+    filename = values["filename"]
+
+    # Em modo debug o arquivo muda o tempo todo: calcula sempre.
+    if app.debug or filename not in _static_versions:
+        try:
+            path = os.path.join(app.static_folder, filename)
+
+            with open(path, "rb") as static_file:
+                _static_versions[filename] = hashlib.md5(
+                    static_file.read(), usedforsecurity=False
+                ).hexdigest()[:10]
+        except OSError:
+            _static_versions[filename] = None
+
+    if _static_versions[filename]:
+        values["v"] = _static_versions[filename]
+
+
+@app.after_request
+def cache_versioned_static(response):
+    """
+    Arquivo com ?v=<hash> nunca muda naquele endereço: o navegador e a
+    Vercel guardam por um ano, sem passar pelo Python de novo. Quando o
+    arquivo muda, o endereço muda junto (add_static_version).
+    """
+    if (
+        request.endpoint == "static"
+        and request.args.get("v")
+        and response.status_code in (200, 304)
+    ):
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, s-maxage=31536000, immutable"
+        )
+
+    return response
 
 
 # ============================================================
@@ -111,10 +230,13 @@ def login():
     if "user_id" in session:
         return redirect(url_for("home"))
 
-    error = None
+    # Avisos vindos de outros fluxos (login com Google, nova senha).
+    error, message = pop_login_notice()
     email = ""
 
     if request.method == "POST":
+
+        error = None
 
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
@@ -132,15 +254,12 @@ def login():
 
             if user:
 
-                # Limpa qualquer sessão anterior
-                session.clear()
-
-                # Salva os dados necessários do usuário
-                session["user_id"] = user["id"]
-                session["user_name"] = user["name"]
-                session["user_email"] = user["email"]
-                session["user_role"] = user["role"]
-                session["user_avatar_url"] = user["avatar_url"]
+                # "Lembrar de mim" mantém a sessão por 30 dias neste
+                # navegador; sem ele, ela termina ao fechar o navegador.
+                start_user_session(
+                    user,
+                    remember=request.form.get("remember") == "1"
+                )
 
                 return redirect(url_for("home"))
 
@@ -149,7 +268,9 @@ def login():
     return render_template(
         "login.html",
         error=error,
-        email=email
+        message=message,
+        email=email,
+        google_login=google_login_available()
     )
 
 @app.route("/register", methods=["GET", "POST"])
@@ -196,12 +317,7 @@ def register():
 
                 if user:
 
-                    session.clear()
-
-                    session["user_id"] = user["id"]
-                    session["user_name"] = user["name"]
-                    session["user_email"] = user["email"]
-                    session["user_role"] = user["role"]
+                    start_user_session(user)
 
                     return redirect(
                         url_for("home")
@@ -237,14 +353,42 @@ def logout():
 
     return redirect(url_for("login"))
 
-@app.route("/perfil")
+@app.route("/perfil", methods=["GET", "POST"])
 def perfil():
     if "user_id" not in session:
         return redirect(url_for("login"))
 
+    error = None
+
+    # Formulário "Dados pessoais": por enquanto só o nome é editável.
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+
+        if not name or len(name) > 120:
+            error = "Informe um nome com até 120 caracteres."
+
+        else:
+
+            try:
+                update_user_name(session["user_id"], name)
+
+                session["user_name"] = name
+
+                return redirect(
+                    url_for("perfil", message="Dados atualizados.")
+                )
+
+            except Exception as exc:
+                print(f"ERRO AO ATUALIZAR PERFIL: {exc}")
+
+                error = "Não foi possível salvar. Tente novamente."
+
     return render_template(
         "perfil.html",
-        active_page="perfil"
+        active_page="perfil",
+        error=error,
+        message=request.args.get("message")
     )
 
 
@@ -478,6 +622,29 @@ def upload_user_avatar():
 # CLIENTES
 # ============================================================
 
+def parse_kpi_target(value):
+    """
+    Meta do KPI: aceita "12,50" e "12.50".
+
+    Vazio = sem meta (None). Valor inválido = "invalid", para a
+    validação avisar em vez de gravar algo diferente do digitado.
+    """
+    text = str(value or "").strip().replace(",", ".")
+
+    if not text:
+        return None
+
+    try:
+        target = round(float(text), 2)
+    except ValueError:
+        return "invalid"
+
+    if not 0 < target < 1_000_000:
+        return "invalid"
+
+    return target
+
+
 def get_client_form_data():
     return {
         "name": request.form.get("name", "").strip(),
@@ -492,6 +659,14 @@ def get_client_form_data():
         "status": request.form.get("status", "draft"),
         "responsible_user_id": request.form.get("responsible_user_id") or None,
         "avatar_url": request.form.get("avatar_url", "").strip() or None,
+        "kpi_type": request.form.get("kpi_type", "conversations"),
+        "kpi_target": parse_kpi_target(request.form.get("kpi_target")),
+        "meta_monthly_budget": parse_monthly_budget(
+            request.form.get("meta_monthly_budget")
+        ),
+        "google_monthly_budget": parse_monthly_budget(
+            request.form.get("google_monthly_budget")
+        ),
     }
     
 def list_users_for_assignment():
@@ -525,252 +700,85 @@ def validate_client_form(data):
     if data["contact_email"] and "@" not in data["contact_email"]:
         return "Informe um e-mail de contato válido."
 
+    if data.get("kpi_type") not in KPI_TYPES:
+        return "Selecione o KPI do cliente."
+
+    if data.get("kpi_target") == "invalid":
+        return "Informe a meta do KPI como um número maior que zero."
+
+    if data.get("meta_monthly_budget") == "invalid":
+        return "Informe o investimento mensal na Meta como um valor em reais."
+
+    if data.get("google_monthly_budget") == "invalid":
+        return "Informe o investimento mensal no Google como um valor em reais."
+
     return None
 
 @app.route("/clientes")
 @login_required
 def clientes():
+    """
+    Cards dos clientes. Os filtros (busca, responsável, produto e
+    status) rodam no navegador, em static/js/clients.js.
+    """
     try:
         clients = list_clients()
-        error = None
+        products_by_client = list_client_products()
+        products = list_products()
+        users = list_users_for_assignment()
+        task_counts = count_tasks_by_client()
+        error = request.args.get("error")
     except Exception as exc:
         print(f"ERRO AO LISTAR CLIENTES: {exc}")
-        clients = []
+        clients, products_by_client, products, users = [], {}, [], []
+        task_counts = {}
         error = "Não foi possível carregar os clientes. Tente novamente."
+
+    for client in clients:
+        client["products"] = products_by_client.get(client["id"], [])
+        client["task_count"] = task_counts.get(str(client["id"]), 0)
 
     return render_template(
         "clientes.html",
         active_page="clientes",
         clients=clients,
+        products=products,
+        users=users,
+        current_user_id=session.get("user_id") and str(session["user_id"]),
         error=error,
         message=request.args.get("message"),
     )
+
+
+def _client_products_from_form(products, gestores):
+    """(produtos marcados no formulário, erro)."""
+    return parse_client_products(
+        request.form, products, {gestor["id"] for gestor in gestores}
+    )
+
+
+def _google_ads_connection(client_id):
+    """Conexão Google Ads do cliente. Um erro aqui não derruba o cadastro."""
+    try:
+        return get_client_google_ads_connection(client_id)
+    except Exception as exc:
+        print(f"ERRO AO LER A CONEXÃO GOOGLE ADS: {exc}")
+        return None
+
+
+def _selected_products(client_id):
+    """{product_id: responsável} do cliente, para preencher o formulário."""
+    return {
+        product["id"]: product["responsible_user_id"]
+        for product in list_client_products(client_id).get(str(client_id), [])
+    }
     
 # ============================================================
 # RELATÓRIO INDIVIDUAL DO CLIENTE
+#
+# As rotas ficam em routes/reports.py: a tela lê o relatório salvo no
+# banco e só busca na Meta em segundo plano.
 # ============================================================
-
-@app.route("/relatorios/cliente/<uuid:client_id>")
-@login_required
-def relatorio_cliente(client_id):
-
-    # ========================================================
-    # CLIENTE
-    # ========================================================
-
-    client = get_client(client_id)
-
-    if not client:
-        return redirect(
-            url_for("relatorios")
-        )
-
-
-    # ========================================================
-    # DATAS
-    # ========================================================
-
-    default_since, default_until = get_default_dates()
-
-    since = request.args.get(
-        "since",
-        default_since
-    ).strip()
-
-    until = request.args.get(
-        "until",
-        default_until
-    ).strip()
-
-
-    if not validate_dates(
-        since,
-        until
-    ):
-        since = default_since
-        until = default_until
-
-
-    # ========================================================
-    # RELATÓRIO
-    # ========================================================
-
-    report = None
-    meta_status = "not_connected"
-    meta_error = None
-
-
-    try:
-
-        report = get_complete_report_data(
-            client_id,
-            since,
-            until
-        )
-
-        meta_status = "connected"
-
-
-    except Exception as exc:
-
-        print(
-            "ERRO AO GERAR RELATÓRIO "
-            f"{client_id}: {exc}"
-        )
-
-        import traceback
-        traceback.print_exc()
-
-
-        error_message = str(exc)
-
-
-        if "conexão Meta Ads" in error_message:
-            meta_status = "not_connected"
-
-        elif "contas de anúncio selecionadas" in error_message:
-            meta_status = "no_account"
-
-        else:
-            meta_status = "error"
-
-            meta_error = (
-                "Não foi possível carregar "
-                "os dados da Meta Ads."
-            )
-
-
-    # ========================================================
-    # DADOS PARA O TEMPLATE
-    # ========================================================
-
-    if report:
-
-        metrics = report.get(
-            "metrics",
-            {}
-        )
-
-        previous_metrics = report.get(
-            "previous_metrics",
-            {}
-        )
-
-        comparison = report.get(
-            "comparison",
-            {}
-        )
-
-        campaigns = report.get(
-            "campaigns",
-            []
-        )
-
-        ads = report.get(
-            "ads",
-            []
-        )
-
-        daily = report.get(
-            "daily",
-            []
-        )
-
-        demographics = report.get(
-            "demographics",
-            {}
-        )
-
-        platforms = report.get(
-            "platforms",
-            {}
-        )
-
-        video = report.get(
-            "video",
-            {}
-        )
-
-    else:
-
-        metrics = {}
-        previous_metrics = {}
-        comparison = {}
-        campaigns = []
-        ads = []
-        daily = []
-
-        demographics = {
-            "age": [],
-            "gender": []
-        }
-
-        platforms = {
-            "instagram": 0,
-            "facebook": 0
-        }
-
-        video = {
-            "video_3s": 0,
-            "video_25": 0,
-            "video_50": 0,
-            "video_75": 0,
-            "video_95": 0
-        }
-
-
-    # ========================================================
-    # PERÍODO
-    # ========================================================
-
-    period_label = (
-        f"{format_date_br(since)} - "
-        f"{format_date_br(until)}"
-    )
-
-
-    # ========================================================
-    # RENDER
-    # ========================================================
-
-    return render_template(
-
-        "relatorio_cliente.html",
-
-        active_page="relatorios",
-
-        client=client,
-
-        report=report,
-
-        metrics=metrics,
-
-        previous_metrics=previous_metrics,
-
-        comparison=comparison,
-
-        campaigns=campaigns,
-
-        ads=ads,
-
-        daily=daily,
-
-        demographics=demographics,
-
-        platforms=platforms,
-
-        video=video,
-
-        since=since,
-
-        until=until,
-
-        period_label=period_label,
-
-        meta_status=meta_status,
-
-        meta_error=meta_error
-    )
 
 @app.route("/clientes/novo", methods=["GET", "POST"])
 @login_required
@@ -779,21 +787,37 @@ def novo_cliente():
     client = {
         "status": "draft",
         "avatar_url": None,
+        "kpi_type": "conversations",
+        "kpi_target": None,
+        "meta_monthly_budget": None,
+        "google_monthly_budget": None,
     }
 
     error = None
+    products = list_products()
+    gestores = list_users_for_assignment()
+    selected_products = {}
 
     if request.method == "POST":
 
         client = get_client_form_data()
+        selected_products, products_error = _client_products_from_form(
+            products, gestores
+        )
 
-        error = validate_client_form(client)
+        error = validate_client_form(client) or products_error
 
         if not error:
 
             try:
 
-                saved_client_id = save_client(client)
+                saved_client_id = save_client(
+                    client,
+                    products=(
+                        selected_products,
+                        [product["id"] for product in products],
+                    ),
+                )
 
                 if not saved_client_id:
                     raise RuntimeError(
@@ -825,7 +849,10 @@ def novo_cliente():
         client=client,
         error=error,
         is_edit=False,
-        gestores=list_users_for_assignment(),
+        gestores=gestores,
+        products=products,
+        selected_products=selected_products or {},
+        kpi_types=KPI_TYPES,
         supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/"),
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", ""),
     )
@@ -851,13 +878,23 @@ def editar_cliente(client_id):
         )
 
     error = None
+    products = list_products()
+    gestores = list_users_for_assignment()
+    selected_products = _selected_products(client_id)
 
     if request.method == "POST":
 
         client = get_client_form_data()
         client["id"] = str(client_id)
 
-        error = validate_client_form(client)
+        posted_products, products_error = _client_products_from_form(
+            products, gestores
+        )
+
+        if posted_products is not None:
+            selected_products = posted_products
+
+        error = validate_client_form(client) or products_error
 
         if not error:
 
@@ -871,7 +908,11 @@ def editar_cliente(client_id):
 
                 save_client(
                     client,
-                    client_id
+                    client_id,
+                    products=(
+                        selected_products,
+                        [product["id"] for product in products],
+                    ),
                 )
 
                 return redirect(
@@ -898,83 +939,76 @@ def editar_cliente(client_id):
         client=client,
         error=error,
         is_edit=True,
-        gestores=list_users_for_assignment(),
+        client_tab="dados",
+        gestores=gestores,
+        products=products,
+        selected_products=selected_products,
+        kpi_types=KPI_TYPES,
         meta_connection=get_client_connection(client_id),
         meta_message=request.args.get("meta_message"),
         meta_error=request.args.get("meta_error"),
+        google_ads_connection=_google_ads_connection(client_id),
+        google_ads_message=request.args.get("google_ads_message"),
+        google_ads_error=request.args.get("google_ads_error"),
         supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/"),
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", ""),
     )
 
+# A Vercel recusa requisições acima de ~4,5 MB, então a foto do
+# cliente fica limitada a 4 MB (o formulário valida o mesmo limite).
+CLIENT_AVATAR_MAX_SIZE = 4 * 1024 * 1024
+
+CLIENT_AVATAR_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+@app.route("/clientes/avatar/upload", methods=["POST"])
 @app.route("/clientes/<uuid:client_id>/avatar/upload", methods=["POST"])
 @login_required
-def upload_avatar(client_id):
+def upload_avatar(client_id=None):
     """
-    Recebe arquivo de foto do cliente e faz upload direto ao Supabase.
-    
-    O upload é servidor-para-servidor (Flask→Supabase),
-    não navegador-para-Supabase, garantindo segurança.
+    Recebe a foto do cliente e envia ao Supabase Storage
+    (servidor para servidor). Devolve a URL pública, que o formulário
+    grava junto com os outros dados do cliente.
+
+    Sem client_id é o cadastro de um cliente novo, que ainda não tem ID.
     """
 
-    client = get_client(client_id)
-
-    if not client:
+    if client_id and not get_client(client_id):
         return jsonify({
             "ok": False,
             "error": "Cliente não encontrado."
         }), 404
 
-    # Validar arquivo
-    if "file" not in request.files:
+    file = request.files.get("file")
+
+    if not file or file.filename == "":
         return jsonify({
             "ok": False,
             "error": "Nenhum arquivo enviado."
         }), 400
 
-    file = request.files["file"]
-
-    if file.filename == "":
-        return jsonify({
-            "ok": False,
-            "error": "Arquivo sem nome."
-        }), 400
-
-    # Validar tipo
-    allowed_types = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-    }
-
     content_type = file.content_type or ""
-    if content_type not in allowed_types:
+
+    if content_type not in CLIENT_AVATAR_TYPES:
         return jsonify({
             "ok": False,
             "error": "Apenas JPG, PNG ou WEBP são permitidos."
         }), 400
 
-    # Validar tamanho (5 MB)
-    MAX_SIZE = 5 * 1024 * 1024
-    file.seek(0, 2)  # Ir para o final
-    file_size = file.tell()
-    file.seek(0)  # Voltar para o início
+    content = file.read()
 
-    if file_size > MAX_SIZE:
+    if len(content) > CLIENT_AVATAR_MAX_SIZE:
         return jsonify({
             "ok": False,
-            "error": "Arquivo maior que 5 MB."
+            "error": "A foto deve ter no máximo 4 MB."
         }), 400
 
-    # Credenciais do Supabase
-    supabase_url = os.getenv(
-        "SUPABASE_URL",
-        ""
-    ).rstrip("/")
-
-    service_role_key = os.getenv(
-        "SUPABASE_SERVICE_ROLE_KEY",
-        ""
-    )
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     if not supabase_url or not service_role_key:
         print(
@@ -988,93 +1022,52 @@ def upload_avatar(client_id):
         }), 500
 
     bucket = "client-avatars"
-    extension = allowed_types[content_type]
 
-    # Nome único
     file_path = (
-        f"clients/{client_id}/"
-        f"avatar-{secrets.token_hex(8)}{extension}"
+        f"clients/{client_id or 'novos'}/"
+        f"avatar-{secrets.token_hex(8)}"
+        f"{CLIENT_AVATAR_TYPES[content_type]}"
     )
-
-    # URL de upload no Supabase
-    upload_url = (
-        f"{supabase_url}"
-        f"/storage/v1/object/{bucket}/{file_path}"
-    )
-
-    print(f"Uploadando para: {file_path}")
 
     try:
-        # Fazer upload direto ao Supabase
         response = requests.put(
-            upload_url,
+            f"{supabase_url}/storage/v1/object/{bucket}/{file_path}",
             headers={
                 "apikey": service_role_key,
+                "Authorization": f"Bearer {service_role_key}",
                 "Content-Type": content_type,
             },
-            data=file.read(),
+            data=content,
             timeout=30,
         )
 
-        if response.status_code != 200:
-            print(f"ERRO no upload: {response.status_code}")
-            print(f"Resposta: {response.text}")
-
-            return jsonify({
-                "ok": False,
-                "error": "Erro ao enviar arquivo ao Storage."
-            }), 500
-
-        # URL pública do arquivo
-        public_url = (
-            f"{supabase_url}"
-            f"/storage/v1/object/public/"
-            f"{bucket}/{file_path}"
-        )
-
-        print(f"Upload bem-sucedido: {public_url}")
-
-        return jsonify({
-            "ok": True,
-            "public_url": public_url,
-            "file_path": file_path,
-        })
-
     except requests.RequestException as exc:
+        print(f"ERRO DE COMUNICAÇÃO COM O SUPABASE: {exc}")
 
+        return jsonify({
+            "ok": False,
+            "error": "Não foi possível comunicar com o Supabase Storage."
+        }), 500
+
+    if response.status_code not in (200, 201):
         print(
-            "ERRO DE COMUNICAÇÃO COM O SUPABASE:"
+            f"ERRO NO UPLOAD DA FOTO DO CLIENTE: "
+            f"{response.status_code} {response.text}"
         )
-        print(exc)
 
         return jsonify({
             "ok": False,
-            "error": (
-                "Não foi possível comunicar "
-                "com o Supabase Storage."
-            )
+            "error": "Erro ao enviar a foto para o Storage."
         }), 500
 
-    except Exception as exc:
-
-        print(f"Upload bem-sucedido: {public_url}")
-
-        return jsonify({
-            "ok": True,
-            "public_url": public_url,
-        }), 200
-
-    except Exception as exc:
-        print("ERRO AO FAZER UPLOAD DO AVATAR:")
-        print(exc)
-
-        return jsonify({
-            "ok": False,
-            "error": (
-                "Não foi possível preparar "
-                "o upload da foto."
-            )
-        }), 500
+    return jsonify({
+        "ok": True,
+        "public_url": (
+            f"{supabase_url}/storage/v1/object/public/"
+            f"{bucket}/{file_path}"
+        ),
+        "file_path": file_path,
+    })
 
 
 @app.route("/clientes/<uuid:client_id>/excluir", methods=["POST"])
@@ -1082,12 +1075,16 @@ def upload_avatar(client_id):
 def excluir_cliente(client_id):
     try:
         deleted = delete_client(client_id)
-        message = "Cliente removido com sucesso." if deleted else "Cliente não encontrado."
     except Exception as exc:
         print(f"ERRO AO REMOVER CLIENTE: {exc}")
-        message = "Não foi possível remover o cliente."
+        return redirect(url_for(
+            "clientes", error="Não foi possível remover o cliente. Tente novamente."
+        ))
 
-    return redirect(url_for("clientes", message=message))
+    if not deleted:
+        return redirect(url_for("clientes", error="Cliente não encontrado."))
+
+    return redirect(url_for("clientes", message="Cliente removido com sucesso."))
 
 
 # ============================================================
@@ -1099,6 +1096,25 @@ def excluir_cliente(client_id):
 def conectar_meta_cliente(client_id):
     if not get_client(client_id):
         return redirect(url_for("clientes", message="Cliente não encontrado."))
+
+    # A Meta devolve o usuário sempre para o endereço de META_REDIRECT_URI.
+    # Se a conexão começar em outro endereço (ex.: app rodando na máquina
+    # local), a sessão que guarda a autorização fica para trás e o retorno
+    # falha com "autorização expirou". Avisa antes de sair para a Meta.
+    callback_host = urlsplit(os.getenv("META_REDIRECT_URI", "")).netloc
+
+    if callback_host and callback_host != request.host:
+        return redirect(
+            url_for(
+                "editar_cliente",
+                client_id=client_id,
+                meta_error=(
+                    "A conexão com a Meta só funciona pelo endereço "
+                    f"{callback_host}. Abra o sistema por lá para "
+                    "conectar ou reconectar este cliente."
+                ),
+            )
+        )
 
     state = secrets.token_urlsafe(32)
     session["meta_oauth"] = {
@@ -1304,7 +1320,7 @@ def desconectar_meta_cliente(client_id):
 
 def get_default_dates():
 
-    today = datetime.now().date()
+    today = datetime.now(APP_TZ).date()
 
     since = today - timedelta(days=29)
 
@@ -1787,83 +1803,6 @@ def get_account_insights(
 
 
 # ============================================================
-# STATUS
-# ============================================================
-
-def classify_account(
-    account,
-    average_cost
-):
-
-    cost = account[
-        "cost_per_conversation"
-    ]
-
-
-    if account[
-        "conversations"
-    ] == 0:
-
-        return {
-
-            "label":
-                "Crítico",
-
-            "class":
-                "critical"
-        }
-
-
-    if average_cost <= 0:
-
-        return {
-
-            "label":
-                "Saudável",
-
-            "class":
-                "healthy"
-        }
-
-
-    ratio = cost / average_cost
-
-
-    if ratio <= 1.15:
-
-        return {
-
-            "label":
-                "Saudável",
-
-            "class":
-                "healthy"
-        }
-
-
-    if ratio <= 1.50:
-
-        return {
-
-            "label":
-                "Atenção",
-
-            "class":
-                "warning"
-        }
-
-
-    return {
-
-        "label":
-            "Crítico",
-
-        "class":
-            "critical"
-    }
-
-
-# ============================================================
 # HOME / OVERVIEW
 # ============================================================
 
@@ -1879,371 +1818,11 @@ def calculate_percentage_change(current, previous):
     return ((current - previous) / previous) * 100
 
 # ============================================================
-# CACHE DO OVERVIEW - META ADS
+# ATUALIZAÇÃO DO OVERVIEW (META -> BANCO)
+#
+# O Overview lê somente o banco (services/overview_service.py).
+# Estas rotas disparam a sincronização com a Meta.
 # ============================================================
-
-CACHE_MINUTES = 60
-
-
-def get_overview_cache(
-    client_id,
-    ad_account_id,
-    since,
-    until
-):
-    """
-    Busca dados do Overview no cache do Supabase.
-
-    Retorna os dados somente quando o cache ainda está válido.
-    """
-
-    try:
-        with get_db_connection() as conn:
-            with conn.cursor() as cur:
-
-                cur.execute(
-                    """
-                    SELECT
-                        data,
-                        fetched_at,
-                        expires_at
-                    FROM meta_overview_cache
-                    WHERE client_id = %s
-                      AND ad_account_id = %s
-                      AND since = %s
-                      AND until = %s
-                      AND expires_at > NOW()
-                    LIMIT 1
-                    """,
-                    (
-                        client_id,
-                        ad_account_id,
-                        since,
-                        until
-                    )
-                )
-
-                row = cur.fetchone()
-
-        if not row:
-            return None
-
-        return {
-            "data": row[0],
-            "fetched_at": row[1],
-            "expires_at": row[2]
-        }
-
-    except Exception as exc:
-        print(
-            "ERRO AO LER CACHE DO OVERVIEW: "
-            f"{exc}"
-        )
-
-        return None
-
-
-def save_overview_cache(
-    client_id,
-    ad_account_id,
-    since,
-    until,
-    data
-):
-    """
-    Salva ou atualiza os dados do Overview no cache.
-    """
-
-    try:
-        with get_db_connection() as conn:
-            with conn.cursor() as cur:
-
-                cur.execute(
-                    """
-                    INSERT INTO meta_overview_cache (
-                        client_id,
-                        ad_account_id,
-                        since,
-                        until,
-                        data,
-                        fetched_at,
-                        expires_at,
-                        updated_at
-                    )
-                    VALUES (
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        NOW(),
-                        NOW() + INTERVAL '1 hour',
-                        NOW()
-                    )
-                    ON CONFLICT (
-                        client_id,
-                        ad_account_id,
-                        since,
-                        until
-                    )
-                    DO UPDATE SET
-                        data = EXCLUDED.data,
-                        fetched_at = NOW(),
-                        expires_at = NOW() + INTERVAL '1 hour',
-                        updated_at = NOW()
-                    """,
-                    (
-                        client_id,
-                        ad_account_id,
-                        since,
-                        until,
-                        json.dumps(data)
-                    )
-                )
-
-            conn.commit()
-
-        return True
-
-    except Exception as exc:
-        print(
-            "ERRO AO SALVAR CACHE DO OVERVIEW: "
-            f"{exc}"
-        )
-
-        return False
-    
-# ============================================================
-# ATUALIZAÇÃO AUTOMÁTICA DO CACHE DO OVERVIEW
-# ============================================================
-
-def refresh_overview_cache():
-    """
-    Atualiza o cache do Overview para todos os clientes
-    conectados à Meta e com contas selecionadas.
-    """
-
-    default_since, default_until = get_default_dates()
-
-    previous_since, previous_until = get_previous_period(
-        default_since,
-        default_until
-    )
-
-    clients = list_clients()
-
-    refreshed = 0
-    errors = 0
-
-    connected_accounts = []
-
-    # ========================================================
-    # LOCALIZAR CLIENTES E CONTAS META
-    # ========================================================
-
-    for client in clients:
-
-        client_id = client.get("id")
-
-        try:
-            connection = get_client_connection(
-                client_id,
-                include_token=True
-            )
-
-            if not connection:
-                continue
-
-            if connection.get("status") != "connected":
-                continue
-
-            access_token = connection.get(
-                "access_token"
-            )
-
-            if not access_token:
-                continue
-
-            selected_ids = get_selected_ad_account_ids(
-                client_id
-            )
-
-            if not selected_ids:
-                continue
-
-            meta_accounts = get_client_meta_ad_accounts(
-                access_token
-            )
-
-            for account in meta_accounts:
-
-                if account.get("id") not in selected_ids:
-                    continue
-
-                account = dict(account)
-
-                account["client_id"] = str(
-                    client_id
-                )
-
-                account["client_name"] = (
-                    client.get("name")
-                    or "Cliente sem nome"
-                )
-
-                connected_accounts.append(
-                    (
-                        account,
-                        access_token
-                    )
-                )
-
-        except Exception as exc:
-
-            errors += 1
-
-            print(
-                "ERRO AO PREPARAR CACHE DO CLIENTE "
-                f"{client_id}: {exc}"
-            )
-
-    # ========================================================
-    # ATUALIZAR META EM PARALELO
-    # ========================================================
-
-    def refresh_account(account, access_token):
-
-        nonlocal refreshed
-        nonlocal errors
-
-        account_id = account.get("id")
-        client_name = account.get(
-            "client_name",
-            "Cliente sem nome"
-        )
-
-        try:
-
-            print(
-                f"CRON META | ATUALIZANDO | "
-                f"{client_name} | {account_id}"
-            )
-
-            # ------------------------------------------------
-            # PERÍODO ATUAL
-            # ------------------------------------------------
-
-            current = get_account_insights(
-                account,
-                default_since,
-                default_until,
-                access_token
-            )
-
-            if not current.get("error"):
-
-                save_overview_cache(
-                    account["client_id"],
-                    account_id,
-                    default_since,
-                    default_until,
-                    current
-                )
-
-            else:
-
-                errors += 1
-
-                print(
-                    f"ERRO META ATUAL | "
-                    f"{client_name} | "
-                    f"{account_id}"
-                )
-
-            # ------------------------------------------------
-            # PERÍODO ANTERIOR
-            # ------------------------------------------------
-
-            previous = get_account_insights(
-                account,
-                previous_since,
-                previous_until,
-                access_token
-            )
-
-            if not previous.get("error"):
-
-                save_overview_cache(
-                    account["client_id"],
-                    account_id,
-                    previous_since,
-                    previous_until,
-                    previous
-                )
-
-            else:
-
-                errors += 1
-
-                print(
-                    f"ERRO META ANTERIOR | "
-                    f"{client_name} | "
-                    f"{account_id}"
-                )
-
-            refreshed += 1
-
-            print(
-                f"CRON META | CONCLUÍDO | "
-                f"{client_name} | {account_id}"
-            )
-
-        except Exception as exc:
-
-            errors += 1
-
-            print(
-                f"ERRO AO ATUALIZAR CACHE | "
-                f"{client_name} | "
-                f"{account_id}: {exc}"
-            )
-
-    with ThreadPoolExecutor(
-        max_workers=8
-    ) as executor:
-
-        futures = [
-            executor.submit(
-                refresh_account,
-                account,
-                access_token
-            )
-            for account, access_token
-            in connected_accounts
-        ]
-
-        for future in as_completed(futures):
-
-            try:
-                future.result()
-
-            except Exception as exc:
-
-                errors += 1
-
-                print(
-                    f"ERRO NO WORKER DO CACHE: {exc}"
-                )
-
-    return {
-        "success": True,
-        "refreshed": refreshed,
-        "errors": errors,
-        "since": default_since,
-        "until": default_until,
-        "previous_since": previous_since,
-        "previous_until": previous_until
-    }
 
 @app.route("/api/cron/refresh-overview", methods=["GET"])
 def cron_refresh_overview():
@@ -2259,11 +1838,43 @@ def cron_refresh_overview():
             "error": "Unauthorized"
         }), 401
 
+    # A mesma rotina diária arquiva as tarefas concluídas há 7 dias.
+    # Vem antes da Meta e com tratamento próprio: um erro aqui não
+    # impede a atualização do Overview, e vice-versa.
+    archived = None
+
+    try:
+        archived = archive_completed_tasks()
+    except Exception as exc:
+        print(f"ERRO CRON ARQUIVAMENTO DE TAREFAS: {exc}")
+
+    # E cria as ocorrências das tarefas recorrentes dos próximos dias.
+    recurring = None
+
+    try:
+        recurring = generate_recurring_tasks()
+    except Exception as exc:
+        print(f"ERRO CRON TAREFAS RECORRENTES: {exc}")
+
+    # E os números do Google Ads. Um erro aqui não impede a Meta.
+    google_ads = None
+
+    try:
+        google_ads = refresh_google_overview(force=True)
+    except Exception as exc:
+        print(f"ERRO CRON OVERVIEW GOOGLE ADS: {exc}")
+
     try:
 
-        result = refresh_overview_cache()
+        result = refresh_overview(force=True)
 
-        return jsonify(result), 200
+        return jsonify({
+            "success": True,
+            "archived_tasks": archived,
+            "recurring_tasks": recurring,
+            "google_ads": google_ads,
+            **result
+        }), 200
 
     except Exception as exc:
 
@@ -2273,6 +1884,111 @@ def cron_refresh_overview():
             "success": False,
             "error": str(exc)
         }), 500
+
+
+@app.route("/api/overview/refresh", methods=["POST"])
+@login_required
+def api_refresh_overview():
+    """
+    Chamado pela própria tela: em segundo plano quando os dados estão
+    velhos, ou pelo botão "Atualizar agora" (force).
+    """
+
+    # Cabeçalho que um formulário de outro site não consegue enviar.
+    if request.headers.get("X-Requested-With") != "fetch":
+        return jsonify({"success": False, "error": "Forbidden"}), 403
+
+    payload = request.get_json(silent=True) or {}
+
+    since = payload.get("since")
+    until = payload.get("until")
+
+    if since and until and validate_dates(since, until):
+        since = date.fromisoformat(since)
+        until = date.fromisoformat(until)
+    else:
+        since = until = None
+
+    try:
+
+        result = refresh_overview(
+            since=since,
+            until=until,
+            force=bool(payload.get("force"))
+        )
+
+        return jsonify({"success": True, **result}), 200
+
+    except Exception as exc:
+
+        print(f"ERRO AO ATUALIZAR OVERVIEW: {exc}")
+
+        return jsonify({
+            "success": False,
+            "error": "Não foi possível atualizar os dados da Meta."
+        }), 500
+
+
+@app.route("/api/overview/campaigns", methods=["POST"])
+@login_required
+def api_overview_campaigns():
+    """
+    Campanhas de uma conta (botão "Detalhar" do Overview), buscadas na
+    Meta na hora, já como linhas da tabela.
+    """
+
+    # Cabeçalho que um formulário de outro site não consegue enviar.
+    if request.headers.get("X-Requested-With") != "fetch":
+        return jsonify({"success": False, "error": "Forbidden"}), 403
+
+    payload = request.get_json(silent=True) or {}
+
+    since = payload.get("since")
+    until = payload.get("until")
+    columns = requested_columns(payload.get("columns"))
+
+    if not validate_dates(since, until) or columns is None:
+        return jsonify({"success": False, "error": "Pedido inválido."}), 400
+
+    try:
+
+        detail = get_overview_campaigns(
+            str(payload.get("account_id") or ""),
+            str(payload.get("client_id") or ""),
+            date.fromisoformat(since),
+            date.fromisoformat(until),
+            columns
+        )
+
+    except MetaOAuthError as exc:
+
+        return jsonify({"success": False, "error": str(exc)}), 502
+
+    except Exception as exc:
+
+        print(f"ERRO AO DETALHAR CAMPANHAS DA META: {exc}")
+
+        return jsonify({
+            "success": False,
+            "error": "Não foi possível buscar as campanhas na Meta."
+        }), 500
+
+    if detail is None:
+        return jsonify({
+            "success": False,
+            "error": "Conta não encontrada no Overview."
+        }), 404
+
+    return jsonify({
+        "success": True,
+        "count": len(detail["campaigns"]),
+        "html": render_template(
+            "components/overview_campaign_rows.html",
+            columns=columns,
+            **detail
+        )
+    }), 200
+
 
 def get_previous_period(since, until):
     """Calcula o período imediatamente anterior com a mesma duração."""
@@ -2289,121 +2005,6 @@ def get_previous_period(since, until):
         previous_until.strftime("%Y-%m-%d")
     )
 
-
-def get_account_period_data(
-    account,
-    access_token,
-    since,
-    until,
-    previous_since,
-    previous_until
-):
-    """
-    Busca os dados do período atual e anterior.
-
-    Primeiro verifica o cache no Supabase.
-    Somente consulta a Meta quando o cache
-    não existe ou já expirou.
-    """
-
-    client_id = account.get("client_id")
-    account_id = account.get("id")
-
-    # ========================================================
-    # PERÍODO ATUAL
-    # ========================================================
-
-    current_cache = get_overview_cache(
-        client_id,
-        account_id,
-        since,
-        until
-    )
-
-    if current_cache:
-        print(
-            f"CACHE HIT | ATUAL | "
-            f"{account.get('client_name')} | "
-            f"{account_id} | "
-            f"{since} até {until}"
-        )
-
-        current = current_cache["data"]
-
-    else:
-        print(
-            f"CACHE MISS | ATUAL | "
-            f"{account.get('client_name')} | "
-            f"{account_id} | "
-            f"{since} até {until}"
-        )
-
-        current = get_account_insights(
-            account,
-            since,
-            until,
-            access_token
-        )
-
-        # Só salva no cache se a consulta
-        # retornou dados válidos.
-        if not current.get("error"):
-            save_overview_cache(
-                client_id,
-                account_id,
-                since,
-                until,
-                current
-            )
-
-    # ========================================================
-    # PERÍODO ANTERIOR
-    # ========================================================
-
-    previous_cache = get_overview_cache(
-        client_id,
-        account_id,
-        previous_since,
-        previous_until
-    )
-
-    if previous_cache:
-        print(
-            f"CACHE HIT | ANTERIOR | "
-            f"{account.get('client_name')} | "
-            f"{account_id} | "
-            f"{previous_since} até {previous_until}"
-        )
-
-        previous = previous_cache["data"]
-
-    else:
-        print(
-            f"CACHE MISS | ANTERIOR | "
-            f"{account.get('client_name')} | "
-            f"{account_id} | "
-            f"{previous_since} até {previous_until}"
-        )
-
-        previous = get_account_insights(
-            account,
-            previous_since,
-            previous_until,
-            access_token
-        )
-
-        # Só salva no cache se a consulta
-        # retornou dados válidos.
-        if not previous.get("error"):
-            save_overview_cache(
-                client_id,
-                account_id,
-                previous_since,
-                previous_until,
-                previous
-            )
-
-    return current, previous
 
 
 @app.route("/")
@@ -2451,14 +2052,24 @@ def home():
     )
 
     # ========================================================
-    # CLIENTES CONECTADOS
+    # CONTAS E NÚMEROS (lidos do banco, sem chamar a Meta)
     # ========================================================
 
+    if selected_gestor and not is_uuid(selected_gestor):
+        selected_gestor = None
+
     try:
-        clients = list_clients()
-        gestores = list_users_for_assignment()
+        overview = get_overview(
+            date.fromisoformat(since),
+            date.fromisoformat(until),
+            date.fromisoformat(previous_since),
+            date.fromisoformat(previous_until),
+            selected_gestor
+        )
+
+        gestores = overview["gestores"]
     except Exception as exc:
-        print(f"ERRO AO LISTAR CLIENTES DO OVERVIEW: {exc}")
+        print(f"ERRO AO CARREGAR O OVERVIEW: {exc}")
 
         return render_template(
             "index.html",
@@ -2488,166 +2099,39 @@ def home():
             warning_count=0,
             healthy_count=0,
             gestores=[],
-            selected_gestor=selected_gestor
+            selected_gestor=selected_gestor,
+            overview_synced_at=None,
+            overview_age_minutes=None,
+            overview_is_stale=False,
+            overview_sync_errors=0,
+            extra_columns=[],
+            overview_yesterday=None
         )
 
-    # ========================================================
-    # BUSCAR CONTAS DOS CLIENTES CONECTADOS
-    # ========================================================
+    results = overview["accounts"]
 
-    connected_accounts = []
-
-    for client in clients:
-
-        # Se houver gestor selecionado, não consulta clientes
-        # que não pertencem a ele. Isso também deixa o Overview
-        # mais rápido porque evita chamadas desnecessárias à Meta.
-        if selected_gestor:
-            client_responsible_id = client.get("responsible_user_id")
-
-            if str(client_responsible_id or "") != str(selected_gestor):
-                continue
-
-        client_id = client.get("id")
-
-        if not client_id:
-            continue
-
-        try:
-            connection = get_client_connection(
-                client_id,
-                include_token=True
-            )
-
-            if not connection:
-                continue
-
-            if connection.get("status") != "connected":
-                continue
-
-            access_token = connection.get("access_token")
-
-            if not access_token:
-                continue
-
-            selected_ids = get_selected_ad_account_ids(
-                client_id
-            )
-
-            if not selected_ids:
-                continue
-
-            meta_accounts = get_client_meta_ad_accounts(
-                access_token
-            )
-
-            for account in meta_accounts:
-
-                if account.get("id") not in selected_ids:
-                    continue
-
-                account = dict(account)
-
-                # Identificação da conta
-                account["client_id"] = str(client_id)
-
-                # Nome do cliente cadastrado no sistema
-                account["client_name"] = (
-                    client.get("name")
-                    or "Cliente sem nome"
-                )
-
-                # Gestor responsável pelo cliente
-                account["responsible_user_id"] = client.get("responsible_user_id")
-                account["responsible_user_name"] = next(
-                    (
-                        gestor.get("name")
-                        for gestor in gestores
-                        if str(gestor.get("id")) == str(client.get("responsible_user_id"))
-                    ),
-                    "Sem gestor"
-                )
-
-                connected_accounts.append(
-                    (
-                        account,
-                        access_token
-                    )
-                )
-
-        except MetaOAuthError as exc:
-            print(
-                f"ERRO META NO CLIENTE {client_id}: {exc}"
-            )
-            continue
-
-        except Exception as exc:
-            print(
-                f"ERRO AO CARREGAR META DO CLIENTE "
-                f"{client_id}: {exc}"
-            )
-            continue
-
-    # ========================================================
-    # BUSCAR PERÍODO ATUAL + PERÍODO ANTERIOR
-    # ========================================================
-
-    period_results = []
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-
-        futures = [
-            executor.submit(
-                get_account_period_data,
-                account,
-                access_token,
-                since,
-                until,
-                previous_since,
-                previous_until
-            )
-            for account, access_token in connected_accounts
-        ]
-
-        for future in as_completed(futures):
-            try:
-                current, previous = future.result()
-                period_results.append((current, previous))
-            except Exception as exc:
-                print(
-                    f"ERRO AO BUSCAR COMPARATIVO META: {exc}"
-                )
-
-    # ========================================================
-    # SEPARAR RESULTADOS
-    # ========================================================
-
-    results = [current for current, _ in period_results]
-    previous_results = [previous for _, previous in period_results]
-
-    # Mantém os dados do período anterior junto de cada conta.
-    # Isso permite que o Overview faça a seleção de clientes no navegador
-    # sem precisar consultar a Meta novamente a cada clique.
-    previous_by_id = {
-        str(previous.get("id")): previous
-        for previous in previous_results
-    }
-
-    for account in results:
-        previous = previous_by_id.get(str(account.get("id")), {})
-
-        account["previous_spend"] = previous.get("spend", 0)
-        account["previous_conversations"] = previous.get("conversations", 0)
-        account["previous_impressions"] = previous.get("impressions", 0)
-        account["previous_link_clicks"] = previous.get("link_clicks", 0)
-        account["previous_cost_per_conversation"] = previous.get(
-            "cost_per_conversation", 0
-        )
-        account["previous_ctr"] = previous.get("ctr", 0)
-        account["previous_cpm"] = previous.get("cpm", 0)
+    # Mesmo formato usado pelos totais do período anterior logo abaixo.
+    previous_results = [
+        {
+            "spend": account["previous_spend"],
+            # Resultado do KPI do cliente no período anterior.
+            "conversations": account["kpi"]["previous_results"],
+            "impressions": account["previous_impressions"],
+            "link_clicks": account["previous_link_clicks"],
+        }
+        for account in results
+    ]
 
     results.sort(
         key=lambda x: x["name"].lower()
+    )
+
+    synced_at = overview["synced_at"]
+
+    overview_age_minutes = (
+        int((datetime.now(synced_at.tzinfo) - synced_at).total_seconds() // 60)
+        if synced_at
+        else None
     )
 
     # ========================================================
@@ -2659,8 +2143,11 @@ def home():
         for account in results
     )
 
+    # Card "KPI": soma do resultado do KPI de cada cliente (conversas,
+    # compras ou leads, conforme o cadastro). As variáveis mantêm o nome
+    # "conversations" porque o template já as usa.
     total_conversations = sum(
-        account["conversations"]
+        account["kpi"]["results"]
         for account in results
     )
 
@@ -2702,6 +2189,8 @@ def home():
     # MÉTRICAS ATUAIS
     # ========================================================
 
+    # Card "Custo por KPI": gasto total dividido pelos resultados de
+    # KPI. Todo cliente entra, cada um com o resultado do KPI dele.
     average_cost_per_conversation = (
         total_spend / total_conversations
         if total_conversations > 0
@@ -2788,10 +2277,9 @@ def home():
     # ========================================================
 
     for account in results:
-        account["status"] = classify_account(
-            account,
-            average_cost_per_conversation
-        )
+        # Cada conta é julgada pelo KPI do cliente dela
+        # (services/overview_metrics.py).
+        account["status"] = account["kpi"]["status"]
 
     # ========================================================
     # CONTAGEM
@@ -2847,109 +2335,15 @@ def home():
         cpm_change=cpm_change,
         critical_count=critical_count,
         warning_count=warning_count,
-        healthy_count=healthy_count
-    )
-
-
-# ============================================================
-# AGENDA
-# ============================================================
-
-@app.route("/agenda")
-@login_required
-def agenda():
-
-    # ========================================================
-    # DATAS PADRÃO
-    # ========================================================
-
-    today = datetime.now().date()
-
-    default_start = (
-        today - timedelta(days=29)
-    )
-
-    default_end = today
-
-
-    # ========================================================
-    # FILTROS
-    # ========================================================
-
-    start_string = request.args.get(
-        "start",
-        default_start.strftime("%Y-%m-%d")
-    )
-
-
-    end_string = request.args.get(
-        "end",
-        default_end.strftime("%Y-%m-%d")
-    )
-
-
-    try:
-
-        start_date = datetime.strptime(
-            start_string,
-            "%Y-%m-%d"
-        ).date()
-
-        end_date = datetime.strptime(
-            end_string,
-            "%Y-%m-%d"
-        ).date()
-
-    except ValueError:
-
-        start_date = default_start
-
-        end_date = default_end
-
-        start_string = (
-            default_start.strftime("%Y-%m-%d")
-        )
-
-        end_string = (
-            default_end.strftime("%Y-%m-%d")
-        )
-
-
-    # ========================================================
-    # DADOS DA AGENDA
-    # ========================================================
-
-    dashboard = get_dashboard_data(
-
-        start_date=start_date,
-
-        end_date=end_date
-    )
-
-
-    # ========================================================
-    # RENDER
-    # ========================================================
-
-    return render_template(
-
-        "agenda.html",
-
-        active_page="agenda",
-
-        start_date=start_string,
-
-        end_date=end_string,
-
-        dashboard=dashboard,
-
-        user_name=session.get(
-            "user_name"
+        healthy_count=healthy_count,
+        overview_synced_at=(
+            synced_at.astimezone(APP_TZ) if synced_at else None
         ),
-
-        user_email=session.get(
-            "user_email"
-        )
+        overview_age_minutes=overview_age_minutes,
+        overview_is_stale=overview["is_stale"],
+        overview_sync_errors=overview["errors"],
+        extra_columns=overview["columns"],
+        overview_yesterday=overview["yesterday"]
     )
 
 
@@ -4855,12 +4249,12 @@ def exportar_relatorio_pdf():
     """
     
     from io import BytesIO
-    from reportlab.lib.pagesizes import A4, letter
+    from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import cm, mm
+    from reportlab.lib.units import cm
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak, Image
-    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
+    from reportlab.lib.enums import TA_CENTER
     
     client_id_str = request.form.get("client_id", "").strip()
     since = request.form.get("since", "").strip()
@@ -5115,608 +4509,30 @@ def exportar_relatorio_pdf():
 
 
 # ============================================================
-# TAREFAS
+# TAREFAS E CONFIGURAÇÕES
+#
+# As rotas ficam em routes/ e as regras em services/.
 # ============================================================
 
-def _task_current_user_id():
-    return str(session.get("user_id")) if session.get("user_id") else None
-
-
-def _task_is_admin():
-    return session.get("user_role") == "admin"
-
-
-def _task_is_gestor():
-    return session.get("user_role") in {"user", "gestor"}
-
-
-def _parse_task_due_date(value):
-    if not value:
-        return None
-
-    try:
-        return datetime.fromisoformat(value)
-    except (ValueError, TypeError):
-        return None
-
-
-def _get_active_users():
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT id, name, email, role
-                FROM users
-                WHERE is_active = TRUE
-                ORDER BY name
-            """)
-            rows = cur.fetchall()
-
-    return [
-        {
-            "id": str(row[0]),
-            "name": row[1],
-            "email": row[2],
-            "role": row[3],
-        }
-        for row in rows
-    ]
-
-
-def _get_task(task_id):
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT
-                    t.id,
-                    t.client_id,
-                    c.name,
-                    t.created_by,
-                    creator.name,
-                    t.assigned_to,
-                    assignee.name,
-                    t.title,
-                    t.description,
-                    t.status,
-                    t.priority,
-                    t.visibility,
-                    t.due_date,
-                    t.completed_at,
-                    t.created_at,
-                    t.updated_at
-                FROM tasks t
-                JOIN clients c ON c.id = t.client_id
-                JOIN users creator ON creator.id = t.created_by
-                JOIN users assignee ON assignee.id = t.assigned_to
-                WHERE t.id = %s
-            """, (task_id,))
-            row = cur.fetchone()
-
-    if not row:
-        return None
-
-    return {
-        "id": str(row[0]),
-        "client_id": str(row[1]),
-        "client_name": row[2],
-        "created_by": str(row[3]),
-        "created_by_name": row[4],
-        "assigned_to": str(row[5]),
-        "assigned_to_name": row[6],
-        "title": row[7],
-        "description": row[8],
-        "status": row[9],
-        "priority": row[10],
-        "visibility": row[11],
-        "due_date": row[12],
-        "completed_at": row[13],
-        "created_at": row[14],
-        "updated_at": row[15],
-    }
-
-
-def _can_view_task(task):
-    """
-    Neste momento todos os usuários autenticados
-    podem visualizar qualquer tarefa.
-    """
-    return bool(task)
-
-
-def _can_manage_task(task):
-    """
-    Neste momento todos os usuários autenticados
-    podem editar, concluir, alterar status e excluir
-    qualquer tarefa.
-    """
-    return bool(task)
-
-
-def _list_tasks(responsible_user_id=None):
-    """
-    Lista tarefas e permite filtrar pelo gestor responsável do cliente.
-
-    O gestor do filtro é definido pelo campo clients.responsible_user_id.
-    A tarefa continua tendo seu próprio assigned_to, que representa
-    quem executa a tarefa.
-    """
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            query = """
-                SELECT
-                    t.id,
-                    t.client_id,
-                    c.name,
-                    c.responsible_user_id,
-                    responsible.name,
-                    t.created_by,
-                    t.assigned_to,
-                    u.name,
-                    t.title,
-                    t.description,
-                    t.status,
-                    t.priority,
-                    t.visibility,
-                    t.due_date,
-                    t.completed_at,
-                    t.created_at,
-                    t.updated_at
-                FROM tasks t
-                JOIN clients c ON c.id = t.client_id
-                LEFT JOIN users responsible
-                    ON responsible.id = c.responsible_user_id
-                JOIN users u ON u.id = t.assigned_to
-            """
-
-            params = []
-
-            if responsible_user_id:
-                query += """
-                    WHERE c.responsible_user_id = %s
-                """
-                params.append(responsible_user_id)
-
-            query += """
-                ORDER BY
-                    COALESCE(responsible.name, 'Sem gestor'),
-                    c.name,
-                    CASE t.status
-                        WHEN 'in_progress' THEN 1
-                        WHEN 'pending' THEN 2
-                        WHEN 'completed' THEN 3
-                        ELSE 4
-                    END,
-                    CASE t.priority
-                        WHEN 'urgent' THEN 1
-                        WHEN 'high' THEN 2
-                        WHEN 'medium' THEN 3
-                        ELSE 4
-                    END,
-                    t.due_date NULLS LAST,
-                    t.created_at DESC
-            """
-
-            cur.execute(query, params)
-            rows = cur.fetchall()
-
-    current_user = _task_current_user_id()
-    tasks = []
-
-    for row in rows:
-        task = {
-            "id": str(row[0]),
-            "client_id": str(row[1]),
-            "client_name": row[2],
-            "responsible_user_id": str(row[3]) if row[3] else None,
-            "responsible_name": row[4],
-            "created_by": str(row[5]),
-            "assigned_to": str(row[6]),
-            "assigned_to_name": row[7],
-            "title": row[8],
-            "description": row[9],
-            "status": row[10],
-            "priority": row[11],
-            "visibility": row[12],
-            "due_date": (
-                row[13].strftime("%Y-%m-%dT%H:%M")
-                if row[13]
-                else ""
-            ),
-            "due_date_br": (
-                row[13].strftime("%d/%m/%Y %H:%M")
-                if row[13]
-                else "Sem prazo"
-            ),
-            "completed_at": row[14],
-            "created_at": row[15],
-            "updated_at": row[16],
-        }
-
-        if (
-            _task_is_admin()
-            or task["visibility"] == "public"
-            or current_user in {
-                task["created_by"],
-                task["assigned_to"],
-            }
-        ):
-            tasks.append(task)
-
-    return tasks
-
-
-def _group_tasks_by_client(tasks):
-    """
-    Agrupa as tarefas por cliente, mantendo a ordem definida em _list_tasks().
-    Cada grupo representa um projeto/cliente.
-    """
-    groups = {}
-
-    for task in tasks:
-        client_id = task["client_id"]
-
-        if client_id not in groups:
-            groups[client_id] = {
-                "client_id": client_id,
-                "client_name": task["client_name"],
-                "responsible_user_id": task["responsible_user_id"],
-                "responsible_name": task["responsible_name"],
-                "tasks": [],
-            }
-
-        groups[client_id]["tasks"].append(task)
-
-    return list(groups.values())
-
-
-def _get_task_form_data():
-    return {
-        "title": request.form.get("title", "").strip(),
-        "description": request.form.get("description", "").strip() or None,
-        "client_id": request.form.get("client_id", "").strip(),
-        "assigned_to": request.form.get("assigned_to", "").strip(),
-        "priority": request.form.get("priority", "medium"),
-        "visibility": request.form.get("visibility", "public"),
-        "due_date": _parse_task_due_date(
-            request.form.get("due_date", "").strip()
-        ),
-    }
-
-
-def _validate_task_data(data):
-    if not data["title"]:
-        return "Informe o título da tarefa."
-
-    if not data["client_id"]:
-        return "Selecione um cliente."
-
-    if not data["assigned_to"]:
-        return "Selecione um responsável."
-
-    if data["priority"] not in {"low", "medium", "high", "urgent"}:
-        return "Prioridade inválida."
-
-    if data["visibility"] not in {"public", "private"}:
-        return "Visibilidade inválida."
-
-    return None
-
-
-@app.route("/tarefas")
-@login_required
-def tarefas():
-    """
-    Tela principal de tarefas.
-
-    Filtro:
-      /tarefas?gestor=<UUID>
-
-    Sem filtro, mostra todos os gestores/clientes.
-    Com filtro, mostra apenas os clientes vinculados ao gestor.
-    """
-    selected_gestor = request.args.get("gestor", "").strip() or None
-
-    try:
-        tasks = _list_tasks(selected_gestor)
-        clients = list_clients()
-        users = _get_active_users()
-
-        # Apenas usuários que podem ser gestores aparecem no filtro.
-        gestores = users
-
-        task_groups = _group_tasks_by_client(tasks)
-
-        error = None
-    except Exception as exc:
-        print(f"ERRO AO LISTAR TAREFAS: {exc}")
-        tasks = []
-        task_groups = []
-        clients = []
-        users = []
-        gestores = []
-        error = "Não foi possível carregar as tarefas. Tente novamente."
-
-    return render_template(
-        "tasks.html",
-        active_page="tarefas",
-        tasks=tasks,
-        task_groups=task_groups,
-        clients=clients,
-        users=users,
-        gestores=gestores,
-        selected_gestor=selected_gestor,
-        error=error,
-        message=request.args.get("message"),
-    )
-
-
-@app.route("/tarefas/criar", methods=["POST"])
-@login_required
-def criar_tarefa():
-    data = _get_task_form_data()
-
-    error = _validate_task_data(data)
-
-    if error:
-        return redirect(url_for("tarefas", message=error))
-
-    if not get_client(data["client_id"]):
-        return redirect(
-            url_for("tarefas", message="Cliente não encontrado.")
-        )
-
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT id
-                FROM users
-                WHERE id = %s
-                  AND is_active = TRUE
-                LIMIT 1
-            """, (data["assigned_to"],))
-
-            if not cur.fetchone():
-                return redirect(
-                    url_for("tarefas", message="Responsável inválido.")
-                )
-
-            cur.execute("""
-                INSERT INTO tasks (
-                    client_id,
-                    created_by,
-                    assigned_to,
-                    title,
-                    description,
-                    status,
-                    priority,
-                    visibility,
-                    due_date
-                )
-                VALUES (
-                    %s, %s, %s, %s, %s,
-                    'pending', %s, %s, %s
-                )
-            """, (
-                data["client_id"],
-                _task_current_user_id(),
-                data["assigned_to"],
-                data["title"],
-                data["description"],
-                data["priority"],
-                data["visibility"],
-                data["due_date"],
-            ))
-
-        conn.commit()
-
-    return redirect(
-        url_for("tarefas", message="Tarefa criada com sucesso.")
-    )
-
-
-@app.route("/tarefas/<uuid:task_id>/editar", methods=["GET", "POST"])
-@login_required
-def editar_tarefa(task_id):
-    task = _get_task(task_id)
-
-    if not task:
-        return redirect(
-            url_for("tarefas", message="Tarefa não encontrada.")
-        )
-
-    if not _can_view_task(task):
-        return redirect(
-            url_for(
-                "tarefas",
-                message="Você não tem acesso a esta tarefa."
-            )
-        )
-
-    if not _can_manage_task(task):
-        return redirect(
-            url_for(
-                "tarefas",
-                message="Você não tem permissão para editar esta tarefa."
-            )
-        )
-
-    clients = list_clients()
-    users = _get_active_users()
-    error = None
-
-    if request.method == "POST":
-        data = _get_task_form_data()
-
-        if not _task_is_admin():
-            data["assigned_to"] = task["assigned_to"]
-
-        error = _validate_task_data(data)
-
-        if not error:
-            with get_db_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("""
-                        UPDATE tasks
-                        SET
-                            client_id = %s,
-                            assigned_to = %s,
-                            title = %s,
-                            description = %s,
-                            priority = %s,
-                            visibility = %s,
-                            due_date = %s,
-                            updated_at = now()
-                        WHERE id = %s
-                    """, (
-                        data["client_id"],
-                        data["assigned_to"],
-                        data["title"],
-                        data["description"],
-                        data["priority"],
-                        data["visibility"],
-                        data["due_date"],
-                        task_id,
-                    ))
-
-                conn.commit()
-
-            return redirect(
-                url_for(
-                    "tarefas",
-                    message="Tarefa atualizada com sucesso."
-                )
-            )
-
-    return render_template(
-        "task_form.html",
-        active_page="tarefas",
-        task=task,
-        clients=clients,
-        users=users,
-        error=error,
-        is_edit=True,
-    )
-
-
-@app.route("/tarefas/<uuid:task_id>/status", methods=["POST"])
-@login_required
-def alterar_status_tarefa(task_id):
-    task = _get_task(task_id)
-
-    if not task:
-        return redirect(
-            url_for("tarefas", message="Tarefa não encontrada.")
-        )
-
-    if not _can_manage_task(task):
-        return redirect(
-            url_for(
-                "tarefas",
-                message="Você não tem permissão para alterar esta tarefa."
-            )
-        )
-
-    status = request.form.get("status", "").strip()
-
-    if status not in {"pending", "in_progress", "completed"}:
-        return redirect(
-            url_for("tarefas", message="Status de tarefa inválido.")
-        )
-
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            if status == "completed":
-                cur.execute("""
-                    UPDATE tasks
-                    SET
-                        status = 'completed',
-                        completed_at = now(),
-                        updated_at = now()
-                    WHERE id = %s
-                """, (task_id,))
-            else:
-                cur.execute("""
-                    UPDATE tasks
-                    SET
-                        status = %s,
-                        completed_at = NULL,
-                        updated_at = now()
-                    WHERE id = %s
-                """, (status, task_id))
-
-        conn.commit()
-
-    return redirect(
-        url_for("tarefas", message="Status atualizado com sucesso.")
-    )
-
-
-@app.route("/tarefas/<uuid:task_id>/concluir", methods=["POST"])
-@login_required
-def concluir_tarefa(task_id):
-    task = _get_task(task_id)
-
-    if not task:
-        return redirect(
-            url_for("tarefas", message="Tarefa não encontrada.")
-        )
-
-    if not _can_manage_task(task):
-        return redirect(
-            url_for(
-                "tarefas",
-                message="Você não tem permissão para concluir esta tarefa."
-            )
-        )
-
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                UPDATE tasks
-                SET
-                    status = 'completed',
-                    completed_at = now(),
-                    updated_at = now()
-                WHERE id = %s
-            """, (task_id,))
-
-        conn.commit()
-
-    return redirect(
-        url_for("tarefas", message="Tarefa concluída com sucesso.")
-    )
-
-
-@app.route("/tarefas/<uuid:task_id>/excluir", methods=["POST"])
-@login_required
-def excluir_tarefa(task_id):
-    task = _get_task(task_id)
-
-    if not task:
-        return redirect(
-            url_for("tarefas", message="Tarefa não encontrada.")
-        )
-
-    if not _can_manage_task(task):
-        return redirect(
-            url_for(
-                "tarefas",
-                message="Você não tem permissão para excluir esta tarefa."
-            )
-        )
-
-    with get_db_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM tasks WHERE id = %s",
-                (task_id,)
-            )
-
-        conn.commit()
-
-    return redirect(
-        url_for("tarefas", message="Tarefa excluída com sucesso.")
-    )
-
+@app.context_processor
+def inject_role_labels():
+    """Nome do tipo de usuário no menu e no perfil."""
+    return {"role_labels": ROLE_LABELS}
+
+
+register_auth_routes(app)
+register_task_routes(app, login_required)
+register_dashboard_routes(app, login_required)
+register_google_ads_routes(app, login_required)
+register_agenda_routes(app, login_required)
+register_optimization_log_routes(app, login_required)
+register_notification_routes(app, login_required)
+register_settings_routes(app, login_required)
+register_report_routes(app, login_required)
+register_pace_routes(app, login_required)
+register_ticket_routes(app, login_required)
+register_flow_routes(app, login_required)
+register_task_model_routes(app, login_required)
 
 
 # ============================================================

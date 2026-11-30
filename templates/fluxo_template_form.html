@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Editar template" if template.id else "Novo template" }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/configuracoes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fluxos.css') }}">
+{% endblock %}
+
+{% macro stage_row(stage, users, products, stage_kinds, default_kinds) %}
+{% set final = stage.kind == "final" %}
+<li class="flows-stage-row {{ 'is-final' if final }}" data-stage-row>
+    <span class="flows-stage-handle" aria-hidden="true"><i class="bi bi-grip-vertical"></i></span>
+
+    <label class="flows-field flows-field-name">
+        <span>Etapa</span>
+        <input type="text" name="stage_name" class="form-control form-control-sm" value="{{ stage.name }}" maxlength="60" required>
+    </label>
+
+    {% if final %}
+        <input type="hidden" name="stage_kind" value="final">
+        <input type="hidden" name="stage_default_kind" value="">
+        <input type="hidden" name="stage_default_user" value="">
+        <input type="hidden" name="stage_default_product" value="">
+        <input type="hidden" name="stage_days" value="0">
+        <input type="hidden" name="stage_optional" value="0">
+        <p class="flows-final-note">Fim do fluxo: sem responsável nem data.</p>
+    {% else %}
+        <label class="flows-field">
+            <span>Tipo</span>
+            <select name="stage_kind" class="form-select form-select-sm">
+                {% for value, label in stage_kinds.items() if value != "final" %}
+                    <option value="{{ value }}" {% if stage.kind == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="flows-field">
+            <span>Responsável padrão</span>
+            <select name="stage_default_kind" class="form-select form-select-sm" data-default-kind>
+                <option value="">Escolhido na criação</option>
+                {% for value, label in default_kinds.items() %}
+                    <option value="{{ value }}" {% if stage.default_kind == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="flows-field" data-default-for="user">
+            <span>Pessoa</span>
+            <select name="stage_default_user" class="form-select form-select-sm">
+                <option value="">Escolha…</option>
+                {% for user in users|sort(attribute="name") %}
+                    <option value="{{ user.id }}" {% if stage.default_user_id == user.id|string %}selected{% endif %}>{{ user.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="flows-field" data-default-for="client_product">
+            <span>Produto</span>
+            <select name="stage_default_product" class="form-select form-select-sm">
+                <option value="">Escolha…</option>
+                {% for product in products %}
+                    <option value="{{ product.id }}" {% if stage.default_product_id == product.id|string %}selected{% endif %}>{{ product.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="flows-field flows-field-days">
+            <span>Dias úteis</span>
+            <input type="number" name="stage_days" class="form-control form-control-sm" min="0" max="365" value="{{ stage.default_days }}" required>
+        </label>
+
+        <label class="flows-check flows-field-optional">
+            <input type="checkbox" data-optional-box {% if stage.optional %}checked{% endif %}>
+            Opcional
+            <input type="hidden" name="stage_optional" value="{{ '1' if stage.optional else '0' }}">
+        </label>
+
+        <div class="flows-row-actions">
+            <button type="button" class="btn btn-light btn-sm" data-move="up" aria-label="Subir etapa"><i class="bi bi-arrow-up"></i></button>
+            <button type="button" class="btn btn-light btn-sm" data-move="down" aria-label="Descer etapa"><i class="bi bi-arrow-down"></i></button>
+            <button type="button" class="btn btn-light btn-sm text-danger" data-remove aria-label="Tirar etapa"><i class="bi bi-trash"></i></button>
+        </div>
+    {% endif %}
+</li>
+{% endmacro %}
+
+{% block content %}
+
+<div class="tasks-page settings-page flows-page">
+
+    <a href="{{ url_for('fluxos_configuracoes') }}" class="flows-back">
+        <i class="bi bi-arrow-left"></i>
+        Voltar aos fluxos
+    </a>
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">FLUXOS DE KANBAN</span>
+            <h1>{{ "Editar template" if template.id else "Novo template" }}</h1>
+            <p>As etapas viram as colunas do Kanban, na ordem abaixo. A última é sempre o fim.</p>
+        </div>
+    </div>
+
+    <form method="POST" class="flows-card flows-template-form" data-template-form data-max-stages="{{ max_stages }}">
+
+        {% if error %}
+            <div class="tasks-notice tasks-notice-error" role="alert">
+                <i class="bi bi-exclamation-circle"></i>
+                {{ error }}
+            </div>
+        {% endif %}
+
+        <label class="flows-field flows-template-name">
+            <span>Nome do template</span>
+            <input type="text" name="name" class="form-control" value="{{ template.name }}" maxlength="80" required placeholder="Ex.: Tráfego / Geral">
+        </label>
+
+        <ol class="flows-stage-rows" data-stage-rows>
+            {% for stage in template.stages %}
+                {{ stage_row(stage, users, products, stage_kinds, default_kinds) }}
+            {% endfor %}
+        </ol>
+
+        <template data-new-stage>
+            {{ stage_row({"name": "", "kind": "work", "default_kind": none, "default_user_id": none, "default_product_id": none, "default_days": 1, "optional": false}, users, products, stage_kinds, default_kinds) }}
+        </template>
+
+        <button type="button" class="btn btn-light" data-add-stage>
+            <i class="bi bi-plus-lg"></i>
+            Adicionar etapa
+        </button>
+
+        <div class="form-text">
+            Aprovação: o responsável aprova (a tarefa avança) ou devolve para a etapa de trabalho anterior, com o motivo.
+            Opcional: a etapa vem desmarcada ao criar uma tarefa.
+        </div>
+
+        <div class="flows-actions">
+            <a href="{{ url_for('fluxos_configuracoes') }}" class="btn btn-light">Cancelar</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg"></i>
+                Salvar template
+            </button>
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/flow_template_editor.js') }}"></script>
+{% endblock %}

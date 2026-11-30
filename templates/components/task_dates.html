@@ -1,0 +1,47 @@
+{# Datas planejada x realizada e o "Em breve" (services/task_dates.py).
+   Importar "with context": o "Em breve" é de quem está vendo
+   (current_user_id). #}
+
+
+{# "Em breve": a pessoa tem uma etapa futura da tarefa, mas ainda não é
+   a vez dela. Mostra a etapa atual e quando a tarefa deve chegar. #}
+{% macro upcoming_badge(task) -%}
+{% set mine = (task.upcoming or {}).get(current_user_id) %}
+{% if mine %}
+    <span
+        class="task-upcoming"
+        data-upcoming-badge
+        title="Você tem a etapa {{ mine.stage }}. A tarefa está agora em {{ mine.current }}{% if mine.arrival %} e deve chegar por volta de {{ mine.arrival.strftime('%d/%m') }}{% endif %}."
+    >
+        <i class="bi bi-hourglass" aria-hidden="true"></i>
+        Em breve
+        <small>
+            {%- if mine.arrival %}chega por volta de {{ mine.arrival.strftime("%d/%m") }} {% endif -%}
+            (agora em {{ mine.current }})
+        </small>
+    </span>
+{% endif %}
+{%- endmacro %}
+
+
+{# Planejada x realizada, abaixo do prazo. Só aparece quando diz algo:
+   o prazo da etapa atual foi remarcado, a tarefa foi entregue ou já
+   passou da entrega planejada. #}
+{% macro delivery_line(task, long=True) -%}
+{% set fmt = "%d/%m/%Y" if long else "%d/%m" %}
+{% set measured = task.planned_due_date and task.delivery_state in ("on_time", "late", "overdue") %}
+{% if task.planned_differs or measured %}
+<span class="task-delivery task-delivery-{{ task.delivery_state or 'none' }}" title="{{ task.delivery_label }}{% if task.reschedule_count %} · prazo remarcado {{ task.reschedule_count }} vez{{ 'es' if task.reschedule_count != 1 }}{% endif %}">
+    {% if task.planned_differs %}
+        <span class="task-delivery-moved">Remarcada · etapa planejada p/ {{ task.stage_planned_date.strftime(fmt) }}</span>
+    {% endif %}
+    {% if measured %}
+        <span class="task-delivery-planned">Entrega planejada {{ task.planned_due_date.strftime(fmt) }}</span>
+        {% if task.delivered_on %}
+            <span class="task-delivery-done">· entregue {{ task.delivered_on.strftime(fmt) }}</span>
+        {% endif %}
+        <span class="task-delivery-state">· {{ task.delivery_text }}</span>
+    {% endif %}
+</span>
+{% endif %}
+{%- endmacro %}

@@ -1,10 +1,289 @@
-/* Estilos exclusivos da página Agenda. */
+/* ============================================================
+   AGENDA
+   Reaproveita cabeçalho, abas, filtros e cards de tasks.css e painel.css.
+   ============================================================ */
 
-.agenda-filter {
+/* CONEXÃO COM O GOOGLE AGENDA */
+
+.agenda-connection {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 14px 20px;
+    margin-bottom: 14px;
+    padding: 16px 20px;
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
 
-    padding: 20px;
+.agenda-connection-main {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.agenda-connection-icon {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: #edf4ff;
+    color: #1769e0;
+    font-size: 19px;
+}
+
+.agenda-connection-main strong {
+    display: block;
+    color: #102b63;
+    font-size: 15px;
+}
+
+.agenda-connection-main span {
+    color: #7887a1;
+    font-size: 13px;
+}
+
+.agenda-connection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.agenda-connection-actions .btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.agenda-connection-actions .btn-light {
+    border: 1px solid #dce4f0;
+    background: #fff;
+}
+
+
+/* QUEM JÁ CONECTOU */
+
+.agenda-team-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 18px;
+    color: #7887a1;
+    font-size: 13px;
+}
+
+.agenda-team-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e8f7ef;
+    color: #21845a;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.agenda-team-pill-off {
+    background: #f0f3f7;
+    color: #66758e;
+}
+
+.agenda-team-pill-error {
+    background: #fff3df;
+    color: #b66b00;
+}
+
+
+/* PAINEL */
+
+.agenda-page .panel-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.agenda-share-fill {
+    background: #2a78d6;
+}
+
+.agenda-code {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #edf4ff;
+    color: #1769e0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.agenda-events td {
+    text-align: left;
+}
+
+.agenda-events .agenda-event-title {
+    max-width: 380px;
+    overflow: hidden;
+    color: #102b63;
+    font-weight: 600;
+    text-overflow: ellipsis;
+}
+
+
+/* TIPOS E GATILHOS */
+
+.agenda-howto {
+    margin-bottom: 20px;
+}
+
+.agenda-example {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 0 22px 20px;
+    color: #52627f;
+    font-size: 13px;
+}
+
+.agenda-example code {
+    padding: 8px 12px;
+    border: 1px solid #e3eaf5;
+    border-radius: 8px;
+    background: #f8fafd;
+    color: #102b63;
+    font-size: 13px;
+}
+
+.agenda-inline-form {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px;
+    padding: 0 22px 16px;
+}
+
+.agenda-inline-form .btn {
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.agenda-inline-form input.form-select,
+.agenda-trigger-form input.form-select {
+    padding-right: 12px;
+    background-image: none;
+}
+
+.agenda-code-field input {
+    text-transform: uppercase;
+}
+
+.agenda-inactive .panel-list-main strong {
+    opacity: .55;
+}
+
+.agenda-triggers li {
+    align-items: flex-start;
+}
+
+.agenda-trigger-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.agenda-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 3px 4px 3px 10px;
+    border-radius: 999px;
+    background: #edf4ff;
+    color: #1769e0;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.agenda-trigger button {
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.agenda-trigger button:hover {
+    background: #d3e3fb;
+}
+
+.agenda-trigger-default {
+    padding-right: 10px;
+    background: #f0f3f7;
+    color: #66758e;
+}
+
+.agenda-trigger-form {
+    flex: 0 0 210px;
+    display: flex;
+    gap: 6px;
+}
+
+.agenda-trigger-form input.form-select {
+    min-height: 34px;
+    border-color: #dce4f0;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+
+/* RESPONSIVO */
+
+@media (max-width: 1000px) {
+    .agenda-page .panel-kpis {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .agenda-inline-form {
+        grid-template-columns: 1fr;
+        padding: 0 16px 16px;
+    }
+
+    .agenda-example {
+        padding: 0 16px 16px;
+    }
+
+    .agenda-trigger-form {
+        flex-basis: auto;
+        width: 100%;
+    }
+
+    .agenda-connection-actions .btn {
+        flex: 1;
+        justify-content: center;
+    }
 }

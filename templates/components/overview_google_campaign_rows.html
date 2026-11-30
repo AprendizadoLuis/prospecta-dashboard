@@ -1,0 +1,77 @@
+{# Campanhas de uma conta da aba Google Ads (botão "Detalhar" do
+   Overview). As células seguem a mesma ordem e o mesmo formato da linha
+   da conta em overview_google.html; as colunas são as que a tabela está
+   mostrando, na ordem dela. #}
+{% for campaign in campaigns %}
+{% set status = campaign.kpi.status %}
+<tr class="campaign-row">
+
+    <td class="selection-column"></td>
+
+    <!-- CAMPANHA -->
+
+    <td>
+        <div class="campaign">
+            <i class="bi bi-arrow-return-right campaign-icon" aria-hidden="true"></i>
+            <div>
+                <div class="campaign-name" title="{{ campaign.name }}">{{ campaign.name }}</div>
+                <div class="account-id">
+                    {{ campaign.channel or 'Campanha' }}{% if campaign.status %} · {{ campaign.status }}{% endif %}
+                </div>
+            </div>
+        </div>
+    </td>
+
+    <!-- STATUS -->
+
+    <td>
+        <span class="status {{ status.class }}">
+            {{ '●' if status.class == 'healthy' else '!' }}
+            {{ status.label }}
+        </span>
+    </td>
+
+    <!-- KPI DO CLIENTE -->
+
+    <td
+        data-column="kpi"
+        class="{% if status.class == 'critical' %}metric-danger{% elif status.class == 'healthy' %}metric-good{% endif %}"
+    >
+        <div class="kpi-cell">
+            <span class="kpi-cell-label">{{ campaign.kpi.label }}</span>
+            <div class="metric-main">{{ campaign.kpi.text }}</div>
+            {% if campaign.kpi.reference %}
+            <span
+                class="kpi-cell-reference"
+                title="{{ 'Meta definida no cadastro do cliente' if campaign.kpi.has_target else 'Média das campanhas desta conta no período' }}"
+            >
+                {{ 'meta' if campaign.kpi.has_target else 'média da conta' }}
+                {{ campaign.kpi.reference_text }}
+            </span>
+            {% endif %}
+        </div>
+    </td>
+
+    <!-- MÉTRICAS -->
+
+    {% for column in columns %}
+    {% set metric = campaign.metrics[column.key] %}
+    <td data-column="{{ column.key }}">
+        {% if column.key == 'cost' %}
+            <div class="metric-main">{{ metric.text }}</div>
+        {% else %}
+            {{ metric.text }}
+        {% endif %}
+    </td>
+    {% endfor %}
+
+    <!-- ALERTA -->
+
+    <td>
+        <span class="alert">
+            {% if status.class == "critical" %}⚠{% elif status.class == "warning" %}!{% else %}✓{% endif %}
+        </span>
+    </td>
+
+</tr>
+{% endfor %}

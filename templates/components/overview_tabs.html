@@ -1,0 +1,24 @@
+{# Abas do Overview, uma por plataforma. Espera `since` e `until`, que
+   passam de uma aba para a outra junto com o período escolhido. #}
+
+<nav class="overview-tabs" aria-label="Plataformas de anúncio">
+
+    <a
+        href="{{ url_for('home', since=since, until=until) }}"
+        class="overview-tab {% if request.endpoint == 'home' %}active{% endif %}"
+        {% if request.endpoint == 'home' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-meta" aria-hidden="true"></i>
+        Meta Ads
+    </a>
+
+    <a
+        href="{{ url_for('overview_google', since=since, until=until) }}"
+        class="overview-tab {% if request.endpoint == 'overview_google' %}active{% endif %}"
+        {% if request.endpoint == 'overview_google' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-google" aria-hidden="true"></i>
+        Google Ads
+    </a>
+
+</nav>

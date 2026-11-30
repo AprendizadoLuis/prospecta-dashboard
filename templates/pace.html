@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+
+{% block title %}Pace de investimento | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pace.css') }}">
+{% endblock %}
+
+{% macro status_pill(status) %}
+    {% if status %}
+    <span class="pace-status pace-status-{{ status.level }}">{{ status.label }}</span>
+    {% endif %}
+{% endmacro %}
+
+{% macro diff_text(value, status=None) %}
+    <span class="pace-diff {% if status %}pace-diff-{{ status.level }}{% endif %}">{{ value|brl_diff }}</span>
+{% endmacro %}
+
+{% block content %}
+
+{% set reference_day = pace.reference_day if pace else none %}
+
+<div
+    class="page-container pace-page"
+    id="pacePage"
+    data-stale="{{ 'true' if pace and pace.is_stale else 'false' }}"
+>
+
+    <!-- CABEÇALHO -->
+    <header class="pace-header">
+
+        <div>
+            <span class="pace-eyebrow">TRÁFEGO PAGO</span>
+            <h1>Pace de investimento</h1>
+            <p>
+                Orçamento mensal de cada cliente comparado com o gasto real na Meta e no Google, semana a semana.
+            </p>
+        </div>
+
+        <form class="pace-filters" method="GET" action="{{ url_for('pace_investimento') }}" id="paceFilters">
+
+            <select name="mes" class="pace-select" aria-label="Mês" data-autosubmit>
+                {% for month in months %}
+                <option value="{{ month.strftime('%Y-%m') }}" {% if month == selected_month %}selected{% endif %}>
+                    {{ month|month_label|capitalize }}
+                </option>
+                {% endfor %}
+            </select>
+
+            <select name="gestor" class="pace-select" aria-label="Filtrar por gestor" data-autosubmit>
+                <option value="">Todos os gestores</option>
+                {% for gestor in gestores %}
+                <option value="{{ gestor.id }}" {% if gestor.id == selected_gestor %}selected{% endif %}>
+                    {{ gestor.name }}
+                </option>
+                {% endfor %}
+            </select>
+
+            <noscript>
+                <button type="submit" class="btn btn-light btn-sm">Aplicar</button>
+            </noscript>
+
+        </form>
+
+    </header>
+
+
+    {% if error %}
+
+    <div class="pace-notice pace-notice-error" role="alert">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ error }}
+    </div>
+
+    {% else %}
+
+    <!-- IDADE DOS DADOS -->
+    <div class="pace-sync" id="paceSync" role="status">
+        <i class="bi bi-clock-history" aria-hidden="true"></i>
+        <span>
+            {% if reference_day < selected_month %}
+                O mês começou hoje: o primeiro dia de gasto entra amanhã.
+            {% else %}
+                Gasto contado até {{ reference_day.strftime("%d/%m") }}{% if pace.is_current %} (ontem: as plataformas fecham o dia seguinte){% endif %}.
+            {% endif %}
+            {% if synced_at %}
+                Dados sincronizados em {{ synced_at.strftime("%d/%m às %H:%M") }}.
+            {% endif %}
+        </span>
+    </div>
+
+    {% if not pace.is_current %}
+    <div class="pace-notice">
+        <i class="bi bi-info-circle"></i>
+        Mês fechado, calculado com o orçamento atual de cada cliente. Se o orçamento mudou depois, este mês reflete o valor novo.
+    </div>
+    {% endif %}
+
+
+    <!-- RESUMO DA AGÊNCIA -->
+    {% set summary = pace.summary %}
+
+    <section class="pace-cards" aria-label="Resumo da agência">
+
+        <article class="pace-card">
+            <span class="pace-card-label">Orçamento do mês</span>
+            <strong class="pace-card-value">{{ summary.budget|brl }}</strong>
+            <span class="pace-card-hint">Soma dos clientes{% if selected_gestor %} do gestor{% endif %}</span>
+        </article>
+
+        <article class="pace-card">
+            <span class="pace-card-label">Esperado até {{ reference_day.strftime("%d/%m") }}</span>
+            <strong class="pace-card-value">{{ summary.expected|brl }}</strong>
+            <span class="pace-card-hint">Pace linear por dia corrido</span>
+        </article>
+
+        <article class="pace-card">
+            <span class="pace-card-label">Gasto até {{ reference_day.strftime("%d/%m") }}</span>
+            <strong class="pace-card-value">{{ summary.spend|brl }}</strong>
+            <span class="pace-card-hint">Meta + Google, todas as contas</span>
+        </article>
+
+        <article class="pace-card">
+            <span class="pace-card-label">Diferença</span>
+            <strong class="pace-card-value {% if summary.diff > 0.005 %}is-over{% elif summary.diff < -0.005 %}is-under{% endif %}">
+                {{ summary.diff|brl_diff }}
+            </strong>
+            <span class="pace-card-hint">
+                {% if summary.diff > 0.005 %}Acima do esperado{% elif summary.diff < -0.005 %}Abaixo do esperado{% else %}No esperado{% endif %}
+            </span>
+        </article>
+
+        <article class="pace-card">
+            <span class="pace-card-label">Plataformas fora do pace</span>
+            <strong class="pace-card-value">{{ summary.off_pace }}</strong>
+            <span class="pace-card-hint pace-card-counts">
+                <span class="pace-dot pace-dot-critical"></span>{{ summary.counts.critical }} crítica{{ "s" if summary.counts.critical != 1 }}
+                <span class="pace-dot pace-dot-warning"></span>{{ summary.counts.warning }} em atenção
+                {% if summary.counts.incomplete %}
+                <span class="pace-dot pace-dot-incomplete"></span>{{ summary.counts.incomplete }} sem dados
+                {% endif %}
+            </span>
+        </article>
+
+    </section>
+
+
+    <!-- TABELA -->
+    <section class="panel pace-panel">
+
+        <div class="panel-header pace-panel-header">
+            <div>
+                <div class="panel-title">Pace por cliente</div>
+                <div class="panel-subtitle">
+                    Na semana: diferença até {{ pace.thresholds.warning|brl }} está no pace, até {{ pace.thresholds.critical|brl }} é atenção e acima disso é crítico.
+                    No mês, as faixas crescem com os dias decorridos.
+                </div>
+            </div>
+
+            {% if session.get("user_role") in ("admin", "coordenador") %}
+            <a href="{{ url_for('configuracoes') }}" class="btn btn-light btn-sm">
+                <i class="bi bi-sliders"></i>
+                Ajustar faixas
+            </a>
+            {% endif %}
+        </div>
+
+        {% if pace.clients %}
+
+        <div class="table-wrapper">
+
+            <table class="pace-table">
+
+                <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Plataforma</th>
+                        <th class="num">Orçamento</th>
+                        <th class="num">Esperado até {{ reference_day.strftime("%d/%m") }}</th>
+                        <th class="num">Gasto</th>
+                        <th class="num">Diferença</th>
+                        <th>Status do mês</th>
+                        {% for week in pace.weeks %}
+                        <th class="num pace-week-head {% if week.state == 'in_progress' %}is-current{% endif %}">
+                            Semana {{ loop.index }}
+                            <small>{{ week.start.strftime("%d/%m") }} a {{ week.end.strftime("%d/%m") }}</small>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+
+                {% for client in pace.clients %}
+                {% set row_count = client.platforms|length + (1 if client.total else 0) %}
+
+                <tbody class="pace-client" id="cliente-{{ client.id }}">
+
+                    {% for row in client.platforms %}
+
+                    <tr class="pace-row pace-row-{{ row.platform }}">
+
+                        {% if loop.first %}
+                        <td class="pace-client-cell" rowspan="{{ row_count }}">
+                            <div class="pace-client-info">
+                                <span class="pace-avatar" aria-hidden="true">
+                                    {% if client.avatar_url %}
+                                        <img src="{{ client.avatar_url }}" alt="" loading="lazy">
+                                    {% else %}
+                                        {{ client.name[:2]|upper }}
+                                    {% endif %}
+                                </span>
+                                <span>
+                                    <a href="{{ url_for('editar_cliente', client_id=client.id) }}" class="pace-client-name">{{ client.name }}</a>
+                                    <span class="pace-client-gestor">{{ client.responsible_name }}</span>
+                                </span>
+                            </div>
+                        </td>
+                        {% endif %}
+
+                        <td>
+                            <span class="pace-platform pace-platform-{{ row.platform }}">{{ row.label }}</span>
+                            {% if row.incomplete %}
+                                <span class="pace-row-note is-problem">
+                                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                    {{ row.incomplete }}
+                                </span>
+                            {% endif %}
+                            {% for note in row.notes %}
+                                <span class="pace-row-note">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    {{ note }}
+                                </span>
+                            {% endfor %}
+                        </td>
+
+                        <td class="num">{{ row.budget|brl if row.budget else "–" }}</td>
+                        <td class="num">{{ row.expected|brl if row.budget else "–" }}</td>
+                        <td class="num strong">{{ row.spend|brl }}</td>
+                        <td class="num">{{ diff_text(row.diff, row.status) }}</td>
+                        <td>{{ status_pill(row.status) }}</td>
+
+                        {% for week in row.weeks %}
+                        <td class="num pace-week pace-week-{{ week.state }}">
+                            {% if week.state == "future" %}
+                                {% if row.budget %}
+                                <span class="pace-week-target" title="Meta da semana">Meta {{ week.expected|brl }}</span>
+                                {% else %}
+                                <span class="pace-week-target">–</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="pace-week-spend">{{ week.spend|brl }}</span>
+                                {% if row.budget %}
+                                <span class="pace-week-detail">
+                                    de {{ week.expected|brl }}
+                                </span>
+                                {% endif %}
+                                <span
+                                    class="pace-week-badge pace-status-{{ week.status.level }}"
+                                    title="{{ week.status.label }}{% if week.state == 'in_progress' %} (semana em andamento, até {{ reference_day.strftime('%d/%m') }}){% endif %}"
+                                >
+                                    {{ week.diff|brl_diff if row.budget else week.status.label }}
+                                </span>
+                                {% if week.state == "in_progress" %}
+                                <span class="pace-week-progress">em andamento</span>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+
+                    </tr>
+
+                    {% endfor %}
+
+                    {% if client.total %}
+                    {% set total = client.total %}
+
+                    <tr class="pace-row pace-row-total">
+                        <td><span class="pace-platform">Total</span></td>
+                        <td class="num">{{ total.budget|brl }}</td>
+                        <td class="num">{{ total.expected|brl }}</td>
+                        <td class="num strong">{{ total.spend|brl }}</td>
+                        <td class="num">{{ diff_text(total.diff) }}</td>
+                        <td><span class="pace-total-note">Só leitura</span></td>
+
+                        {% for week in total.weeks %}
+                        <td class="num pace-week pace-week-{{ week.state }}">
+                            {% if week.state == "future" %}
+                                <span class="pace-week-target">Meta {{ week.expected|brl }}</span>
+                            {% else %}
+                                <span class="pace-week-spend">{{ week.spend|brl }}</span>
+                                <span class="pace-week-detail">{{ week.diff|brl_diff }}</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+
+                    {% endif %}
+
+                </tbody>
+
+                {% endfor %}
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+        <div class="pace-empty">
+            <i class="bi bi-speedometer2" aria-hidden="true"></i>
+            <h3>Nenhum cliente com orçamento</h3>
+            <p>
+                Cadastre o investimento mensal na Meta e no Google no cadastro de cada cliente ativo para acompanhar o pace aqui.
+            </p>
+            <a href="{{ url_for('clientes') }}" class="btn btn-light btn-sm">
+                <i class="bi bi-people"></i>
+                Ir para Clientes
+            </a>
+        </div>
+
+        {% endif %}
+
+    </section>
+
+    <p class="pace-footnote">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        Toda segunda-feira o gestor responsável recebe nas Notificações os clientes que fecharam a semana anterior fora do pace.
+    </p>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+<script>
+(function () {
+    "use strict";
+
+    // Trocar o mês ou o gestor aplica o filtro na hora.
+    document.querySelectorAll("[data-autosubmit]").forEach(function (select) {
+        select.addEventListener("change", function () {
+            select.form.submit();
+        });
+    });
+
+    /* Dados com mais de uma hora: atualiza Meta e Google em segundo
+       plano e recarrega uma vez. A trava evita ficar recarregando se uma
+       das plataformas estiver fora do ar. */
+    const page = document.getElementById("pacePage");
+
+    if (!page || page.dataset.stale !== "true") {
+        return;
+    }
+
+    const KEY = "prospecte.pace.refreshedAt";
+    const FIVE_MINUTES = 5 * 60 * 1000;
+
+    try {
+        if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < FIVE_MINUTES) {
+            return;
+        }
+
+        sessionStorage.setItem(KEY, String(Date.now()));
+    } catch (error) {
+        return;
+    }
+
+    const sync = document.getElementById("paceSync");
+    const text = sync ? sync.querySelector("span") : null;
+
+    if (sync) {
+        sync.classList.add("is-syncing");
+    }
+
+    if (text) {
+        text.textContent = "Atualizando os dados da Meta e do Google…";
+    }
+
+    // A janela padrão da sincronização (62 dias) cobre este mês e o anterior.
+    const body = "{}";
+
+    function refresh(url) {
+        return fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Requested-With": "fetch"
+            },
+            body: body
+        })
+            .then(function (response) { return response.json(); })
+            .catch(function () { return {}; });
+    }
+
+    Promise.all([
+        refresh("/api/overview/refresh"),
+        refresh("/api/overview/google/refresh")
+    ]).then(function (results) {
+        const synced = results.some(function (data) {
+            return data && data.success && data.synced > 0;
+        });
+
+        if (synced) {
+            window.location.reload();
+            return;
+        }
+
+        if (sync) {
+            sync.classList.remove("is-syncing");
+        }
+
+        if (text) {
+            text.textContent = "Dados da Meta e do Google conferidos agora.";
+        }
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}Usar modelo | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fluxos.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/modelos.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page flows-page">
+
+    <a href="{{ url_for('tarefas') }}" class="flows-back">
+        <i class="bi bi-arrow-left"></i>
+        Voltar às tarefas
+    </a>
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">TAREFAS</span>
+            <h1>Usar modelo</h1>
+            <p>Escolha o modelo, o cliente e o dia de início. As tarefas vêm com os responsáveis do cliente e os prazos em dias úteis; confira e crie todas de uma vez.</p>
+        </div>
+    </div>
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% endif %}
+
+    {% if not models %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            Nenhum modelo cadastrado.
+            {% if can_manage_team %}<a href="{{ url_for('novo_modelo_tarefa') }}">Criar um modelo</a>.{% else %}Peça a um admin ou coordenador para criar um em Configurações.{% endif %}
+        </div>
+    {% else %}
+
+    <form method="GET" action="{{ url_for('iniciar_modelo_tarefa') }}" class="flows-card model-run-form" data-model-pick>
+        <div class="model-run-pick">
+            <label class="flows-field">
+                <span>Modelo</span>
+                <select name="modelo" class="form-select" required>
+                    <option value="">Escolha o modelo</option>
+                    {% for item in models %}
+                        <option value="{{ item.id }}" {% if model and model.id == item.id %}selected{% endif %}>{{ item.name }} ({{ item.item_count }} tarefa{{ "s" if item.item_count != 1 }})</option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label class="flows-field">
+                <span>Cliente</span>
+                <select name="cliente" class="form-select" required>
+                    <option value="">Escolha o cliente</option>
+                    {% for client in clients %}
+                        <option value="{{ client.id }}" {% if client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label class="flows-field">
+                <span>Início (D+0)</span>
+                <input type="date" name="inicio" class="form-control" value="{{ start.isoformat() }}" required>
+            </label>
+
+            <button type="submit" class="btn btn-light">
+                <i class="bi bi-eye"></i>
+                Ver as tarefas
+            </button>
+        </div>
+    </form>
+
+    {% if planned %}
+    <form method="POST" action="{{ url_for('iniciar_modelo_tarefa') }}" class="flows-card model-run-form" data-model-run>
+        <input type="hidden" name="modelo" value="{{ model.id }}">
+        <input type="hidden" name="cliente" value="{{ client_id }}">
+        <input type="hidden" name="inicio" value="{{ start.isoformat() }}">
+
+        <h2 class="h5 mb-1">{{ model.name }}</h2>
+        {% if model.description %}<p class="text-muted mb-0">{{ model.description }}</p>{% endif %}
+
+        <ol class="model-run-list">
+            {% for item in planned %}
+            {% set included = form is none or form.get("run_" ~ item.id ~ "_include") == "1" %}
+            <li class="model-run-item {{ 'is-skipped' if not included }}" data-run-item>
+                <div class="model-run-item-head">
+                    <label>
+                        <input type="checkbox" name="run_{{ item.id }}_include" value="1" {% if included %}checked{% endif %} data-run-include>
+                        {{ item.title }}
+                    </label>
+                    <span class="model-run-meta">
+                        D+{{ item.offset_days }} · entrega {{ item.due.strftime("%d/%m/%Y") }} ·
+                        {{ item.board.name }} · {{ item.estimated_hours|string|replace(".00", "")|replace(".", ",") }} h
+                        {% if item.checklist_items %} · checklist com {{ item.checklist_items|length }} ite{{ "ns" if item.checklist_items|length != 1 else "m" }}{% endif %}
+                    </span>
+                </div>
+
+                <ul class="model-run-stages">
+                    {% for stage in item.stages if stage.include and stage.kind != "final" %}
+                    <li class="model-run-stage">
+                        <span><strong>{{ stage.name }}</strong> · até {{ stage.planned_date[8:10] }}/{{ stage.planned_date[5:7] }}</span>
+                        <select name="run_{{ item.id }}_{{ stage.board_stage_id }}_responsible" class="form-select form-select-sm" aria-label="Responsável pela etapa {{ stage.name }} de {{ item.title }}" {% if not included %}disabled{% endif %}>
+                            <option value="">Escolha o responsável…</option>
+                            {% for user in users %}
+                                <option value="{{ user.id }}" {% if stage.responsible_id and stage.responsible_id|string == user.id|string %}selected{% endif %}>{{ user.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </li>
+            {% endfor %}
+        </ol>
+
+        <fieldset class="task-planning-field mt-3">
+            <legend class="form-label">Planejamento</legend>
+            <div class="task-planning-options">
+                <label class="task-planning-option">
+                    <input type="radio" name="planning" value="planned" {% if planning != "unplanned" %}checked{% endif %}>
+                    <span class="task-planning-option-body">
+                        <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                        <span><strong>Planejadas para a semana</strong></span>
+                    </span>
+                </label>
+                <label class="task-planning-option">
+                    <input type="radio" name="planning" value="unplanned" {% if planning == "unplanned" %}checked{% endif %}>
+                    <span class="task-planning-option-body">
+                        <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+                        <span><strong>Surgiram durante a semana</strong></span>
+                    </span>
+                </label>
+            </div>
+            <label class="flows-field mt-2" data-run-reason {% if planning != "unplanned" %}hidden{% endif %}>
+                <span>Por que surgiram?</span>
+                <select name="unplanned_reason" class="form-select form-select-sm">
+                    <option value="">Selecione o motivo</option>
+                    {% for value, label in unplanned_reasons.items() %}
+                        <option value="{{ value }}" {% if unplanned_reason == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </fieldset>
+
+        <div class="flows-actions">
+            <a href="{{ url_for('tarefas') }}" class="btn btn-light">Cancelar</a>
+            <button type="submit" class="btn btn-primary" data-run-submit>
+                <i class="bi bi-check-lg"></i>
+                Criar as tarefas
+            </button>
+        </div>
+    </form>
+    {% elif model and not client_id %}
+        <p class="text-muted">Escolha o cliente para ver as tarefas.</p>
+    {% endif %}
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const run = document.querySelector("[data-model-run]");
+
+    if (!run) {
+        return;
+    }
+
+    run.querySelectorAll("[data-run-item]").forEach(function (item) {
+        const box = item.querySelector("[data-run-include]");
+
+        box.addEventListener("change", function () {
+            item.classList.toggle("is-skipped", !box.checked);
+            item.querySelectorAll("select").forEach(function (select) {
+                select.disabled = !box.checked;
+            });
+        });
+    });
+
+    const reason = run.querySelector("[data-run-reason]");
+
+    run.querySelectorAll('[name="planning"]').forEach(function (radio) {
+        radio.addEventListener("change", function () {
+            reason.hidden = run.querySelector('[name="planning"]:checked').value !== "unplanned";
+        });
+    });
+
+    /* Não envia com etapa sem responsável: diz qual falta. */
+    run.addEventListener("submit", function (event) {
+        const missing = Array.prototype.find.call(
+            run.querySelectorAll(".model-run-stage select:not(:disabled)"),
+            function (select) { return !select.value; }
+        );
+
+        if (missing) {
+            event.preventDefault();
+            window.alert("Escolha o responsável: " + missing.getAttribute("aria-label").replace("Responsável pela etapa ", "") + ".");
+            missing.focus();
+        }
+    });
+});
+</script>
+{% endblock %}

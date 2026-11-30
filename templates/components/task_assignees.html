@@ -1,0 +1,88 @@
+{# Pessoas da tarefa: uma ou mais. A lista de quem está na tarefa e o
+   "+ Adicionar pessoa" são montados por static/js/task_assignees.js
+   (window.PeopleEditor), o mesmo do pop-up da lista de tarefas. #}
+
+
+{# Campo do formulário. `selected`: ids marcados. `people`: as pessoas
+   que a tarefa já tem (mantém quem foi desativado depois). #}
+{% macro assignee_field(users, selected, prefix, people=none, disabled=False) %}
+{% set options = [] %}
+{% for user in users %}
+    {% set _ = options.append({"id": user.id|string, "name": user.name, "avatar_url": user.avatar_url or none}) %}
+{% endfor %}
+{% set chosen = [] %}
+{% for user_id in selected %}
+    {% set match = (users|selectattr("id", "equalto", user_id|string)|first)
+        or ((people or [])|selectattr("id", "equalto", user_id|string)|first) %}
+    {% set _ = chosen.append({
+        "id": user_id|string,
+        "name": match.name if match else "Usuário removido",
+        "avatar_url": (match.avatar_url or none) if match else none,
+    }) %}
+{% endfor %}
+
+<span class="form-label" id="{{ prefix }}PeopleLabel">Responsáveis *</span>
+
+<div
+    class="people-editor"
+    data-people-editor
+    data-users="{{ options|tojson|forceescape }}"
+    data-selected="{{ chosen|tojson|forceescape }}"
+    aria-labelledby="{{ prefix }}PeopleLabel"
+    {% if disabled %}data-disabled{% endif %}
+></div>
+
+{% if disabled %}
+    <div class="form-text">Só admin, coordenador, quem criou e quem já está na tarefa mudam os responsáveis.</div>
+{% endif %}
+
+<div class="form-text assignee-picker-error" data-assignee-error hidden>
+    Escolha pelo menos uma pessoa.
+</div>
+{% endmacro %}
+
+
+{# Avatares e nomes da lista e do Kanban: até 3 avatares, depois "+N". #}
+{% macro assignee_people(task) %}
+<span class="task-avatars" aria-hidden="true">
+    {% for person in task.assignees[:3] %}
+        <span class="task-avatar">
+            {% if person.avatar_url %}
+                <img src="{{ person.avatar_url }}" alt="" loading="lazy">
+            {% else %}
+                {{ person.name[0]|upper }}
+            {% endif %}
+        </span>
+    {% endfor %}
+    {% if task.assignees|length > 3 %}
+        <span class="task-avatar task-avatar-more">+{{ task.assignees|length - 3 }}</span>
+    {% endif %}
+</span>
+<span class="task-assignee-name">{{ task.assignee_names }}</span>
+{% endmacro %}
+
+
+{# Célula de responsáveis. `editable`: clicar abre o pop-up para
+   adicionar ou tirar pessoas (static/js/tasks_list.js). #}
+{% macro assignee_cell(task, editable=False) %}
+{% if editable %}
+<span class="dropdown task-people">
+    <button
+        type="button"
+        class="task-cell-assignee task-people-toggle"
+        data-people-toggle
+        data-bs-toggle="dropdown"
+        data-bs-auto-close="outside"
+        aria-expanded="false"
+        title="{{ task.assignee_names }}: clique para adicionar ou tirar pessoas"
+    >
+        {{ assignee_people(task) }}
+    </button>
+    <div class="dropdown-menu task-people-menu" data-people-menu></div>
+</span>
+{% else %}
+<span class="task-cell-assignee" title="{{ task.assignee_names }}">
+    {{ assignee_people(task) }}
+</span>
+{% endif %}
+{% endmacro %}

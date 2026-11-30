@@ -1,0 +1,132 @@
+{# Planejamento semanal da tarefa: campo dos formulários e etiqueta. #}
+
+
+{# Etiqueta da lista e do Kanban. Tarefa antiga, sem planejamento,
+   não mostra nada para não poluir a lista. #}
+{% macro planning_badge(task) %}
+{% if task.planning == "unplanned" %}
+    <span
+        class="task-planning task-planning-unplanned"
+        title="Surgiu na semana{% if task.unplanned_reason_label %}: {{ task.unplanned_reason_label }}{% endif %}{% if task.unplanned_note %} — {{ task.unplanned_note }}{% endif %}"
+    >
+        <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+        Surgiu na semana
+    </span>
+{% elif task.planning == "planned" %}
+    <span class="task-planning task-planning-planned" title="Planejada para a semana">
+        <i class="bi bi-calendar-check" aria-hidden="true"></i>
+        Planejada
+    </span>
+{% endif %}
+{# Criada a partir de um modelo de tarefa (ex.: Onboarding). #}
+{% if task.model_name %}
+    <span class="task-planning task-planning-model" title="Criada pelo modelo {{ task.model_name }}">
+        <i class="bi bi-collection" aria-hidden="true"></i>
+        {{ task.model_name }}
+    </span>
+{% endif %}
+{# Ocorrência de uma tarefa recorrente: aparece junto do planejamento. #}
+{% if task.recurrence_id %}
+    <span class="task-planning task-planning-recurring" title="Criada automaticamente por uma tarefa recorrente">
+        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+        Recorrente
+    </span>
+{% endif %}
+{% endmacro %}
+
+
+{# Campo do formulário. `required` é falso só na edição de tarefa antiga,
+   criada antes desta opção. O motivo aparece quando a tarefa surgiu na
+   semana (static/js/task_planning.js). #}
+{% macro planning_fields(task, prefix, task_planning, unplanned_reasons, max_note_length, required=True) %}
+{% set unplanned = task and task.planning == "unplanned" %}
+
+<fieldset class="task-planning-field" data-planning-group>
+
+    <legend class="form-label">
+        Planejamento{% if required %} *{% endif %}
+    </legend>
+
+    <div class="task-planning-options">
+
+        <label class="task-planning-option">
+            <input
+                type="radio"
+                name="planning"
+                value="planned"
+                {% if task and task.planning == "planned" %}checked{% endif %}
+                {% if required %}required{% endif %}
+            >
+            <span class="task-planning-option-body">
+                <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                <span>
+                    <strong>Planejada para a semana</strong>
+                    <small>Entrou no planejamento semanal.</small>
+                </span>
+            </span>
+        </label>
+
+        <label class="task-planning-option">
+            <input
+                type="radio"
+                name="planning"
+                value="unplanned"
+                {% if unplanned %}checked{% endif %}
+                {% if required %}required{% endif %}
+            >
+            <span class="task-planning-option-body">
+                <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+                <span>
+                    <strong>Surgiu durante a semana</strong>
+                    <small>Apareceu depois do planejamento.</small>
+                </span>
+            </span>
+        </label>
+
+    </div>
+
+    {% if not required and not (task and task.planning) %}
+        <div class="form-text">
+            Esta tarefa foi criada antes desta opção. Classificar é opcional.
+        </div>
+    {% endif %}
+
+    <div class="row g-3 task-unplanned-fields" data-unplanned-fields {% if not unplanned %}hidden{% endif %}>
+
+        <div class="col-md-5">
+            <label for="{{ prefix }}UnplannedReason" class="form-label">Por que surgiu? *</label>
+            <select
+                id="{{ prefix }}UnplannedReason"
+                name="unplanned_reason"
+                class="form-select"
+                required
+                {% if not unplanned %}disabled{% endif %}
+            >
+                <option value="">Selecione o motivo</option>
+                {% for value, label in unplanned_reasons.items() %}
+                    <option value="{{ value }}" {% if task and task.unplanned_reason == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-7">
+            <label for="{{ prefix }}UnplannedNote" class="form-label">Observação</label>
+            <input
+                type="text"
+                id="{{ prefix }}UnplannedNote"
+                name="unplanned_note"
+                class="form-control"
+                maxlength="{{ max_note_length }}"
+                value="{{ task.unplanned_note if task and task.unplanned_note else '' }}"
+                placeholder="Ex.: Cliente pediu campanha para a promoção de sábado"
+                {% if not unplanned %}disabled{% endif %}
+            >
+            <div class="form-text" data-note-hint>
+                Obrigatória quando o motivo for "Outro motivo".
+            </div>
+        </div>
+
+    </div>
+
+</fieldset>
+{% endmacro %}

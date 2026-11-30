@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+
+{% block title %}Tipos e gatilhos | Agenda | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/agenda.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page panel-page agenda-page">
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
+
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+
+            <h1>Agenda</h1>
+
+            <p>
+                Como os eventos do Google Agenda viram tempo por cliente e por tipo de tarefa.
+            </p>
+        </div>
+
+    </div>
+
+    {% include "components/agenda_tabs.html" %}
+
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+
+    <!-- COMO FUNCIONA -->
+    <section class="panel-card agenda-howto">
+
+        <div class="panel-card-header">
+            <div>
+                <h2>Como escrever o título do evento</h2>
+                <p>
+                    O sistema lê só o título. Coloque o código do tipo entre colchetes
+                    e o nome (ou um gatilho) do cliente. Maiúsculas e acentos não importam.
+                </p>
+            </div>
+        </div>
+
+        <div class="agenda-example">
+            <code>[REC] Arte Que Vende - Apresentação de resultados</code>
+            <span>
+                <i class="bi bi-arrow-right"></i>
+                tipo <strong>REC</strong>, cliente <strong>Arte Que Vende</strong>,
+                pelo tempo que o evento durar.
+            </span>
+        </div>
+
+    </section>
+
+
+    <div class="panel-charts">
+
+        <!-- TIPOS DE TAREFA -->
+        <section class="panel-card">
+
+            <div class="panel-card-header">
+                <div>
+                    <h2>Tipos de tarefa</h2>
+                    <p>O código que vai entre colchetes no título.</p>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ url_for('criar_tipo_agenda') }}" class="agenda-inline-form">
+
+                <div class="tasks-filter-group agenda-code-field">
+                    <label for="newCode">Código</label>
+                    <input type="text" id="newCode" name="code" class="form-select" maxlength="10" placeholder="REC" required>
+                </div>
+
+                <div class="tasks-filter-group">
+                    <label for="newCategoryName">Nome</label>
+                    <input type="text" id="newCategoryName" name="name" class="form-select" maxlength="80" placeholder="Reunião com cliente" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-plus-lg"></i>
+                    Adicionar
+                </button>
+
+            </form>
+
+            <ul class="panel-list">
+
+                {% for category in categories %}
+
+                <li class="{% if not category.is_active %}agenda-inactive{% endif %}">
+
+                    <div class="panel-list-main">
+                        <strong>
+                            <span class="agenda-code">{{ category.code }}</span>
+                            {{ category.name }}
+                        </strong>
+                        {% if not category.is_active %}
+                            <small>Desativado: eventos com este código ficam sem tipo.</small>
+                        {% endif %}
+                    </div>
+
+                    <form method="POST" action="{{ url_for('alternar_tipo_agenda', category_id=category.id) }}">
+                        <input type="hidden" name="is_active" value="{{ '0' if category.is_active else '1' }}">
+                        <button type="submit" class="btn btn-sm btn-light">
+                            {{ "Desativar" if category.is_active else "Reativar" }}
+                        </button>
+                    </form>
+
+                </li>
+
+                {% else %}
+
+                <li>
+                    <div class="panel-list-main">
+                        <small>Nenhum tipo cadastrado ainda.</small>
+                    </div>
+                </li>
+
+                {% endfor %}
+
+            </ul>
+
+        </section>
+
+
+        <!-- GATILHOS POR CLIENTE -->
+        <section class="panel-card">
+
+            <div class="panel-card-header">
+                <div>
+                    <h2>Gatilhos por cliente</h2>
+                    <p>
+                        O nome do cliente já vale como gatilho. Adicione outros jeitos de
+                        escrever, como um apelido ou só o primeiro nome.
+                    </p>
+                </div>
+            </div>
+
+            <ul class="panel-list agenda-triggers">
+
+                {% for client in clients %}
+
+                <li>
+
+                    <div class="panel-list-main">
+
+                        <strong>{{ client.name }}</strong>
+
+                        <div class="agenda-trigger-list">
+
+                            <span class="agenda-trigger agenda-trigger-default" title="O nome do cliente sempre vale como gatilho">
+                                {{ client.name }}
+                            </span>
+
+                            {% for trigger in client.triggers %}
+
+                            <form
+                                method="POST"
+                                action="{{ url_for('excluir_gatilho_agenda', trigger_id=trigger.id) }}"
+                                class="agenda-trigger"
+                            >
+                                {{ trigger.trigger }}
+                                <button type="submit" title="Remover o gatilho {{ trigger.trigger }}" aria-label="Remover o gatilho {{ trigger.trigger }}">
+                                    <i class="bi bi-x"></i>
+                                </button>
+                            </form>
+
+                            {% endfor %}
+
+                        </div>
+
+                    </div>
+
+                    <form method="POST" action="{{ url_for('criar_gatilho_agenda') }}" class="agenda-trigger-form">
+                        <input type="hidden" name="client_id" value="{{ client.id }}">
+                        <input
+                            type="text"
+                            name="trigger"
+                            class="form-select"
+                            maxlength="80"
+                            placeholder="Novo gatilho"
+                            aria-label="Novo gatilho para {{ client.name }}"
+                            required
+                        >
+                        <button type="submit" class="btn btn-sm btn-light" title="Adicionar gatilho" aria-label="Adicionar gatilho para {{ client.name }}">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    </form>
+
+                </li>
+
+                {% else %}
+
+                <li>
+                    <div class="panel-list-main">
+                        <small>Nenhum cliente cadastrado.</small>
+                    </div>
+                </li>
+
+                {% endfor %}
+
+            </ul>
+
+        </section>
+
+    </div>
+
+</div>
+
+{% endblock %}

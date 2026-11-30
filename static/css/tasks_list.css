@@ -1,0 +1,1869 @@
+/* ============================================================
+   TAREFAS: LISTA AGRUPADA POR CLIENTE
+   Complementa tasks.css (cabeçalho, resumo, filtros, avisos, modal).
+   ============================================================ */
+
+.tasks-back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid #dce4f0;
+    border-radius: 10px;
+    color: #24385f;
+    font-weight: 700;
+}
+
+.task-summary-icon-done {
+    background: #e8f7ef;
+    color: #21845a;
+}
+
+
+/* FILTROS + BUSCA */
+
+.tasks-filters {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    align-items: end;
+}
+
+.tasks-search {
+    position: relative;
+}
+
+.tasks-search i {
+    position: absolute;
+    top: 50%;
+    left: 13px;
+    transform: translateY(-50%);
+    color: #8a98b1;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.tasks-search .form-control {
+    min-height: 42px;
+    padding-left: 36px;
+    border-color: #dce4f0;
+    border-radius: 9px;
+    color: #24385f;
+    font-size: 14px;
+}
+
+.tasks-search .form-control:focus {
+    border-color: #7daef5;
+    box-shadow: 0 0 0 .2rem rgba(23, 105, 224, .10);
+}
+
+
+/* GRUPO DO CLIENTE */
+
+.task-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.task-group {
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.task-group-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+}
+
+.task-group-avatar,
+.task-avatar {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #102b63;
+    color: #fff;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.task-group-avatar {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 13px;
+    letter-spacing: .02em;
+}
+
+.task-avatar {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    background: #1473ea;
+    font-size: 11px;
+}
+
+.task-group-avatar img,
+.task-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.task-group-header h2 {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: #102b63;
+    font-size: 16px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-group-count {
+    flex: 0 0 auto;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f0f3f7;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.task-group-overdue {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #b42318;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.task-group-overdue::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e02d3c;
+}
+
+.task-group-all {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #1769e0;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.task-group-all:hover {
+    background: #edf4ff;
+}
+
+.task-group-toggle,
+.task-menu-button {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #66758e;
+    cursor: pointer;
+}
+
+/* O botão de recolher fica sempre na ponta direita, com ou sem
+   o "Ver todas" ao lado. */
+.task-group-toggle {
+    margin-left: auto;
+}
+
+.task-group-all:not([hidden]) + .task-group-toggle {
+    margin-left: 0;
+}
+
+.task-group-toggle:hover,
+.task-menu-button:hover {
+    background: #f0f3f7;
+    color: #102b63;
+}
+
+.task-group-all:focus-visible,
+.task-group-toggle:focus-visible,
+.task-menu-button:focus-visible {
+    outline: 2px solid #1769e0;
+    outline-offset: 2px;
+}
+
+.task-group-toggle i {
+    transition: transform .15s ease;
+}
+
+.task-group.is-collapsed .task-group-toggle i {
+    transform: rotate(180deg);
+}
+
+.task-group.is-collapsed .task-group-body {
+    display: none;
+}
+
+.task-group-body {
+    border-top: 1px solid #edf1f7;
+}
+
+
+/* LINHA DA TAREFA */
+
+.task-row {
+    display: grid;
+    grid-template-columns:
+        22px
+        minmax(0, 3fr)
+        minmax(0, 1.2fr)
+        minmax(0, 1.1fr)
+        96px
+        150px
+        32px;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px;
+}
+
+.task-row-head {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    background: #f8fafd;
+    color: #7887a1;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.task-item {
+    border-top: 1px solid #edf1f7;
+    color: #40516f;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .12s ease;
+}
+
+.task-item:hover {
+    background: #f8fafd;
+}
+
+.task-item:last-child {
+    border-radius: 0 0 14px 14px;
+}
+
+.task-item.is-busy {
+    opacity: .55;
+    pointer-events: none;
+}
+
+.task-cell-check {
+    display: grid;
+    place-items: center;
+}
+
+.task-check {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #22a06b;
+    cursor: pointer;
+}
+
+.task-check:disabled {
+    cursor: not-allowed;
+}
+
+/* Título inteiro, quebrando em até 3 linhas (o resto aparece ao passar
+   o mouse). A descrição e as etiquetas ficam nas linhas de baixo. */
+.task-cell-title {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.task-cell-title .task-title-link {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    overflow: hidden;
+    color: #102b63;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.task-description-preview {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow: hidden;
+    color: #7887a1;
+    font-size: 12px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-item.is-completed .task-title-link {
+    color: #8a98b1;
+    text-decoration: line-through;
+}
+
+.task-comments {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #7887a1;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.task-comments:hover {
+    color: #1769e0;
+}
+
+.task-private {
+    flex: 0 0 auto;
+    color: #8a98b1;
+    font-size: 12px;
+}
+
+.task-cell-assignee {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.task-assignee-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-cell-due {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.task-due-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.task-due-date i {
+    color: #8a98b1;
+}
+
+.task-due-note {
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.task-due-note-overdue {
+    color: #b42318;
+}
+
+.task-due-note-today {
+    color: #8a5300;
+}
+
+.task-item[data-due-alert="overdue"] .task-due-date,
+.task-item[data-due-alert="overdue"] .task-due-date i {
+    color: #b42318;
+}
+
+.task-item[data-due-alert="overdue"] {
+    box-shadow: inset 3px 0 0 #e02d3c;
+}
+
+.task-item[data-due-alert="today"] {
+    box-shadow: inset 3px 0 0 #f2b600;
+}
+
+
+/* ETIQUETAS */
+
+.task-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.task-tag-priority-low,
+.task-tag-status-pending {
+    background: #f0f3f7;
+    color: #5b6a84;
+}
+
+.task-tag-priority-medium,
+.task-tag-status-in_progress {
+    background: #edf4ff;
+    color: #1769e0;
+}
+
+.task-tag-priority-high,
+.task-tag-status-waiting_client {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.task-tag-priority-urgent,
+.task-tag-status-cancelled {
+    background: #ffebeb;
+    color: #c63745;
+}
+
+.task-tag-status-in_review {
+    background: #f1edff;
+    color: #5b3fc4;
+}
+
+.task-tag-status-completed {
+    background: #e8f7ef;
+    color: #1d7a52;
+}
+
+.task-tag-status-awaiting_approval {
+    background: #e6f6f8;
+    color: #0e7285;
+}
+
+
+/* MENU DE AÇÕES */
+
+.task-menu {
+    min-width: 220px;
+    padding: 6px;
+    border: 1px solid #e4eaf4;
+    border-radius: 12px;
+    box-shadow: 0 14px 34px rgba(16, 43, 99, .14);
+    font-size: 13px;
+}
+
+.task-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: #24385f;
+}
+
+.task-menu .dropdown-item.text-danger {
+    color: #c63745;
+}
+
+.task-menu .dropdown-item.is-current {
+    font-weight: 700;
+}
+
+.task-menu .dropdown-header {
+    padding: 4px 10px;
+    color: #7887a1;
+    font-size: 11px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.task-menu form {
+    margin: 0;
+}
+
+.task-menu-dot {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 10px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+}
+
+
+/* ARQUIVADAS */
+
+.tasks-archive-link {
+    margin: 18px 0 0;
+    color: #7887a1;
+    font-size: 13px;
+    text-align: center;
+}
+
+.tasks-archive-link a {
+    color: #1769e0;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.tasks-archive-link a:hover {
+    text-decoration: underline;
+}
+
+.tasks-empty[hidden] {
+    display: none;
+}
+
+
+/* RESPONSIVO */
+
+@media (max-width: 1100px) {
+    .task-row {
+        grid-template-columns:
+            22px
+            minmax(0, 2.6fr)
+            minmax(0, 1fr)
+            minmax(0, 1fr)
+            84px
+            132px
+            32px;
+        gap: 10px;
+    }
+}
+
+/* Telas estreitas: cada tarefa vira um bloco de duas linhas. */
+@media (max-width: 860px) {
+    .task-row-head {
+        display: none;
+    }
+
+    .task-row {
+        grid-template-columns: 22px minmax(0, 1fr) auto 32px;
+        grid-template-areas:
+            "check title    title    menu"
+            ".     assignee due      due"
+            ".     priority status   status";
+        gap: 8px 10px;
+        padding: 12px 14px;
+    }
+
+    .task-cell-check { grid-area: check; }
+    .task-cell-title { grid-area: title; }
+    .task-cell-assignee { grid-area: assignee; }
+    .task-cell-due { grid-area: due; align-items: flex-end; }
+    .task-cell-priority { grid-area: priority; }
+    .task-cell-status { grid-area: status; justify-self: end; }
+    .task-cell-menu { grid-area: menu; }
+
+    .task-cell-title .task-title-link {
+        white-space: normal;
+    }
+
+    .task-group-header {
+        flex-wrap: wrap;
+        padding: 12px 14px;
+    }
+
+    .task-group-header h2 {
+        flex: 1 1 0;
+    }
+}
+
+@media (max-width: 520px) {
+    .task-group-all {
+        display: none;
+    }
+}
+
+
+/* ============================================================
+   CABEÇALHO: Lista | Kanban
+   ============================================================ */
+
+.tasks-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.tasks-view-toggle {
+    display: inline-flex;
+    padding: 4px;
+    border: 1px solid #dce4f0;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.tasks-view-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #66758e;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tasks-view-option:hover {
+    color: #1769e0;
+}
+
+.tasks-view-option[aria-pressed="true"] {
+    background: #edf4ff;
+    color: #1769e0;
+}
+
+.tasks-view-option:focus-visible {
+    outline: 2px solid #1769e0;
+    outline-offset: 2px;
+}
+
+/* Resumo com o indicador "Surgiram na semana". */
+.tasks-summary-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.task-summary-icon-unplanned {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+/* hidden precisa vencer o display das regras abaixo. */
+.task-groups[hidden],
+.kanban-board[hidden] {
+    display: none;
+}
+
+
+/* ============================================================
+   KANBAN: uma coluna por status, todos os clientes
+   ============================================================ */
+
+.kanban-board {
+    display: grid;
+    grid-auto-flow: column;
+    /* As cinco colunas cabem lado a lado numa tela comum; em telas
+       menores o quadro desliza para o lado. */
+    grid-auto-columns: minmax(200px, 1fr);
+    align-items: start;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+}
+
+.kanban-column {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 140px);
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    background: #f4f7fb;
+    transition: border-color .12s ease, background .12s ease;
+}
+
+.kanban-column.is-drop-target {
+    border-color: #7daef5;
+    background: #edf4ff;
+}
+
+.kanban-column-header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 14px 11px;
+}
+
+.kanban-column-header h2 {
+    margin: 0;
+    color: #102b63;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.kanban-column-count {
+    margin-left: auto;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #fff;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.kanban-cards {
+    min-height: 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    padding: 2px 10px 12px;
+}
+
+.kanban-empty {
+    margin: 0;
+    padding: 18px 0;
+    border: 1px dashed #d4ddea;
+    border-radius: 10px;
+    color: #8a98b1;
+    font-size: 13px;
+    text-align: center;
+}
+
+.kanban-empty[hidden] {
+    display: none;
+}
+
+
+/* CARTÃO */
+
+.kanban-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 12px;
+    border: 1px solid #e4eaf4;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 3px 10px rgba(25, 54, 95, .05);
+    color: #40516f;
+    font-size: 13px;
+    cursor: grab;
+    transition: box-shadow .12s ease, border-color .12s ease;
+}
+
+.kanban-card[hidden] {
+    display: none;
+}
+
+.kanban-card:hover {
+    border-color: #cfdcef;
+    box-shadow: 0 6px 16px rgba(25, 54, 95, .09);
+}
+
+.kanban-card.is-dragging {
+    opacity: .45;
+    cursor: grabbing;
+}
+
+.kanban-card.is-busy {
+    opacity: .55;
+    pointer-events: none;
+}
+
+.kanban-card[data-due-alert="overdue"] {
+    box-shadow: inset 3px 0 0 #e02d3c, 0 3px 10px rgba(25, 54, 95, .05);
+}
+
+.kanban-card[data-due-alert="today"] {
+    box-shadow: inset 3px 0 0 #f2b600, 0 3px 10px rgba(25, 54, 95, .05);
+}
+
+.kanban-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.kanban-card-client {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.kanban-client-avatar {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    font-size: 9px;
+}
+
+.kanban-client-name {
+    min-width: 0;
+    overflow: hidden;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kanban-card-top .task-menu-button {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+}
+
+.kanban-card-title {
+    color: #102b63;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.kanban-card-title:hover {
+    color: #1769e0;
+}
+
+.kanban-card.is-completed .kanban-card-title {
+    color: #8a98b1;
+    text-decoration: line-through;
+}
+
+.kanban-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.kanban-card-tags .task-tag {
+    min-height: 22px;
+    padding: 0 8px;
+}
+
+.kanban-card-footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 9px;
+    border-top: 1px solid #edf1f7;
+}
+
+.kanban-card-footer .task-cell-assignee {
+    font-size: 12px;
+}
+
+.kanban-card-due {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    font-size: 12px;
+}
+
+.kanban-card[data-due-alert="overdue"] .task-due-date,
+.kanban-card[data-due-alert="overdue"] .task-due-date i {
+    color: #b42318;
+}
+
+
+/* RESPONSIVO (cabeçalho, resumo e Kanban) */
+
+@media (max-width: 1200px) {
+    .tasks-summary-5 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 1000px) {
+    .tasks-summary-5 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .tasks-header-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tasks-view-toggle {
+        width: 100%;
+    }
+
+    .tasks-view-option {
+        flex: 1 1 0;
+        justify-content: center;
+    }
+
+    /* No celular cada coluna ocupa quase a tela; desliza para o lado. */
+    .kanban-board {
+        grid-auto-columns: minmax(250px, 85%);
+        scroll-snap-type: x mandatory;
+    }
+
+    .kanban-column {
+        max-height: none;
+        scroll-snap-align: start;
+    }
+}
+
+@media (max-width: 430px) {
+    .tasks-summary-5 {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* ============================================================
+   VÁRIAS PESSOAS NA TAREFA
+   ============================================================ */
+
+.task-avatars {
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+
+.task-avatars .task-avatar + .task-avatar {
+    margin-left: -8px;
+}
+
+.task-avatars .task-avatar {
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.task-avatar-more {
+    background: #e4eaf4;
+    color: #3c5478;
+    font-size: 10px;
+}
+
+/* Campo "Responsáveis" (lista com caixas de marcar). */
+.assignee-picker-toggle {
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.assignee-picker-toggle.is-empty {
+    color: #8a97ad;
+}
+
+.assignee-picker-menu {
+    width: 100%;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.assignee-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    color: #24385f;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.assignee-option:hover {
+    background: #f4f7fb;
+}
+
+.assignee-option input {
+    width: 16px;
+    height: 16px;
+}
+
+.assignee-option small {
+    color: #8a97ad;
+}
+
+
+
+/* ============================================================
+   PRAZO EDITÁVEL NA LISTA
+   ============================================================ */
+
+.task-cell-due,
+.kanban-card-due {
+    position: relative;
+}
+
+.task-due-edit {
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.task-due-edit:hover,
+.task-due-edit:focus-visible {
+    background: #edf4ff;
+    color: #1769e0;
+}
+
+.task-due-pencil {
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity .12s ease;
+}
+
+.task-due-edit:hover .task-due-pencil,
+.task-due-edit:focus-visible .task-due-pencil {
+    opacity: 1;
+}
+
+/* No toque não existe "passar o mouse": o lápis fica sempre visível. */
+@media (hover: none) {
+    .task-due-pencil {
+        opacity: 1;
+    }
+}
+
+.task-due-editor {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
+    display: grid;
+    gap: 8px;
+    width: 230px;
+    padding: 10px;
+    border: 1px solid #dce4f0;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 14px 34px rgba(16, 43, 99, .16);
+}
+
+.kanban-card > .task-due-editor {
+    position: static;
+    width: auto;
+    margin-top: 10px;
+    box-shadow: none;
+}
+
+.task-due-editor.is-busy {
+    opacity: .6;
+    pointer-events: none;
+}
+
+.task-due-editor-actions {
+    display: flex;
+    gap: 6px;
+}
+
+
+/* ============================================================
+   "+ TAREFA" EM CADA CLIENTE E FILTRO DE PRAZO
+   ============================================================ */
+
+.task-group-add {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid #d3e3fb;
+    border-radius: 8px;
+    background: #f5f9ff;
+    color: #1769e0;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.task-group-add:hover {
+    border-color: #a9c8f5;
+    background: #edf4ff;
+}
+
+.task-group-all:not([hidden]) + .task-group-add,
+.task-group-add + .task-group-toggle {
+    margin-left: 0;
+}
+
+.tasks-due-date-input {
+    margin-top: 6px;
+}
+
+
+/* ============================================================
+   BARRA DE PERÍODO, BUSCA E FILTROS
+   O período segue o visual do Overview (dashboard.css).
+   ============================================================ */
+
+.tasks-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.tasks-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.tasks-period-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.tasks-period-preset {
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid #dce4f1;
+    border-radius: 8px;
+    background: #fff;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: .16s ease;
+}
+
+.tasks-period-preset:hover {
+    border-color: #b9cff4;
+    color: #146ef5;
+}
+
+.tasks-period-preset.is-active {
+    border-color: #146ef5;
+    background: #146ef5;
+    color: #fff;
+    box-shadow: 0 5px 14px rgba(20, 110, 245, .18);
+}
+
+.tasks-period-range {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border: 1px solid #dfe6f1;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.tasks-period-range input[type="date"] {
+    width: 128px;
+    height: 28px;
+    padding: 0 6px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #22355d;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.tasks-period-range span {
+    color: #a0a9b9;
+    font-size: 12px;
+}
+
+.tasks-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.tasks-toolbar .tasks-search .form-control {
+    width: 230px;
+    min-height: 38px;
+}
+
+.tasks-toolbar-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px;
+    border: 1px solid #dce4f0;
+    border-radius: 9px;
+    background: #fff;
+    color: #24385f;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.tasks-toolbar-button:hover {
+    border-color: #b9cff4;
+}
+
+.tasks-toolbar-button[aria-pressed="true"],
+.tasks-toolbar-button.is-active {
+    border-color: #146ef5;
+    background: #edf4ff;
+    color: #146ef5;
+}
+
+.tasks-filter-count {
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #146ef5;
+    color: #fff;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* O painel é uma grade: sem esta regra, o "hidden" não esconderia. */
+.tasks-filters[hidden] {
+    display: none;
+}
+
+.tasks-filter-label {
+    display: block;
+    margin-bottom: 7px;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.tasks-filter-actions {
+    display: flex;
+    align-items: flex-end;
+}
+
+@media (max-width: 760px) {
+    .tasks-toolbar,
+    .tasks-toolbar-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .tasks-toolbar .tasks-search .form-control {
+        width: 100%;
+    }
+
+    .tasks-period-range input[type="date"] {
+        width: 100%;
+    }
+}
+
+
+/* ============================================================
+   STATUS, PRIORIDADE E RESPONSÁVEIS CLICÁVEIS NA LISTA
+   ============================================================ */
+
+.task-tag-button {
+    gap: 5px;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+    transition: filter .12s ease, box-shadow .12s ease;
+}
+
+.task-tag-button i {
+    font-size: 9px;
+    opacity: .55;
+}
+
+.task-tag-button:hover,
+.task-tag-button[aria-expanded="true"] {
+    filter: brightness(.96);
+    box-shadow: 0 0 0 2px rgba(23, 105, 224, .18);
+}
+
+.task-tag-button:hover i,
+.task-tag-button[aria-expanded="true"] i {
+    opacity: 1;
+}
+
+.task-menu .dropdown-item.is-current {
+    background: #f0f5ff;
+    font-weight: 700;
+}
+
+.task-people-toggle {
+    max-width: 100%;
+    padding: 3px 6px;
+    margin: -3px -6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.task-people-toggle:hover,
+.task-people-toggle[aria-expanded="true"] {
+    background: #edf4ff;
+}
+
+.task-people {
+    min-width: 0;
+}
+
+.task-people-menu {
+    width: 260px;
+    padding: 10px;
+}
+
+.task-people-title {
+    margin-bottom: 8px;
+    color: #52627f;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+
+
+/* Na lista, os nomes de quem está na tarefa quebram em até 2 linhas. */
+.task-row .task-assignee-name {
+    display: -webkit-box;
+    overflow: hidden;
+    line-height: 1.3;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+
+/* ============================================================
+   TÍTULO: lápis para renomear sem abrir a tarefa
+   ============================================================ */
+
+.task-title-line {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.kanban-card-title-line .kanban-card-title {
+    min-width: 0;
+}
+
+.task-title-edit {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 20px;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #8a98b1;
+    font-size: 12px;
+    opacity: 0;
+    transition: opacity .12s ease, background .12s ease;
+}
+
+.task-item:hover .task-title-edit,
+.kanban-card:hover .task-title-edit,
+.task-title-edit:focus-visible {
+    opacity: 1;
+}
+
+.task-title-edit:hover {
+    background: #edf4ff;
+    color: #1769e0;
+}
+
+/* Celular e tablet: sem "passar o mouse", o lápis fica sempre à vista. */
+@media (hover: none) {
+    .task-title-edit {
+        opacity: 1;
+    }
+}
+
+.task-title-line.is-editing > [data-title-text],
+.task-title-line.is-editing > .task-title-edit {
+    display: none;
+}
+
+.task-title-editor {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+    margin: 0;
+}
+
+.task-title-editor.is-busy {
+    opacity: .6;
+    pointer-events: none;
+}
+
+.task-title-input {
+    resize: none;
+    overflow: hidden;
+    padding: 5px 8px;
+    border-color: #1769ff;
+    box-shadow: 0 0 0 3px rgba(23, 105, 255, .12);
+    color: #102b63;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.task-title-input:focus {
+    border-color: #1769ff;
+    box-shadow: 0 0 0 3px rgba(23, 105, 255, .16);
+}
+
+.task-title-hint {
+    color: #8a98b1;
+    font-size: 11px;
+}
+
+
+/* ============================================================
+   SUBTAREFAS: contador "☑ 2/5" e painel aberto pela lista
+   (a checklist em si fica em tasks.css)
+   ============================================================ */
+
+.task-subtasks-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid #dfe7f3;
+    border-radius: 999px;
+    background: #fff;
+    color: #3d5482;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .12s ease, border-color .12s ease;
+}
+
+.task-subtasks-chip:hover,
+.task-subtasks-chip[aria-expanded="true"] {
+    border-color: #b9cdf0;
+    background: #edf4ff;
+    color: #1769e0;
+}
+
+.task-subtasks-chip.is-complete {
+    border-color: #c4ead6;
+    background: #e8f7ef;
+    color: #1d7a52;
+}
+
+.task-subtasks-meter {
+    width: 28px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e3eaf5;
+}
+
+.task-subtasks-meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #1769e0;
+}
+
+.task-subtasks-chip.is-complete .task-subtasks-meter > span {
+    background: #22a06b;
+}
+
+/* Na lista: uma faixa embaixo da linha, alinhada com o título. */
+.task-subtasks-panel {
+    grid-column: 2 / -1;
+    margin: 2px 0 4px;
+    padding: 12px 14px;
+    border: 1px solid #e3eaf5;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(16, 43, 99, .06);
+    cursor: default;
+    animation: task-subtasks-in .14s ease-out;
+}
+
+.task-subtasks-panel .subtasks-list {
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+/* No Kanban: dentro do próprio cartão, que é estreito. A barra vai para
+   a linha de baixo e o "×" fica ao lado da contagem. */
+.kanban-card .task-subtasks-panel {
+    min-width: 0;
+    margin: 0;
+    padding: 8px;
+    background: #fbfcfe;
+    box-shadow: none;
+    animation: none;
+}
+
+.kanban-card .task-subtasks-panel .subtasks-clients-toggle {
+    padding: 3px 8px;
+    font-size: 11px;
+}
+
+.kanban-card .task-subtasks-panel .subtasks-close {
+    order: 1;
+    width: 24px;
+    height: 24px;
+}
+
+.kanban-card .task-subtasks-panel .subtasks-meter {
+    order: 2;
+    flex: 1 1 100%;
+    max-width: none;
+}
+
+.kanban-card .task-subtasks-panel .subtask-item {
+    gap: 7px;
+    padding: 4px 2px 4px 4px;
+}
+
+.kanban-card .task-subtasks-panel .subtask-title {
+    font-size: 13px;
+    overflow-wrap: break-word;
+}
+
+/* O nome do cliente já está no texto: no cartão estreito, sem a foto. */
+.kanban-card .task-subtasks-panel .subtask-client-avatar {
+    display: none;
+}
+
+.kanban-card .task-subtasks-panel .subtask-delete {
+    width: 20px;
+    flex-basis: 20px;
+}
+
+.kanban-card .task-subtasks-panel .subtasks-add {
+    padding: 2px 4px 2px 8px;
+}
+
+.kanban-card .task-subtasks-panel .subtasks-add-input {
+    flex-basis: 70px;
+    font-size: 13px;
+}
+
+@keyframes task-subtasks-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .task-subtasks-panel {
+        animation: none;
+    }
+}
+
+
+/* ============================================================
+   KANBAN: APROVAÇÃO NO CARTÃO
+   A tarefa aguardando a aprovação de quem está vendo ganha destaque
+   e os botões Aprovar / Devolver.
+   ============================================================ */
+
+.kanban-card.is-my-approval[data-status="awaiting_approval"] {
+    border-color: #f2b600;
+    box-shadow: 0 0 0 1px #f2b600, 0 3px 10px rgba(25, 54, 95, .06);
+}
+
+/* Depois de arrastada para outra coluna, a barra some. */
+.kanban-card:not([data-status="awaiting_approval"]) .kanban-approval {
+    display: none;
+}
+
+.kanban-approval {
+    display: grid;
+    gap: 8px;
+    padding-top: 9px;
+    border-top: 1px dashed #f0d58a;
+    cursor: default;
+}
+
+.kanban-approval-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #8a5100;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.kanban-approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.kanban-approval-actions form {
+    margin: 0;
+}
+
+.kanban-approval-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.kanban-approval-reject {
+    flex: 1 1 auto;
+}
+
+.kanban-approval-reject summary {
+    list-style: none;
+}
+
+.kanban-approval-reject summary::-webkit-details-marker {
+    display: none;
+}
+
+.kanban-approval-reject[open] form {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.kanban-approval-reject .form-label {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+
+/* ============================================================
+   TAREFA QUE OUTRA PESSOA CRIOU PARA MIM
+   Faixa violeta à esquerda, fundo levemente tingido e o selo
+   "Adicionada por" com a foto de quem criou. O violeta não se
+   confunde com o vermelho/amarelo do prazo nem com o amarelo da
+   aprovação. Quem cria para si mesmo não vê nada disso.
+   ============================================================ */
+
+.task-item.is-added-for-me {
+    background: #faf7ff;
+    box-shadow: inset 4px 0 0 #6a45e0;
+}
+
+.task-item.is-added-for-me:hover {
+    background: #f4efff;
+}
+
+/* Com alerta de prazo, as duas faixas aparecem lado a lado. */
+.task-item.is-added-for-me[data-due-alert="overdue"] {
+    box-shadow: inset 4px 0 0 #6a45e0, inset 7px 0 0 #e02d3c;
+}
+
+.task-item.is-added-for-me[data-due-alert="today"] {
+    box-shadow: inset 4px 0 0 #6a45e0, inset 7px 0 0 #f2b600;
+}
+
+.kanban-card.is-added-for-me {
+    border-left: 4px solid #6a45e0;
+    background: #fcfaff;
+}
+
+.task-added-by-line {
+    display: flex;
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+.task-added-by-line[hidden] {
+    display: none;
+}
+
+.task-added-by {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 2px 10px 2px 2px;
+    border-radius: 999px;
+    background: #ece5ff;
+    color: #4b2bb8;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.task-added-by .task-avatar {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    background: #6a45e0;
+    font-size: 10px;
+}
+
+.task-added-by-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-added-by strong {
+    font-weight: 800;
+}
+
+@media (max-width: 860px) {
+    .task-item.is-added-for-me {
+        box-shadow: inset 5px 0 0 #6a45e0;
+    }
+}
+
+/* Cartão estreito: o selo quebra a linha em vez de cortar o nome. */
+.kanban-card .task-added-by {
+    border-radius: 12px;
+}
+
+.kanban-card .task-added-by-text {
+    white-space: normal;
+}
+
+
+/* ============================================================
+   KANBAN POR BOARD: o board escolhido mostra as suas etapas.
+   display: contents deixa as colunas no grid do quadro.
+   ============================================================ */
+
+.kanban-board-set {
+    display: contents;
+}
+
+.kanban-board-set[hidden] {
+    display: none;
+}
+
+.kanban-board {
+    grid-auto-columns: minmax(210px, 1fr);
+}
+
+.tasks-board-select {
+    width: auto;
+    min-width: 190px;
+    max-width: 260px;
+    height: 38px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+@media (max-width: 860px) {
+    .tasks-board-select {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+
+/* ============================================================
+   EM BREVE (a minha etapa ainda vai chegar) e PLANEJADA x
+   REALIZADA (services/task_dates.py)
+   O "Em breve" é violeta-claro: parente do "Adicionada por", mas
+   mais apagado, porque ainda não é a vez da pessoa.
+   ============================================================ */
+
+.task-upcoming {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #f1ecff;
+    color: #5b3fc4;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.task-upcoming small {
+    font-size: 11px;
+    font-weight: 500;
+    color: #6f5bc4;
+}
+
+.task-item.is-upcoming,
+.kanban-card.is-upcoming {
+    background: #fbf9ff;
+}
+
+.task-item.is-upcoming .task-title-link,
+.kanban-card.is-upcoming .kanban-card-title {
+    color: #4d4470;
+}
+
+.task-delivery {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #5b6a84;
+}
+
+.task-delivery-on_time .task-delivery-state {
+    color: #168448;
+    font-weight: 700;
+}
+
+.task-delivery-late .task-delivery-state,
+.task-delivery-overdue .task-delivery-state {
+    color: #b42318;
+    font-weight: 700;
+}
+
+.kanban-card-due .task-delivery {
+    flex-basis: 100%;
+}
+
+.task-delivery-moved {
+    display: block;
+    color: #8a5300;
+}

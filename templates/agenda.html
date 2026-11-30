@@ -1,605 +1,370 @@
 {% extends "base.html" %}
 
-{% block title %}Prospecte ADS | Agenda{% endblock %}
+{% block title %}Agenda | Prospecte OS{% endblock %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/agenda.css') }}">
 {% endblock %}
 
 {% block content %}
 
+<div class="tasks-page panel-page agenda-page">
 
-        <!-- ==================================================
-             HEADER
-        ================================================== -->
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
 
-        <div class="topbar">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
 
-            <div class="title">
+            <h1>Agenda</h1>
 
-                <h1>
-                    Agenda
-                </h1>
+            <p>
+                Quanto tempo de agenda cada cliente e cada tipo de tarefa está consumindo.
+            </p>
+        </div>
 
-                <p>
-                    Visão geral do tempo utilizado pela operação.
-                </p>
+    </div>
 
-            </div>
+    {% include "components/agenda_tabs.html" %}
 
 
-            <div class="top-actions">
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
 
-                <div class="updated">
 
-                    <strong>
-                        ↻
-                    </strong>
+    <!-- CONEXÃO COM O GOOGLE AGENDA -->
+    <section
+        class="agenda-connection"
+        id="agendaSync"
+        data-stale="{{ 'true' if is_stale else 'false' }}"
+    >
 
-                    Agenda operacional
+        <div class="agenda-connection-main">
 
-                </div>
+            <span class="agenda-connection-icon" aria-hidden="true">
+                <i class="bi bi-calendar3"></i>
+            </span>
 
+            <div>
+                {% if own_connection and own_connection.status == "connected" %}
+
+                    <strong>Sua agenda está conectada</strong>
+                    <span>
+                        {{ own_connection.google_email or "Conta Google" }}
+                        ·
+                        <span id="agendaSyncStatus">
+                            {% if own_connection.last_synced_at %}
+                                sincronizada em {{ own_connection.last_synced_at.strftime("%d/%m às %H:%M") }}
+                            {% else %}
+                                ainda não sincronizada
+                            {% endif %}
+                        </span>
+                    </span>
+
+                {% elif own_connection %}
+
+                    <strong>Sua agenda precisa ser reconectada</strong>
+                    <span>{{ own_connection.last_error or "O acesso foi revogado." }}</span>
+
+                {% elif not google_configured %}
+
+                    <strong>Google Agenda ainda não configurado</strong>
+                    <span>Faltam as credenciais do Google no servidor.</span>
+
+                {% else %}
+
+                    <strong>Conecte a sua agenda do Google</strong>
+                    <span>O sistema só lê os eventos. Nada é criado nem alterado na sua agenda.</span>
+
+                {% endif %}
             </div>
 
         </div>
 
+        <div class="agenda-connection-actions">
 
+            {% if own_connection and own_connection.status == "connected" %}
 
-        <!-- ==================================================
-             FILTRO
-        ================================================== -->
-
-        <section class="panel">
-
-            <div class="panel-header">
-
-                <div>
-
-                    <div class="panel-title">
-                        Período
-                    </div>
-
-                    <div class="panel-subtitle">
-                        Selecione o período que deseja analisar.
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <form
-                method="GET"
-                action="{{ url_for('agenda') }}"
-                class="agenda-filter"
-            >
-
-                <input
-                    type="date"
-                    name="start"
-                    value="{{ start_date }}"
-                    class="search"
-                >
-
-
-                <span>
-                    até
-                </span>
-
-
-                <input
-                    type="date"
-                    name="end"
-                    value="{{ end_date }}"
-                    class="search"
-                >
-
-
-                <button
-                    type="submit"
-                    class="columns-button"
-                >
-                    Aplicar
+                <button type="button" class="btn btn-light" id="agendaSyncButton">
+                    <i class="bi bi-arrow-repeat"></i>
+                    Sincronizar agora
                 </button>
 
-            </form>
+                <form
+                    method="POST"
+                    action="{{ url_for('desconectar_google_agenda') }}"
+                    onsubmit="return confirm('Desconectar a sua agenda do Google? Os eventos já copiados continuam no histórico.');"
+                >
+                    <button type="submit" class="btn btn-light text-danger">
+                        Desconectar
+                    </button>
+                </form>
 
-        </section>
+            {% elif google_configured %}
 
+                <a href="{{ url_for('conectar_google_agenda') }}" class="btn btn-primary">
+                    <i class="bi bi-google"></i>
+                    {{ "Reconectar" if own_connection else "Conectar Google Agenda" }}
+                </a>
 
+                {% if can_manage_team and connections %}
+                    <button type="button" class="btn btn-light" id="agendaSyncButton">
+                        <i class="bi bi-arrow-repeat"></i>
+                        Sincronizar a equipe
+                    </button>
+                {% endif %}
 
-        <!-- ==================================================
-             KPIs
-        ================================================== -->
+            {% endif %}
 
-        <section class="kpis">
+        </div>
 
+    </section>
 
-            <!-- HORAS -->
 
-            <div class="kpi">
+    {% if can_manage_team and (connections or not_connected) %}
 
-                <div class="kpi-top">
+    <!-- QUEM JÁ CONECTOU -->
+    <p class="agenda-team-status">
 
-                    <div class="kpi-icon">
-                        ◷
-                    </div>
+        <i class="bi bi-people"></i>
 
-                    <div class="kpi-label">
-                        Horas trabalhadas
-                    </div>
+        {% for connection in connections %}
+            <span
+                class="agenda-team-pill {% if connection.status != 'connected' or connection.last_error %}agenda-team-pill-error{% endif %}"
+                title="{{ connection.last_error or (connection.google_email or '') }}"
+            >
+                <i class="bi {{ 'bi-exclamation-triangle' if connection.status != 'connected' or connection.last_error else 'bi-check-circle' }}"></i>
+                {{ connection.user_name }}
+            </span>
+        {% endfor %}
 
-                </div>
+        {% for user in not_connected %}
+            <span class="agenda-team-pill agenda-team-pill-off" title="Ainda não conectou a agenda">
+                <i class="bi bi-dash-circle"></i>
+                {{ user.name }}
+            </span>
+        {% endfor %}
 
+    </p>
 
-                <div class="kpi-value">
+    {% endif %}
 
-                    {{ "%.2f"|format(
-                        dashboard.total_hours
-                    )|replace(".", ",")
-                    }} h
 
-                </div>
+    <!-- FILTROS -->
+    <form method="GET" action="{{ url_for('agenda') }}" class="tasks-filters panel-filters">
 
-            </div>
-
-
-
-            <!-- EVENTOS -->
-
-            <div class="kpi">
-
-                <div class="kpi-top">
-
-                    <div class="kpi-icon">
-                        ◉
-                    </div>
-
-                    <div class="kpi-label">
-                        Eventos registrados
-                    </div>
-
-                </div>
-
-
-                <div class="kpi-value">
-
-                    {{ dashboard.total_events }}
-
-                </div>
-
-            </div>
-
-
-
-            <!-- CLIENTES -->
-
-            <div class="kpi">
-
-                <div class="kpi-top">
-
-                    <div class="kpi-icon">
-                        ♙
-                    </div>
-
-                    <div class="kpi-label">
-                        Clientes atendidos
-                    </div>
-
-                </div>
-
-
-                <div class="kpi-value">
-
-                    {{ dashboard.clients_count }}
-
-                </div>
-
-            </div>
-
-
-
-            <!-- MÉDIA -->
-
-            <div class="kpi">
-
-                <div class="kpi-top">
-
-                    <div class="kpi-icon">
-                        Ø
-                    </div>
-
-                    <div class="kpi-label">
-                        Média por evento
-                    </div>
-
-                </div>
-
-
-                <div class="kpi-value">
-
-                    {{ "%.2f"|format(
-                        dashboard.average_per_event
-                    )|replace(".", ",")
-                    }} h
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-
-        <!-- ==================================================
-             HORAS POR CLIENTE
-        ================================================== -->
-
-        <section class="panel">
-
-            <div class="panel-header">
-
-                <div>
-
-                    <div class="panel-title">
-                        Horas por cliente
-                    </div>
-
-                    <div class="panel-subtitle">
-                        Clientes que mais consomem tempo da operação.
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <div style="padding:30px;">
-
-                {% for project in dashboard.projects %}
-
-                    <div style="margin-bottom:22px;">
-
-                        <div
-                            style="
-                                display:flex;
-                                justify-content:space-between;
-                                margin-bottom:7px;
-                                gap:15px;
-                            "
-                        >
-
-                            <strong>
-                                {{ project.name }}
-                            </strong>
-
-
-                            <span>
-
-                                {{ "%.2f"|format(
-                                    project.hours
-                                )|replace(".", ",")
-                                }} h
-
-                            </span>
-
-                        </div>
-
-
-                        <div
-                            style="
-                                width:100%;
-                                height:14px;
-                                background:#edf1f7;
-                                border-radius:20px;
-                                overflow:hidden;
-                            "
-                        >
-
-                            <div
-                                style="
-                                    width:{{ project.percentage }}%;
-                                    height:100%;
-                                    background:#146bea;
-                                    border-radius:20px;
-                                "
-                            ></div>
-
-                        </div>
-
-
-                        <div
-                            style="
-                                margin-top:6px;
-                                color:#718096;
-                                font-size:13px;
-                            "
-                        >
-
-                            {{ project.events }}
-                            evento(s)
-
-                            ·
-
-                            {{ "%.2f"|format(
-                                project.percentage
-                            )|replace(".", "")
-                            }}% da operação
-
-                        </div>
-
-                    </div>
-
-
-                {% else %}
-
-                    <div
-                        style="
-                            text-align:center;
-                            padding:50px;
-                            color:#718096;
-                        "
-                    >
-                        Nenhum cliente encontrado no período.
-                    </div>
-
+        <div class="tasks-filter-group">
+            <label for="agendaPeriod">Período</label>
+            <select id="agendaPeriod" name="periodo" class="form-select">
+                {% for value, label in periods.items() %}
+                    <option value="{{ value }}" {% if period.key == value %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
+            </select>
+        </div>
 
-            </div>
+        <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+            <label for="agendaSince">De</label>
+            <input type="date" id="agendaSince" name="de" class="form-select" value="{{ period.since }}" {% if period.key != "custom" %}disabled{% endif %}>
+        </div>
 
-        </section>
+        <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+            <label for="agendaUntil">Até</label>
+            <input type="date" id="agendaUntil" name="ate" class="form-select" value="{{ period.until }}" {% if period.key != "custom" %}disabled{% endif %}>
+        </div>
 
-
-
-        <!-- ==================================================
-             HORAS POR CATEGORIA
-        ================================================== -->
-
-        <section class="panel">
-
-            <div class="panel-header">
-
-                <div>
-
-                    <div class="panel-title">
-                        Horas por categoria
-                    </div>
-
-                    <div class="panel-subtitle">
-                        Como o tempo da equipe está sendo distribuído.
-                    </div>
-
+        {% if can_manage_team %}
+        <div class="tasks-filter-group">
+            <label id="agendaGestorLabel">Gestor</label>
+            <div class="dropdown panel-multi" data-multi data-all-label="Todos os gestores">
+                <button type="button" class="form-select" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-labelledby="agendaGestorLabel" aria-expanded="false">
+                    Todos os gestores
+                </button>
+                <div class="dropdown-menu">
+                    {% for user in users %}
+                        <label class="dropdown-item">
+                            <input type="checkbox" name="gestor" value="{{ user.id }}" {% if user.id in selected_gestores %}checked{% endif %}>
+                            <span>{{ user.name }}</span>
+                        </label>
+                    {% endfor %}
                 </div>
+            </div>
+        </div>
+        {% endif %}
 
+        <div class="tasks-filter-group">
+            <label id="agendaClientLabel">Cliente</label>
+            <div class="dropdown panel-multi" data-multi data-all-label="Todos os clientes">
+                <button type="button" class="form-select" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-labelledby="agendaClientLabel" aria-expanded="false">
+                    Todos os clientes
+                </button>
+                <div class="dropdown-menu">
+                    {% for client in clients %}
+                        <label class="dropdown-item">
+                            <input type="checkbox" name="cliente" value="{{ client.id }}" {% if client.id in selected_clients %}checked{% endif %}>
+                            <span>{{ client.name }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="panel-filter-actions">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-funnel"></i>
+                Aplicar
+            </button>
+            <a href="{{ url_for('agenda') }}" class="btn btn-light">Limpar</a>
+        </div>
+
+    </form>
+
+
+    {% if error %}
+
+        <div class="tasks-empty">
+            <div class="tasks-empty-icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <h3>{{ error }}</h3>
+            <p>Se o problema continuar, verifique a conexão com o banco de dados.</p>
+        </div>
+
+    {% elif not panel.total_events %}
+
+        <div class="tasks-empty">
+            <div class="tasks-empty-icon"><i class="bi bi-calendar-x"></i></div>
+            <h3>Nenhum evento em {{ period.display }}</h3>
+            <p>
+                {% if connections %}
+                    Não há eventos com horário neste período para os filtros escolhidos.
+                {% else %}
+                    Conecte uma agenda do Google para começar a medir o tempo por cliente.
+                {% endif %}
+            </p>
+        </div>
+
+    {% else %}
+
+    <p class="panel-scope">
+        <i class="bi bi-calendar-range"></i>
+        Eventos de <strong>{{ period.display }}</strong> ({{ period.label|lower }}).
+        Contam os eventos com horário; os de dia inteiro e os recusados ficam de fora.
+    </p>
+
+
+    <!-- KPIs -->
+    <div class="panel-kpis">
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-clock"></i></div>
+            <div>
+                <span>Horas na agenda</span>
+                <strong>{{ panel.total_hours|br_number }} h</strong>
+                <small>{{ panel.total_events }} evento{{ "s" if panel.total_events != 1 }}</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-building"></i></div>
+            <div>
+                <span>Horas com clientes</span>
+                <strong>{{ panel.client_hours|br_number }} h</strong>
+                <small>{{ panel.clients_count }} cliente{{ "s" if panel.clients_count != 1 }} atendido{{ "s" if panel.clients_count != 1 }}</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon {% if panel.no_client_share > 30 %}panel-icon-critical{% endif %}"><i class="bi bi-question-circle"></i></div>
+            <div>
+                <span>Horas sem cliente identificado</span>
+                <strong>{{ panel.no_client_hours|br_number }} h</strong>
+                <small>{{ panel.no_client_share|br_number(0) }}% do total · {{ panel.no_category_hours|br_number }} h sem tipo</small>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- GRÁFICO: CLIENTE x TIPO DE TAREFA -->
+    <section class="panel-card">
+        <div class="panel-card-header">
+            <div>
+                <h2>Onde o tempo está indo</h2>
+                <p>Horas por cliente, abertas por tipo de tarefa. Os valores estão na tabela abaixo.</p>
+            </div>
+        </div>
+        <div class="panel-chart" data-chart="clients">
+            <div class="chart-skeleton" aria-hidden="true"></div>
+            <canvas role="img" aria-label="Horas por cliente, abertas por tipo de tarefa. Os valores estão na tabela de clientes abaixo."></canvas>
+        </div>
+    </section>
+
+
+    <div class="panel-charts">
+
+        <!-- CLIENTES -->
+        <section class="panel-card panel-card-wide">
+
+            <div class="panel-card-header">
+                <div>
+                    <h2>Tempo por cliente</h2>
+                    <p>Clique no título de uma coluna para ordenar.</p>
+                </div>
             </div>
 
+            <div class="panel-table-wrap">
 
-            <div style="padding:30px;">
+                <table class="panel-table" data-sortable>
 
-                {% for category in dashboard.categories %}
+                    <thead>
+                        <tr>
+                            <th data-sort="text">Cliente</th>
+                            <th data-sort="number">Horas</th>
+                            <th data-sort="number" title="Parte do tempo total do período">% do tempo</th>
+                            <th data-sort="number">Eventos</th>
+                            {% for category in panel.categories %}
+                                <th data-sort="number" title="{{ category.name }}">
+                                    {{ category.code or "Sem tipo" }}
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
 
-                    <div style="margin-bottom:22px;">
-
-                        <div
-                            style="
-                                display:flex;
-                                justify-content:space-between;
-                                margin-bottom:7px;
-                                gap:15px;
-                            "
-                        >
-
-                            <div>
-
-                                <strong>
-                                    {{ category.name }}
-                                </strong>
-
-                                <span
-                                    style="
-                                        margin-left:8px;
-                                        font-size:12px;
-                                        color:#146bea;
-                                    "
-                                >
-                                    [{{ category.code }}]
+                    <tbody>
+                        {% for client in panel.clients %}
+                        <tr>
+                            <td data-value="{{ client.name|lower }}">
+                                {% if client.id %}
+                                    <strong>{{ client.name }}</strong>
+                                {% else %}
+                                    <span class="panel-warning-text" title="Eventos cujo título não tem o nome nem um gatilho de nenhum cliente">
+                                        <i class="bi bi-question-circle"></i>
+                                        {{ client.name }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td data-value="{{ client.hours }}">{{ client.hours|br_number }} h</td>
+                            <td data-value="{{ client.share }}">
+                                <span class="occupancy">
+                                    <span class="occupancy-track">
+                                        <span class="occupancy-fill agenda-share-fill" style="width: {{ [client.share, 100]|min|round(1) }}%"></span>
+                                    </span>
+                                    <span class="occupancy-value">{{ client.share|br_number(0) }}%</span>
                                 </span>
-
-                            </div>
-
-
-                            <span>
-
-                                {{ "%.2f"|format(
-                                    category.hours
-                                )|replace(".", ",")
-                                }} h
-
-                            </span>
-
-                        </div>
-
-
-                        <div
-                            style="
-                                width:100%;
-                                height:14px;
-                                background:#edf1f7;
-                                border-radius:20px;
-                                overflow:hidden;
-                            "
-                        >
-
-                            <div
-                                style="
-                                    width:{{ category.percentage }}%;
-                                    height:100%;
-                                    background:#1c3f7c;
-                                    border-radius:20px;
-                                "
-                            ></div>
-
-                        </div>
-
-
-                        <div
-                            style="
-                                margin-top:6px;
-                                color:#718096;
-                                font-size:13px;
-                            "
-                        >
-
-                            {{ category.events }}
-                            evento(s)
-
-                        </div>
-
-                    </div>
-
-
-                {% else %}
-
-                    <div
-                        style="
-                            text-align:center;
-                            padding:50px;
-                            color:#718096;
-                        "
-                    >
-                        Nenhuma categoria encontrada.
-                    </div>
-
-                {% endfor %}
-
-            </div>
-
-        </section>
-
-
-
-        <!-- ==================================================
-             RESUMO POR CLIENTE
-        ================================================== -->
-
-        <section class="panel">
-
-            <div class="panel-header">
-
-                <div>
-
-                    <div class="panel-title">
-                        Resumo por cliente
-                    </div>
-
-                    <div class="panel-subtitle">
-                        Detalhamento do tempo utilizado por cada cliente.
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <div class="table-wrapper">
-
-                <table>
-
-                    <thead>
-
-                        <tr>
-
-                            <th>
-                                Cliente
-                            </th>
-
-                            <th>
-                                Eventos
-                            </th>
-
-                            <th>
-                                Horas
-                            </th>
-
-                            <th>
-                                % da operação
-                            </th>
-
-                            <th>
-                                Média / evento
-                            </th>
-
+                            </td>
+                            <td data-value="{{ client.events }}">{{ client.events }}</td>
+                            {% for category in panel.categories %}
+                                {% set hours = client.by_category.get(category.code, 0) %}
+                                <td data-value="{{ hours }}">
+                                    {% if hours %}{{ hours|br_number }} h{% else %}<span class="panel-muted">–</span>{% endif %}
+                                </td>
+                            {% endfor %}
                         </tr>
-
-                    </thead>
-
-
-                    <tbody>
-
-                        {% for project in dashboard.projects %}
-
-                        <tr>
-
-                            <td>
-
-                                <strong>
-                                    {{ project.name }}
-                                </strong>
-
-                            </td>
-
-
-                            <td>
-                                {{ project.events }}
-                            </td>
-
-
-                            <td>
-
-                                {{ "%.2f"|format(
-                                    project.hours
-                                )|replace(".", ",")
-                                }} h
-
-                            </td>
-
-
-                            <td>
-
-                                {{ "%.2f"|format(
-                                    project.percentage
-                                )|replace(".", ",")
-                                }}%
-
-                            </td>
-
-
-                            <td>
-
-                                {{ "%.2f"|format(
-                                    project.average
-                                )|replace(".", ",")
-                                }} h
-
-                            </td>
-
-                        </tr>
-
-
-                        {% else %}
-
-                        <tr>
-
-                            <td colspan="5">
-                                Nenhum cliente encontrado.
-                            </td>
-
-                        </tr>
-
                         {% endfor %}
-
                     </tbody>
 
                 </table>
@@ -609,191 +374,248 @@
         </section>
 
 
+        <!-- TIPOS DE TAREFA -->
+        <section class="panel-card">
 
-        <!-- ==================================================
-             EVENTOS
-        ================================================== -->
-
-        <section class="panel">
-
-            <div class="panel-header">
-
+            <div class="panel-card-header">
                 <div>
-
-                    <div class="panel-title">
-                        Eventos analisados
-                    </div>
-
-                    <div class="panel-subtitle">
-                        Eventos utilizados nos cálculos do período.
-                    </div>
-
+                    <h2>Tempo por tipo de tarefa</h2>
+                    <p>Pelo código entre colchetes no título do evento.</p>
                 </div>
-
             </div>
 
-
-            <div class="table-wrapper">
-
-                <table>
-
+            <div class="panel-table-wrap">
+                <table class="panel-table">
                     <thead>
-
                         <tr>
-
-                            <th>
-                                Data
-                            </th>
-
-                            <th>
-                                Evento
-                            </th>
-
-                            <th>
-                                Projeto
-                            </th>
-
-                            <th>
-                                Categoria
-                            </th>
-
-                            <th>
-                                Início
-                            </th>
-
-                            <th>
-                                Fim
-                            </th>
-
-                            <th>
-                                Horas
-                            </th>
-
+                            <th>Tipo</th>
+                            <th>Horas</th>
+                            <th>% do tempo</th>
+                            <th>Eventos</th>
                         </tr>
-
                     </thead>
-
-
                     <tbody>
-
-                        {% for event in dashboard.events %}
-
+                        {% for category in panel.categories %}
                         <tr>
-
-
                             <td>
-
-                                {{ event.start_datetime.strftime(
-                                    "%d/%m/%Y"
-                                ) }}
-
-                            </td>
-
-
-                            <td>
-
-                                {{ event.title }}
-
-                            </td>
-
-
-                            <td>
-
-                                {% if event.project %}
-
-                                    {{ event.project.name }}
-
+                                {% if category.code %}
+                                    <span class="agenda-code">{{ category.code }}</span>
+                                    {{ category.name }}
                                 {% else %}
-
-                                    <span
-                                        style="
-                                            color:#718096;
-                                        "
-                                    >
-                                        Sem projeto
+                                    <span class="panel-warning-text">
+                                        <i class="bi bi-question-circle"></i>
+                                        {{ category.name }}
                                     </span>
-
                                 {% endif %}
-
                             </td>
-
-
-                            <td>
-
-                                {% if event.category %}
-
-                                    [{{ event.category.code }}]
-                                    {{ event.category.name }}
-
-                                {% else %}
-
-                                    <span
-                                        style="
-                                            color:#718096;
-                                        "
-                                    >
-                                        Sem categoria
-                                    </span>
-
-                                {% endif %}
-
-                            </td>
-
-
-                            <td>
-
-                                {{ event.start_datetime.strftime(
-                                    "%H:%M"
-                                ) }}
-
-                            </td>
-
-
-                            <td>
-
-                                {{ event.end_datetime.strftime(
-                                    "%H:%M"
-                                ) }}
-
-                            </td>
-
-
-                            <td>
-
-                                <strong>
-
-                                    {{ "%.2f"|format(
-                                        event.duration_hours
-                                    )|replace(".", ",")
-                                    }} h
-
-                                </strong>
-
-                            </td>
-
-
+                            <td>{{ category.hours|br_number }} h</td>
+                            <td>{{ category.share|br_number(0) }}%</td>
+                            <td>{{ category.events }}</td>
                         </tr>
-
-
-                        {% else %}
-
-                        <tr>
-
-                            <td colspan="7">
-                                Nenhum evento encontrado.
-                            </td>
-
-                        </tr>
-
                         {% endfor %}
-
                     </tbody>
-
                 </table>
-
             </div>
 
         </section>
 
+
+        <!-- GESTORES -->
+        <section class="panel-card">
+
+            <div class="panel-card-header">
+                <div>
+                    <h2>Tempo por gestor</h2>
+                    <p>Quanto da agenda de cada um vai para clientes.</p>
+                </div>
+            </div>
+
+            <div class="panel-table-wrap">
+                <table class="panel-table">
+                    <thead>
+                        <tr>
+                            <th>Gestor</th>
+                            <th>Horas</th>
+                            <th title="Horas em eventos com cliente identificado">Com clientes</th>
+                            <th>Clientes</th>
+                            <th>Eventos</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gestor in panel.gestores %}
+                        <tr>
+                            <td><strong>{{ gestor.name }}</strong></td>
+                            <td>{{ gestor.hours|br_number }} h</td>
+                            <td>{{ gestor.client_hours|br_number }} h ({{ gestor.client_share|br_number(0) }}%)</td>
+                            <td>{{ gestor.clients }}</td>
+                            <td>{{ gestor.events }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+
+        <!-- EVENTOS -->
+        <section class="panel-card panel-card-wide">
+
+            <div class="panel-card-header">
+                <div>
+                    <h2>Eventos do período</h2>
+                    <p>
+                        Como cada evento foi classificado. Os que estão sem cliente ou sem tipo
+                        mostram o que falta no título ou nos gatilhos.
+                        {% if panel.events_truncated %}
+                            Mostrando os {{ panel.events|length }} mais recentes.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+
+            <div class="panel-table-wrap">
+                <table class="panel-table agenda-events">
+                    <thead>
+                        <tr>
+                            <th>Evento</th>
+                            <th>Quando</th>
+                            <th>Duração</th>
+                            <th>Gestor</th>
+                            <th>Cliente</th>
+                            <th>Tipo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for event in panel.events %}
+                        <tr>
+                            <td class="agenda-event-title">{{ event.title }}</td>
+                            <td>{{ event.starts_at.strftime("%d/%m %H:%M") }}–{{ event.ends_at.strftime("%H:%M") }}</td>
+                            <td>{{ event.hours|br_number }} h</td>
+                            <td>{{ event.user_name }}</td>
+                            <td>
+                                {% if event.client_name %}
+                                    {{ event.client_name }}
+                                {% else %}
+                                    <span class="panel-warning-text"><i class="bi bi-question-circle"></i> Sem cliente</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if event.category_code %}
+                                    <span class="agenda-code">{{ event.category_code }}</span>
+                                {% else %}
+                                    <span class="panel-warning-text"><i class="bi bi-question-circle"></i> Sem tipo</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+
+{% if chart %}
+<script type="application/json" id="agendaChartData">{{ chart|tojson }}</script>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/task_charts.js') }}"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    PanelUI.initMultiSelects();
+    PanelUI.initSortableTables();
+    PanelUI.initCustomPeriod("agendaPeriod", ".panel-custom-period");
+
+    const source = document.getElementById("agendaChartData");
+    const chart = document.querySelector('[data-chart="clients"]');
+
+    if (source && chart) {
+        PanelCharts.byType(chart, JSON.parse(source.textContent));
+    }
+
+
+    /* Sincronização com o Google. A tela já abriu com o que está no
+       banco; aqui só se pede a atualização e recarrega quando termina. */
+
+    const box = document.getElementById("agendaSync");
+    const button = document.getElementById("agendaSyncButton");
+
+    function sync(force) {
+        if (button) {
+            button.disabled = true;
+            button.dataset.label = button.innerHTML;
+            button.textContent = "Sincronizando...";
+        }
+
+        fetch("{{ url_for('api_sync_agenda') }}", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Requested-With": "fetch"
+            },
+            body: JSON.stringify({ force: force })
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data.success && (data.synced > 0 || force)) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (!data.success) {
+                    alert(data.error || "Não foi possível sincronizar agora.");
+                }
+            })
+            .catch(function () {
+                if (force) {
+                    alert("Não foi possível sincronizar agora.");
+                }
+            })
+            .finally(function () {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = button.dataset.label;
+                }
+            });
+    }
+
+    if (button) {
+        button.addEventListener("click", function () { sync(true); });
+    }
+
+    /* Agenda parada há mais de 1 hora: atualiza sozinha, no máximo uma
+       vez a cada 5 minutos, para um erro do Google não virar um ciclo. */
+    if (box && box.dataset.stale === "true") {
+        let last = 0;
+
+        try {
+            last = Number(sessionStorage.getItem("agendaSync")) || 0;
+        } catch (error) { /* armazenamento indisponível */ }
+
+        if (Date.now() - last > 5 * 60 * 1000) {
+            try {
+                sessionStorage.setItem("agendaSync", String(Date.now()));
+            } catch (error) { /* armazenamento indisponível */ }
+
+            sync(false);
+        }
+    }
+
+});
+</script>
 
 {% endblock %}

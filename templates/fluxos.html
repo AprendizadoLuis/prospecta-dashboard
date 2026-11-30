@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Fluxos de Kanban | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/configuracoes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fluxos.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page settings-page flows-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+            <h1>Configurações</h1>
+            <p>Templates definem as etapas, a ordem e o responsável padrão; cada board nasce de um template.</p>
+        </div>
+    </div>
+
+    {% include "components/settings_tabs.html" %}
+
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+
+    <!-- BOARDS -->
+    <section class="flows-section" aria-labelledby="boardsTitle">
+
+        <div class="flows-section-head">
+            <div>
+                <h2 id="boardsTitle">Boards</h2>
+                <p>Onde as tarefas ficam. O board padrão vale quando o produto da tarefa não aponta para outro.</p>
+            </div>
+        </div>
+
+        <ul class="flows-list">
+            {% for board in boards %}
+            <li class="flows-card {{ 'is-archived' if board.is_archived }}">
+                <form method="POST" action="{{ url_for('editar_board', board_id=board.id) }}" class="flows-board-form">
+
+                    <div class="flows-board-main">
+                        <label class="visually-hidden" for="board-name-{{ board.id }}">Nome do board</label>
+                        <input id="board-name-{{ board.id }}" type="text" name="name" class="form-control flows-board-name" value="{{ board.name }}" maxlength="80" required>
+
+                        <div class="flows-stages" aria-label="Etapas">
+                            {% for stage in board.stages %}
+                                <span class="flows-stage flows-stage-{{ stage.kind }} {{ 'is-optional' if stage.optional }}" title="{{ stage.kind_label }}{{ ' (opcional)' if stage.optional }}">{{ stage.name }}</span>
+                                {% if not loop.last %}<i class="bi bi-chevron-right" aria-hidden="true"></i>{% endif %}
+                            {% endfor %}
+                        </div>
+
+                        <small class="text-muted">
+                            Template: {{ board.template_name or "—" }} · {{ board.task_count }} tarefa{{ "s" if board.task_count != 1 }}
+                            {% if board.is_archived %} · <strong>Arquivado</strong>{% endif %}
+                        </small>
+                    </div>
+
+                    <div class="flows-board-fields">
+                        <label class="form-label" for="board-product-{{ board.id }}">Produto que leva a este board</label>
+                        <select id="board-product-{{ board.id }}" name="product_id" class="form-select form-select-sm">
+                            <option value="">Nenhum</option>
+                            {% for product in products %}
+                                <option value="{{ product.id }}" {% if board.product_id == product.id|string %}selected{% endif %}>{{ product.name }}</option>
+                            {% endfor %}
+                        </select>
+
+                        <label class="flows-check">
+                            <input type="checkbox" name="is_default" value="1" {% if board.is_default %}checked{% endif %}>
+                            Board padrão
+                        </label>
+
+                        <label class="flows-check">
+                            <input type="checkbox" name="is_archived" value="1" {% if board.is_archived %}checked{% endif %}>
+                            Arquivado
+                        </label>
+
+                        <button type="submit" class="btn btn-light btn-sm">Salvar board</button>
+                    </div>
+
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+
+        <form method="POST" action="{{ url_for('novo_board') }}" class="flows-card flows-new-board">
+            <h3>Novo board</h3>
+            <div class="flows-new-board-fields">
+                <label>
+                    <span class="form-label">Nome</span>
+                    <input type="text" name="name" class="form-control" maxlength="80" required placeholder="Ex.: CRM">
+                </label>
+                <label>
+                    <span class="form-label">Template</span>
+                    <select name="template_id" class="form-select" required>
+                        {% for template in templates if not template.is_archived %}
+                            <option value="{{ template.id }}">{{ template.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>
+                    <span class="form-label">Produto (opcional)</span>
+                    <select name="product_id" class="form-select">
+                        <option value="">Nenhum</option>
+                        {% for product in products %}
+                            <option value="{{ product.id }}">{{ product.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="flows-check">
+                    <input type="checkbox" name="is_default" value="1">
+                    Board padrão
+                </label>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-plus-lg"></i>
+                    Criar board
+                </button>
+            </div>
+        </form>
+
+    </section>
+
+
+    <!-- TEMPLATES -->
+    <section class="flows-section" aria-labelledby="templatesTitle">
+
+        <div class="flows-section-head">
+            <div>
+                <h2 id="templatesTitle">Templates</h2>
+                <p>Editar um template não muda os boards que já existem: vale para os boards criados depois.</p>
+            </div>
+            <a href="{{ url_for('novo_template_fluxo') }}" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i>
+                Novo template
+            </a>
+        </div>
+
+        <ul class="flows-list">
+            {% for template in templates %}
+            <li class="flows-card flows-template {{ 'is-archived' if template.is_archived }}">
+                <div class="flows-board-main">
+                    <h3>
+                        {{ template.name }}
+                        {% if template.is_archived %}<span class="flows-badge">Arquivado</span>{% endif %}
+                    </h3>
+                    <p class="flows-template-stages">{{ template.stage_names }}</p>
+                    <small class="text-muted">
+                        {{ template.board_count }} board{{ "s" if template.board_count != 1 }}
+                    </small>
+                </div>
+
+                <div class="flows-template-actions">
+                    <a href="{{ url_for('editar_template_fluxo', template_id=template.id) }}" class="btn btn-light btn-sm">
+                        <i class="bi bi-pencil"></i>
+                        Editar
+                    </a>
+                    <form method="POST" action="{{ url_for('duplicar_template_fluxo', template_id=template.id) }}">
+                        <button type="submit" class="btn btn-light btn-sm">
+                            <i class="bi bi-copy"></i>
+                            Duplicar
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ url_for('arquivar_template_fluxo', template_id=template.id) }}">
+                        <button type="submit" class="btn btn-light btn-sm">
+                            {{ "Reativar" if template.is_archived else "Arquivar" }}
+                        </button>
+                    </form>
+                    {% if not template.board_count %}
+                    <form method="POST" action="{{ url_for('excluir_template_fluxo', template_id=template.id) }}" onsubmit="return confirm('Excluir o template {{ template.name }}?');">
+                        <button type="submit" class="btn btn-light btn-sm text-danger" aria-label="Excluir {{ template.name }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+
+    </section>
+
+</div>
+
+{% endblock %}

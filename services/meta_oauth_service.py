@@ -207,6 +207,42 @@ def get_client_connection(client_id, include_token=False):
     return _serialize_connection(row, include_token)
 
 
+def get_access_tokens(client_ids, conn):
+    """
+    Tokens de vários clientes em uma única consulta: {client_id: token}.
+
+    Só entram conexões com status 'connected'. Um token que não pode ser
+    lido é ignorado (o cliente fica fora do resultado).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (client_id)
+                client_id,
+                access_token_encrypted
+            FROM client_meta_connections
+            WHERE client_id = ANY(%s::uuid[])
+              AND status = 'connected'
+            ORDER BY client_id, connected_at DESC
+            """,
+            (list(client_ids),),
+        )
+        rows = cur.fetchall()
+
+    fernet = _fernet()
+    tokens = {}
+
+    for client_id, encrypted in rows:
+        try:
+            tokens[str(client_id)] = fernet.decrypt(
+                encrypted.encode()
+            ).decode()
+        except InvalidToken:
+            print(f"TOKEN META ILEGÍVEL PARA O CLIENTE {client_id}")
+
+    return tokens
+
+
 def save_connection(client_id, meta_user, token, expires_at):
     encrypted_token = _fernet().encrypt(token.encode()).decode()
 

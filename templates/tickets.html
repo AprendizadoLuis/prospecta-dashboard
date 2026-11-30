@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Tickets | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tickets.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page tickets-page">
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
+
+        <div>
+            <span class="page-eyebrow">SISTEMA</span>
+
+            <h1>Tickets</h1>
+
+            <p>
+                Peça correções, melhorias e novas funcionalidades para o Prospecte OS e acompanhe a fila do que vai ser implementado.
+            </p>
+        </div>
+
+        <a href="{{ url_for('novo_ticket') }}" class="btn btn-primary tasks-new-button">
+            <i class="bi bi-plus-lg"></i>
+            Novo pedido
+        </a>
+
+    </div>
+
+
+    <!-- CONVITE -->
+    <section class="tickets-invite" aria-labelledby="ticketsInviteTitle">
+
+        <div class="tickets-invite-text">
+            <span class="tickets-invite-icon" aria-hidden="true">
+                <i class="bi bi-lightbulb"></i>
+            </span>
+
+            <div>
+                <h2 id="ticketsInviteTitle">Podemos melhorar! Nos diga como.</h2>
+                <p>
+                    Algo travou, ficou confuso ou faltou no seu dia a dia? Cada pedido é lido e entra na fila.
+                </p>
+            </div>
+        </div>
+
+        <div class="tickets-invite-actions">
+            {% for key, kind in kinds.items() %}
+            <a
+                href="{{ url_for('novo_ticket', tipo=key) }}"
+                class="tickets-invite-option ticket-kind-{{ key }}"
+            >
+                <i class="bi {{ kind.icon }}" aria-hidden="true"></i>
+                {{ kind.label }}
+            </a>
+            {% endfor %}
+        </div>
+
+    </section>
+
+
+    <!-- AVISOS -->
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% endif %}
+
+
+    <!-- ABAS E FILTRO POR MENU -->
+    <div class="tickets-toolbar">
+    <nav class="tasks-tabs tickets-tabs" aria-label="Filtrar pedidos">
+        {% for key, (label, _statuses) in tabs.items() %}
+        <a
+            href="{{ url_for('tickets', aba=key, menu=menu or None) }}"
+            class="tasks-tab {% if tab == key %}active{% endif %}"
+            {% if tab == key %}aria-current="page"{% endif %}
+        >
+            {{ label }}
+            <span class="tickets-tab-count">{{ counts[key] }}</span>
+        </a>
+        {% endfor %}
+    </nav>
+
+    <form method="GET" action="{{ url_for('tickets') }}" class="tickets-menu-filter">
+        <input type="hidden" name="aba" value="{{ tab }}">
+        <label for="ticketMenuFilter">
+            <i class="bi bi-signpost-split" aria-hidden="true"></i>
+            Menu
+        </label>
+        <select id="ticketMenuFilter" name="menu" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">Todos os menus</option>
+            {% for key, label in menus %}
+            <option value="{{ key }}" {% if menu == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <noscript><button type="submit" class="btn btn-light btn-sm">Filtrar</button></noscript>
+        {% if menu %}
+        <a href="{{ url_for('tickets', aba=tab) }}" class="tickets-menu-clear">Limpar</a>
+        {% endif %}
+    </form>
+    </div>
+
+
+    <!-- LISTA -->
+    {% if tickets %}
+
+    <ol class="tickets-list">
+
+        {% for ticket in tickets %}
+
+        <li
+            id="ticket-{{ ticket.id }}"
+            class="ticket-row ticket-status-{{ ticket.status }}"
+        >
+
+            {% if tab == "fila" %}
+            <span class="ticket-rank" aria-label="{{ 'Em andamento' if not ticket.queue_rank else ticket.queue_rank ~ 'º da fila' }}">
+                {% if ticket.queue_rank %}
+                    {{ ticket.queue_rank }}º
+                {% else %}
+                    <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
+                {% endif %}
+            </span>
+            {% endif %}
+
+            <span class="ticket-kind ticket-kind-{{ ticket.kind }}" title="{{ ticket.kind_label }}" aria-hidden="true">
+                <i class="bi {{ ticket.kind_icon }}"></i>
+            </span>
+
+            <div class="ticket-main">
+
+                <a href="{{ url_for('ver_ticket', ticket_id=ticket.id) }}" class="ticket-title">
+                    <span class="ticket-number">#{{ ticket.number }}</span>
+                    {{ ticket.title }}
+                </a>
+
+                {% if ticket.screen_path %}
+                <div class="ticket-screen-line" title="Tela: {{ ticket.screen_path }}">
+                    <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                    <span class="visually-hidden">Tela:</span>
+                    {{ ticket.screen_path }}
+                </div>
+                {% endif %}
+                <div class="ticket-meta">
+                    <span>{{ ticket.kind_label }}</span>
+                    <span>{{ ticket.author_name or "Usuário removido" }}</span>
+                    <span>{{ ticket.created_at.strftime("%d/%m/%Y") }}</span>
+                    {% if ticket.comment_count %}
+                    <span>
+                        <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                        {{ ticket.comment_count }}
+                        <span class="visually-hidden">comentário{{ "s" if ticket.comment_count != 1 }}</span>
+                    </span>
+                    {% endif %}
+                    {% if ticket.attachment_count %}
+                    <span>
+                        <i class="bi bi-paperclip" aria-hidden="true"></i>
+                        {{ ticket.attachment_count }}
+                        <span class="visually-hidden">anexo{{ "s" if ticket.attachment_count != 1 }}</span>
+                    </span>
+                    {% endif %}
+                </div>
+
+            </div>
+
+            <div class="ticket-side">
+
+                <span class="ticket-urgency ticket-urgency-{{ ticket.urgency }}">
+                    {{ ticket.urgency_label }}
+                </span>
+
+                <span class="ticket-status ticket-status-badge-{{ ticket.status }}">
+                    <i class="bi {{ ticket.status_icon }}" aria-hidden="true"></i>
+                    {{ ticket.status_label }}
+                </span>
+
+                {% if is_admin and tab == "novos" %}
+                <form method="POST" action="{{ url_for('status_ticket', ticket_id=ticket.id) }}">
+                    <input type="hidden" name="status" value="na_fila">
+                    <button type="submit" class="btn btn-light btn-sm">
+                        <i class="bi bi-list-ol"></i>
+                        Aceitar na fila
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if is_admin and tab == "fila" and ticket.queue_rank %}
+                <div class="ticket-move">
+                    <form method="POST" action="{{ url_for('mover_ticket', ticket_id=ticket.id) }}">
+                        <input type="hidden" name="direcao" value="up">
+                        <button
+                            type="submit"
+                            class="btn btn-light btn-sm"
+                            aria-label="Subir #{{ ticket.number }} na fila"
+                            title="Subir"
+                            {% if ticket.queue_rank == 1 %}disabled{% endif %}
+                        >
+                            <i class="bi bi-arrow-up"></i>
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ url_for('mover_ticket', ticket_id=ticket.id) }}">
+                        <input type="hidden" name="direcao" value="down">
+                        <button
+                            type="submit"
+                            class="btn btn-light btn-sm"
+                            aria-label="Descer #{{ ticket.number }} na fila"
+                            title="Descer"
+                            {% if loop.last %}disabled{% endif %}
+                        >
+                            <i class="bi bi-arrow-down"></i>
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+
+            </div>
+
+        </li>
+
+        {% endfor %}
+
+    </ol>
+
+    {% elif not error %}
+
+    <div class="tasks-empty">
+
+        <div class="tasks-empty-icon">
+            <i class="bi bi-ticket-perforated"></i>
+        </div>
+
+        <h3>
+            {% if menu %}Nenhum pedido nesta aba para esse menu
+            {% elif tab == "fila" %}A fila está vazia
+            {% elif tab == "novos" %}Nenhum pedido esperando triagem
+            {% elif tab == "encerrados" %}Nenhum pedido encerrado ainda
+            {% else %}Você ainda não fez nenhum pedido
+            {% endif %}
+        </h3>
+
+        <p>Encontrou um problema ou tem uma ideia para o sistema? Abra um pedido.</p>
+
+        <a href="{{ url_for('novo_ticket') }}" class="btn btn-primary tasks-new-button mt-2">
+            <i class="bi bi-plus-lg"></i>
+            Novo pedido
+        </a>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

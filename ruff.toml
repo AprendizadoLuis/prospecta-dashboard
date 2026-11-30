@@ -1,0 +1,40 @@
+# Lint do código novo da área de gestão. O restante do projeto
+# (app.py e scripts antigos) entra aqui conforme for sendo organizado.
+include = [
+    "routes/**/*.py",
+    "services/task_service.py",
+    "services/subtask_service.py",
+    "services/task_metrics_service.py",
+    "services/settings_service.py",
+    "services/overview_service.py",
+    "services/overview_metrics.py",
+    "services/agenda_service.py",
+    "services/optimization_log_service.py",
+    "services/google_calendar_service.py",
+    "services/google_ads_service.py",
+    "services/google_ads_metrics.py",
+    "services/google_ads_overview_service.py",
+    "services/user_service.py",
+    "services/password_reset_service.py",
+    "services/notification_service.py",
+    "services/ticket_service.py",
+    "services/ticket_attachment_service.py",
+    "services/screen_map.py",
+    "services/storage_service.py",
+    "scripts/seed_demo.py",
+    "tests/**/*.py",
+    "migrate.py",
+]
+
+line-length = 88
+
+[lint]
+select = ["E", "F", "W", "B"]
+
+[lint.per-file-ignores]
+# Tabela de dados: uma tarefa por linha é mais legível do que quebrar.
+"scripts/seed_demo.py" = ["E501"]
+"tests/test_task_metrics_db.py" = ["E501"]
+"tests/test_overview_metrics.py" = ["E501"]
+"tests/test_google_ads_metrics.py" = ["E501"]
+"tests/test_optimization_logs.py" = ["E501"]

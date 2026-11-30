@@ -1,7 +1,13 @@
-﻿   ============================================================ */
+﻿/* ============================================================
+   PERFIL
+   ============================================================ */
 
 .perfil-page {
     min-height: 100vh;
+}
+
+.perfil-page .topbar {
+    margin-bottom: 22px;
 }
 
 .perfil-grid {
@@ -10,6 +16,31 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
     gap: 18px;
+}
+
+.perfil-notice {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    margin-bottom: 18px;
+    padding: 12px 14px;
+
+    border: 1px solid #d3e3fb;
+    border-radius: 10px;
+
+    background: var(--primary-light);
+    color: #24477f;
+
+    font-size: 13px;
+}
+
+.perfil-notice-error {
+    border-color: #ffd0d0;
+
+    background: var(--danger-bg);
+    color: #b42318;
 }
 
 .perfil-card {
@@ -25,14 +56,25 @@
 
 
 /* ============================================================
-   PERFIL / USUÃRIO
+   PERFIL / USUÁRIO
    ============================================================ */
 
+/* Ocupa a largura toda: identidade à esquerda, foto à direita. */
 .perfil-user-card {
+    grid-column: 1 / -1;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 20px;
+
     padding: 22px;
 }
 
 .perfil-user-top {
+    min-width: 0;
+
     display: flex;
     align-items: center;
 
@@ -49,6 +91,9 @@
     align-items: center;
     justify-content: center;
 
+    /* Sem isto a foto aparece no tamanho original e cobre o card. */
+    overflow: hidden;
+
     border-radius: 50%;
 
     background: var(--navy-800);
@@ -58,6 +103,16 @@
     font-weight: 700;
 }
 
+.perfil-avatar img {
+    width: 100%;
+    height: 100%;
+
+    display: block;
+
+    object-fit: cover;
+    object-position: center;
+}
+
 .perfil-user-data {
     min-width: 0;
 }
@@ -65,18 +120,28 @@
 .perfil-user-data h2 {
     margin: 0 0 5px;
 
+    overflow: hidden;
+
     color: #15254a;
 
     font-size: 20px;
     font-weight: 700;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .perfil-user-data p {
     margin: 0 0 9px;
 
+    overflow: hidden;
+
     color: #78839a;
 
     font-size: 13px;
+
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .perfil-role {
@@ -94,23 +159,27 @@
 }
 
 .perfil-photo-actions {
+    flex-shrink: 0;
+
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-end;
 
-    gap: 12px;
-
-    margin-top: 20px;
-    padding-top: 17px;
-
-    border-top: 1px solid var(--border-soft);
+    gap: 7px;
 }
 
 .perfil-photo-actions button {
-    padding: 0;
+    display: inline-flex;
+    align-items: center;
 
-    border: none;
+    gap: 7px;
 
-    background: transparent;
+    padding: 9px 13px;
+
+    border: 1px solid var(--border-input);
+    border-radius: 8px;
+
+    background: #ffffff;
     color: var(--primary);
 
     font-family: inherit;
@@ -118,10 +187,20 @@
     font-weight: 600;
 
     cursor: pointer;
+
+    transition:
+        border-color var(--transition),
+        background var(--transition);
 }
 
-.perfil-photo-actions button:hover {
-    text-decoration: underline;
+.perfil-photo-actions button:hover:not(:disabled) {
+    border-color: #1683ff;
+    background: #fbfdff;
+}
+
+.perfil-photo-actions button:disabled {
+    opacity: .6;
+    cursor: default;
 }
 
 .perfil-photo-actions span {
@@ -164,7 +243,7 @@
 
 
 /* ============================================================
-   PERFIL / FORMULÃRIO
+   PERFIL / FORMULÁRIO
    ============================================================ */
 
 .perfil-form-grid {
@@ -361,7 +440,7 @@
 
 
 /* ============================================================
-   PERFIL / BOTÃ•ES
+   PERFIL / BOTÕES
    ============================================================ */
 
 .perfil-btn-secondary {
@@ -409,7 +488,7 @@
 
 
 /* ============================================================
-   PERFIL / PREFERÃŠNCIAS
+   PERFIL / PREFERÊNCIAS
    ============================================================ */
 
 .perfil-preferences {
@@ -576,6 +655,55 @@
 .perfil-btn-danger:hover {
     background: #ffecec;
     border-color: #ffc0c0;
+}
+
+
+/* ============================================================
+   PERFIL / RESPONSIVO
+   ============================================================ */
+
+@media (max-width: 1000px) {
+    .perfil-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Abaixo de 800px o botão do menu fica fixo no canto superior
+   esquerdo; o título desce para não ficar embaixo dele. */
+@media (max-width: 800px) {
+    .perfil-page {
+        padding-top: 44px;
+    }
+}
+
+@media (max-width: 600px) {
+    .perfil-user-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .perfil-photo-actions {
+        align-items: flex-start;
+    }
+
+    .perfil-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .perfil-form-actions .perfil-btn-primary {
+        width: 100%;
+    }
+
+    .perfil-list-item {
+        flex-wrap: wrap;
+
+        padding: 14px 0;
+    }
+
+    .perfil-logout-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
 }
 
 

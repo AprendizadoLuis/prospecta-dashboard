@@ -1,0 +1,124 @@
+/* ============================================================
+   DASHBOARD DE SPRINT (templates/tasks_sprint.html)
+   Usa os cartões e tabelas do Painel (painel.css); aqui só o que
+   é próprio: o destaque do % finalizado e as barras de porcentagem.
+   ============================================================ */
+
+.sprint-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.sprint-kpi-main {
+    border-color: #c9dafc;
+    background: #f5f9ff;
+}
+
+.sprint-kpi-main strong {
+    color: var(--primary, #0969ed);
+}
+
+/* No prazo x atrasadas, lado a lado. */
+.sprint-split {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    margin: 4px 0 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #edf1f7;
+}
+
+.sprint-split-on {
+    background: #1baf7a;
+}
+
+.sprint-split-late {
+    background: #e34948;
+}
+
+.sprint-split-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin: 0 0 20px;
+    font-size: 13px;
+    color: #5b6a84;
+}
+
+.sprint-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 4px;
+    border-radius: 50%;
+    vertical-align: baseline;
+}
+
+.sprint-dot-on {
+    background: #1baf7a;
+}
+
+.sprint-dot-late {
+    background: #e34948;
+}
+
+/* Barra de porcentagem em tabela. */
+.sprint-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 120px;
+}
+
+.sprint-bar-track {
+    flex: 1 1 auto;
+    height: 6px;
+    min-width: 60px;
+    border-radius: 999px;
+    background: #edf1f7;
+    overflow: hidden;
+}
+
+.sprint-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: #2a78d6;
+}
+
+.sprint-bar.is-danger .sprint-bar-fill {
+    background: #e34948;
+}
+
+.sprint-bar-value {
+    min-width: 38px;
+    font-weight: 700;
+    text-align: right;
+}
+
+.sprint-empty {
+    margin: 0;
+    padding: 4px 0 8px;
+}
+
+@media (max-width: 640px) {
+    .sprint-bar {
+        min-width: 90px;
+    }
+}
+
+.sprint-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    margin-left: 6px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #eef4ff;
+    color: #1f5fcc;
+    font-size: 12px;
+    font-weight: 800;
+    vertical-align: middle;
+}

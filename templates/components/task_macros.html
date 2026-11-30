@@ -1,0 +1,69 @@
+{# Componentes compartilhados pelas telas do Painel de gestores. #}
+
+{% macro avatar(name, url, extra_class="") %}
+<span class="panel-avatar {{ extra_class }}" aria-hidden="true">
+    {% if url %}
+        <img src="{{ url }}" alt="">
+    {% else %}
+        {{ name[0]|upper }}
+    {% endif %}
+</span>
+{% endmacro %}
+
+
+{# Selo de carga: sempre ícone + texto, nunca só a cor. #}
+{% macro load_badge(gestor) %}
+{% set icons = {
+    "idle": "bi-moon-stars",
+    "healthy": "bi-check-circle",
+    "limit": "bi-exclamation-circle",
+    "overloaded": "bi-exclamation-triangle-fill"
+} %}
+<span class="load-badge load-badge-{{ gestor.load_level or 'none' }}">
+    <i class="bi {{ icons.get(gestor.load_level, 'bi-dash-circle') }}"></i>
+    {{ gestor.load_label }}
+</span>
+{% endmacro %}
+
+
+{% macro flag_badge(flag, label) %}
+<span class="flag-badge flag-badge-{{ flag }}">
+    <i class="bi bi-flag-fill"></i>
+    {{ label }}
+</span>
+{% endmacro %}
+
+
+{# Contagem de clientes por flag: R / Y / G com ícone, número e rótulo acessível. #}
+{% macro flag_counts(counts) %}
+<span class="flag-counts">
+    {% for flag, label in [("red", "red flag"), ("yellow", "yellow flag"), ("green", "green flag")] %}
+        <span
+            class="flag-count flag-count-{{ flag }} {% if not counts[flag] %}flag-count-zero{% endif %}"
+            title="{{ counts[flag] }} em {{ label }}"
+        >
+            <i class="bi bi-flag-fill" aria-hidden="true"></i>
+            {{ counts[flag] }}
+            <span class="visually-hidden">em {{ label }}</span>
+        </span>
+    {% endfor %}
+</span>
+{% endmacro %}
+
+
+{# Barra de ocupação: o preenchimento é limitado a 100% da trilha. #}
+{% macro occupancy_meter(gestor) %}
+{% if gestor.occupancy_pct is none %}
+    <span class="panel-muted">–</span>
+{% else %}
+    <span class="occupancy">
+        <span class="occupancy-track occupancy-{{ gestor.load_level }}">
+            <span
+                class="occupancy-fill"
+                style="width: {{ [gestor.occupancy_pct, 100]|min|round(1) }}%"
+            ></span>
+        </span>
+        <span class="occupancy-value">{{ gestor.occupancy_pct|br_number(0) }}%</span>
+    </span>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,27 @@
+{# Abas da Agenda. "Tipos e gatilhos" só aparece para admin e coordenador. #}
+
+{% if can_manage_team %}
+
+<nav class="tasks-tabs" aria-label="Seções da agenda">
+
+    <a
+        href="{{ url_for('agenda') }}"
+        class="tasks-tab {% if active_tab == 'painel' %}active{% endif %}"
+        {% if active_tab == 'painel' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-clock-history"></i>
+        Tempo por cliente
+    </a>
+
+    <a
+        href="{{ url_for('agenda_configuracoes') }}"
+        class="tasks-tab {% if active_tab == 'configuracoes' %}active{% endif %}"
+        {% if active_tab == 'configuracoes' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-tags"></i>
+        Tipos e gatilhos
+    </a>
+
+</nav>
+
+{% endif %}

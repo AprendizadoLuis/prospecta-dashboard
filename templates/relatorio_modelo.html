@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Modelo do relatório | {{ client.name }} | Prospecte OS
+{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/relatorio_cliente.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/relatorio_modelo.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="client-report-page report-editor-page">
+
+    <!-- CABEÇALHO -->
+    <div class="client-report-topbar">
+        <div class="client-report-heading">
+            <a href="{{ back_url }}" class="client-report-back">
+                <i class="bi bi-arrow-left"></i>
+                Voltar ao relatório
+            </a>
+
+            <div class="client-report-client">
+                {% if client.avatar_url %}
+                    <img src="{{ client.avatar_url }}" alt="{{ client.name }}" class="client-report-avatar">
+                {% else %}
+                    <div class="client-report-avatar client-report-avatar-fallback">
+                        {{ client.name[0]|upper }}
+                    </div>
+                {% endif %}
+
+                <div>
+                    <h1>{{ client.name }}</h1>
+                    <p>Modelo do relatório</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% include "components/client_tabs.html" %}
+
+    <!-- MODELO PRONTO -->
+    <section class="client-report-section editor-intro">
+        <div class="client-report-section-header">
+            <div>
+                <h2>Personalizar o relatório</h2>
+                <p>
+                    Escolha quais blocos aparecem, em que ordem e com quais métricas.
+                    O modelo vale para todos os períodos deste cliente.
+                </p>
+            </div>
+
+            <span class="editor-layout-status {{ 'is-custom' if is_custom_layout }}">
+                {% if is_custom_layout %}
+                    <i class="bi bi-brush"></i> Modelo personalizado
+                {% else %}
+                    <i class="bi bi-stars"></i> Modelo padrão: {{ presets[default_preset] }}
+                {% endif %}
+            </span>
+        </div>
+
+        <div class="editor-presets">
+            <form method="POST" class="editor-preset-form">
+                <input type="hidden" name="action" value="preset">
+                <input type="hidden" name="since" value="{{ since }}">
+                <input type="hidden" name="until" value="{{ until }}">
+
+                <label for="presetSelect">Começar de um modelo pronto</label>
+                <div class="editor-preset-row">
+                    <select id="presetSelect" name="preset" class="form-select">
+                        {% for key, label in presets.items() %}
+                            <option value="{{ key }}" {% if key == default_preset %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="report-action" data-discard-check>
+                        Carregar modelo
+                    </button>
+                </div>
+            </form>
+
+            {% if is_custom_layout %}
+            <form
+                method="POST"
+                class="editor-reset-form"
+                onsubmit="return confirm('Voltar este cliente para o modelo padrão? A personalização será descartada.');"
+            >
+                <input type="hidden" name="action" value="reset">
+                <input type="hidden" name="since" value="{{ since }}">
+                <input type="hidden" name="until" value="{{ until }}">
+                <button type="submit" class="report-action" data-discard-check>
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                    Voltar ao padrão
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if error %}
+        <div class="report-alert report-alert-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            <div><strong>Não foi possível salvar</strong><span>{{ error }}</span></div>
+        </div>
+    {% elif notice %}
+        <div class="report-alert report-alert-info" role="status">
+            <i class="bi bi-info-circle"></i>
+            <div><span>{{ notice }}</span></div>
+        </div>
+    {% endif %}
+
+    <!-- BLOCOS -->
+    <form method="POST" id="layoutForm" class="editor-form">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="since" value="{{ since }}">
+        <input type="hidden" name="until" value="{{ until }}">
+        <input type="hidden" name="blocks_json" id="blocksJson">
+
+        <div class="editor-blocks" id="editorBlocks" aria-live="polite"></div>
+
+        <div class="editor-add">
+            <span>Adicionar bloco</span>
+            <div class="editor-add-buttons">
+                {% for key, block_type in catalog.block_types.items() %}
+                    <button type="button" class="report-action" data-add-block="{{ key }}">
+                        <i class="bi {{ block_type.icon }}" aria-hidden="true"></i>
+                        {{ block_type.label }}
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="editor-footer">
+            <a href="{{ back_url }}" class="report-action">Cancelar</a>
+            <button type="submit" class="report-action report-action-primary">
+                <i class="bi bi-check-lg"></i>
+                Salvar modelo
+            </button>
+        </div>
+    </form>
+
+</div>
+{% endblock %}
+
+
+{% block page_scripts %}
+<script>
+    window.REPORT_EDITOR = {
+        blocks: {{ blocks|tojson }},
+        catalog: {{ catalog|tojson }}
+    };
+</script>
+<script src="{{ url_for('static', filename='js/report_editor.js') }}"></script>
+{% endblock %}

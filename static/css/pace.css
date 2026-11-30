@@ -1,0 +1,418 @@
+/* ============================================================
+   PACE DE INVESTIMENTO (templates/pace.html)
+   Mesmo visual do Overview: cards no topo e tabela num painel.
+   ============================================================ */
+
+.pace-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.pace-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.pace-eyebrow {
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+
+.pace-header h1 {
+    margin: 4px 0 6px;
+    color: var(--text);
+    font-size: 26px;
+    font-weight: 800;
+}
+
+.pace-header p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+    max-width: 620px;
+}
+
+.pace-filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pace-select {
+    height: 38px;
+    min-width: 180px;
+    padding: 0 12px;
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.pace-select:focus {
+    outline: 0;
+    border-color: #8fb7f8;
+    box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+/* ---------- Avisos ---------- */
+
+.pace-sync,
+.pace-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.pace-sync.is-syncing i {
+    animation: pace-spin 1s linear infinite;
+}
+
+@keyframes pace-spin {
+    to { transform: rotate(360deg); }
+}
+
+.pace-notice {
+    background: var(--primary-light);
+    border-color: #d6e5ff;
+    color: var(--navy-800);
+}
+
+.pace-notice-error {
+    background: var(--danger-bg);
+    border-color: #f6caca;
+    color: var(--danger);
+}
+
+/* ---------- Cards ---------- */
+
+.pace-cards {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.pace-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px 18px;
+    border: 1px solid #e1e8f2;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+
+.pace-card-label {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.pace-card-value {
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.pace-card-value.is-over { color: var(--danger); }
+.pace-card-value.is-under { color: var(--warning); }
+
+.pace-card-hint {
+    color: var(--text-soft);
+    font-size: 11px;
+}
+
+.pace-card-counts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+}
+
+.pace-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.pace-dot-critical { background: var(--danger); }
+.pace-dot-warning { background: var(--warning); }
+.pace-dot-incomplete { background: #a8b1bf; }
+
+/* ---------- Painel e tabela ---------- */
+
+.pace-panel {
+    overflow: hidden;
+}
+
+.pace-panel-header .panel-subtitle {
+    max-width: 760px;
+    line-height: 1.5;
+}
+
+.pace-table th.num,
+.pace-table td.num {
+    text-align: right;
+}
+
+.pace-table td.strong {
+    color: var(--text);
+    font-weight: 700;
+}
+
+.pace-table th small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-soft);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.pace-week-head.is-current {
+    color: var(--primary);
+}
+
+.pace-client + .pace-client .pace-row:first-child td,
+.pace-client + .pace-client .pace-client-cell {
+    border-top: 2px solid var(--border);
+}
+
+.pace-client-cell {
+    vertical-align: top;
+    background: var(--surface);
+}
+
+.pace-table tr:hover td.pace-client-cell {
+    background: var(--surface);
+}
+
+.pace-client-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pace-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--navy-800);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.pace-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.pace-client-name {
+    display: block;
+    color: var(--text);
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.pace-client-name:hover {
+    color: var(--primary);
+}
+
+.pace-client-gestor {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-soft);
+    font-size: 11px;
+}
+
+.pace-platform {
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.pace-platform-meta::before,
+.pace-platform-google::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: 1px;
+}
+
+.pace-platform-meta::before { background: #0866ff; }
+.pace-platform-google::before { background: #34a853; }
+
+.pace-row-note {
+    display: block;
+    max-width: 260px;
+    margin-top: 4px;
+    color: var(--text-soft);
+    font-size: 11px;
+    white-space: normal;
+}
+
+.pace-row-note.is-problem {
+    color: var(--warning);
+}
+
+.pace-row-total td {
+    background: var(--surface-soft);
+    color: var(--text-muted);
+}
+
+.pace-total-note {
+    color: var(--text-soft);
+    font-size: 11px;
+}
+
+/* ---------- Status ---------- */
+
+.pace-status,
+.pace-week-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.pace-status-ok { background: var(--success-bg); color: var(--success); }
+.pace-status-warning,
+.pace-status-unbudgeted { background: var(--warning-bg); color: var(--warning); }
+.pace-status-critical { background: var(--danger-bg); color: var(--danger); }
+.pace-status-incomplete,
+.pace-status-pending { background: #eef1f6; color: var(--text-muted); }
+
+.pace-diff { font-weight: 700; }
+.pace-diff-ok { color: var(--success); }
+.pace-diff-warning,
+.pace-diff-unbudgeted { color: var(--warning); }
+.pace-diff-critical { color: var(--danger); }
+
+/* ---------- Semanas ---------- */
+
+.pace-week {
+    min-width: 132px;
+}
+
+.pace-week-spend {
+    display: block;
+    color: var(--text);
+    font-weight: 700;
+}
+
+.pace-week-detail,
+.pace-week-progress {
+    display: block;
+    margin: 2px 0 4px;
+    color: var(--text-soft);
+    font-size: 11px;
+}
+
+.pace-week-progress {
+    margin: 4px 0 0;
+    color: var(--primary);
+}
+
+.pace-week-target {
+    color: var(--text-soft);
+    font-size: 11px;
+}
+
+.pace-week-in_progress {
+    background: #fafcff;
+}
+
+/* ---------- Vazio e rodapé ---------- */
+
+.pace-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.pace-empty i {
+    color: var(--primary);
+    font-size: 30px;
+}
+
+.pace-empty h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.pace-empty p {
+    max-width: 420px;
+    margin: 0 0 6px;
+    font-size: 13px;
+}
+
+.pace-footnote {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--text-soft);
+    font-size: 12px;
+}
+
+/* ---------- Telas menores ---------- */
+
+@media (max-width: 1200px) {
+    .pace-cards {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .pace-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pace-header h1 {
+        font-size: 22px;
+    }
+
+    .pace-select {
+        min-width: 0;
+        flex: 1 1 160px;
+    }
+}
+
+@media (max-width: 480px) {
+    .pace-cards {
+        grid-template-columns: 1fr;
+    }
+}

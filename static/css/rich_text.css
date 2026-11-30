@@ -1,0 +1,79 @@
+/* ============================================================
+   DESCRIÇÃO EM RICH TEXT (static/js/task_rich_text.js, Quill 2)
+   Ajusta o tema "snow" ao visual dos formulários do app.
+   ============================================================ */
+
+.rich-text-editor {
+    border: 1px solid var(--border-input, #dfe5ef);
+    border-radius: 10px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.rich-text-editor:focus-within {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .15);
+}
+
+.rich-text-editor .ql-toolbar.ql-snow {
+    border: 0;
+    border-bottom: 1px solid #edf0f5;
+    background: #f8fafd;
+    padding: 6px 8px;
+}
+
+.rich-text-editor .ql-container.ql-snow {
+    border: 0;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.rich-text-editor .ql-editor {
+    min-height: 140px;
+    max-height: 520px;
+    overflow-y: auto;
+    color: var(--text, #102044);
+    line-height: 1.55;
+}
+
+.rich-text-editor .ql-editor.ql-blank::before {
+    color: #8993a8;
+    font-style: normal;
+}
+
+.rich-text-editor .ql-editor img {
+    max-width: 100%;
+    height: auto;
+    margin: 4px 0;
+    border-radius: 8px;
+    border: 1px solid #edf0f5;
+}
+
+.rich-text-editor .ql-editor a {
+    color: var(--primary, #0969ed);
+    text-decoration: underline;
+}
+
+.rich-text-editor .ql-snow .ql-tooltip {
+    z-index: 5;
+    border-radius: 8px;
+}
+
+.rich-text-status {
+    margin: 0;
+    padding: 6px 12px;
+    border-top: 1px solid #edf0f5;
+    color: #5b6a84;
+    font-size: 12.5px;
+}
+
+.rich-text-status.is-error {
+    color: #b42318;
+}
+
+/* Links clicáveis nos comentários. */
+.task-timeline-text a {
+    color: var(--primary, #0969ed);
+    text-decoration: underline;
+    word-break: break-all;
+}

@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block title %}Sprint | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sprint.css') }}">
+{% endblock %}
+
+{% macro pct_text(value) -%}
+{% if value is none %}–{% else %}{{ value|br_number(0) }}%{% endif %}
+{%- endmacro %}
+
+{# Barra de 0 a 100%: o número fica escrito ao lado (a barra só reforça). #}
+{% macro pct_bar(value, tone="") -%}
+<span class="sprint-bar {{ tone }}">
+    <span class="sprint-bar-track" aria-hidden="true">
+        <span class="sprint-bar-fill" style="width: {{ [value or 0, 100]|min }}%"></span>
+    </span>
+    <span class="sprint-bar-value">{{ pct_text(value) }}</span>
+</span>
+{%- endmacro %}
+
+{% block content %}
+
+<div class="tasks-page panel-page sprint-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+            <h1>Sprint</h1>
+            <p>
+                O que foi planejado para o período, quanto já foi finalizado e onde o fluxo atrasa.
+            </p>
+        </div>
+    </div>
+
+    {% include "components/task_tabs.html" %}
+
+    <form method="GET" action="{{ url_for('sprint_tarefas') }}" class="tasks-filters panel-filters">
+
+        <div class="tasks-filter-group">
+            <label for="filterPeriod">Período</label>
+            <select id="filterPeriod" name="periodo" class="form-select">
+                {% for value, label in periods.items() %}
+                    <option value="{{ value }}" {% if period.key == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+            <label for="filterSince">De</label>
+            <input type="date" id="filterSince" name="de" class="form-select" value="{{ period.since }}" {% if period.key != "custom" %}disabled{% endif %}>
+        </div>
+
+        <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+            <label for="filterUntil">Até</label>
+            <input type="date" id="filterUntil" name="ate" class="form-select" value="{{ period.until }}" {% if period.key != "custom" %}disabled{% endif %}>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="filterBoard">Board</label>
+            <select id="filterBoard" name="board" class="form-select">
+                <option value="">Todos os boards</option>
+                {% for board in boards %}
+                    <option value="{{ board.id }}" {% if board_id == board.id %}selected{% endif %}>{{ board.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="filterPerson">Responsável</label>
+            {% if can_manage_team %}
+            <select id="filterPerson" name="responsavel" class="form-select">
+                <option value="">Toda a equipe</option>
+                {% for user in users|sort(attribute="name") %}
+                    <option value="{{ user.id }}" {% if person_id and person_id|string == user.id|string %}selected{% endif %}>{{ user.name }}</option>
+                {% endfor %}
+            </select>
+            {% else %}
+            <input type="text" id="filterPerson" class="form-select" value="{{ person.name if person else 'Você' }}" disabled>
+            {% endif %}
+        </div>
+
+        <div class="panel-filter-actions">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-funnel"></i>
+                Aplicar
+            </button>
+            <a href="{{ url_for('sprint_tarefas') }}" class="btn btn-light">Limpar</a>
+        </div>
+
+    </form>
+
+    {% if error %}
+
+        <div class="tasks-empty">
+            <div class="tasks-empty-icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <h3>{{ error }}</h3>
+            <a href="{{ url_for('sprint_tarefas') }}" class="btn btn-primary">Tentar de novo</a>
+        </div>
+
+    {% else %}
+
+    {% set k = sprint.kpis %}
+
+    <p class="panel-scope">
+        <i class="bi bi-calendar-range"></i>
+        <strong>{{ period.display }}</strong> ({{ period.label|lower }}){% if person %} · tarefas com etapa de <strong>{{ person.name }}</strong>{% endif %}.
+        Canceladas não contam.
+    </p>
+
+    <!-- KPIs -->
+    <div class="panel-kpis sprint-kpis">
+
+        <div class="task-summary-card sprint-kpi-main">
+            <div class="task-summary-icon"><i class="bi bi-bullseye"></i></div>
+            <div>
+                <span>% do planejado finalizado</span>
+                <strong data-kpi="done_pct">{{ pct_text(k.done_pct) }}</strong>
+                <small>{{ k.planned_done }} de {{ k.planned }} planejada{{ "s" if k.planned != 1 }} para o período</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-calendar-check"></i></div>
+            <div>
+                <span>Planejadas</span>
+                <strong data-kpi="planned">{{ k.planned }}</strong>
+                <small>pela data planejada de entrega</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-plus-circle"></i></div>
+            <div>
+                <span>Criadas</span>
+                <strong data-kpi="created">{{ k.created }}</strong>
+                <small>{{ k.unplanned }} surgi{{ "ram" if k.unplanned != 1 else "u" }} na semana</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon task-summary-icon-done"><i class="bi bi-check-circle"></i></div>
+            <div>
+                <span>Finalizadas no período</span>
+                <strong data-kpi="finalized">{{ k.finalized }}</strong>
+                <small>pela data realizada</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-stopwatch"></i></div>
+            <div>
+                <span>Entregues no prazo</span>
+                <strong data-kpi="on_time_pct">{{ pct_text(k.on_time_pct) }}</strong>
+                <small>{{ k.on_time }} no prazo · {{ k.late }} atrasada{{ "s" if k.late != 1 }}{% if k.without_plan %} · {{ k.without_plan }} sem data planejada{% endif %}</small>
+            </div>
+        </div>
+
+    </div>
+
+    {% if k.measured %}
+    <div class="sprint-split" role="img" aria-label="{{ k.on_time }} entregues no prazo e {{ k.late }} atrasadas">
+        <span class="sprint-split-on" style="flex: {{ k.on_time }}"></span>
+        <span class="sprint-split-late" style="flex: {{ k.late }}"></span>
+    </div>
+    <p class="sprint-split-legend">
+        <span><i class="sprint-dot sprint-dot-on" aria-hidden="true"></i> No prazo: {{ k.on_time }}</span>
+        <span><i class="sprint-dot sprint-dot-late" aria-hidden="true"></i> Atrasadas: {{ k.late }}</span>
+    </p>
+    {% endif %}
+
+
+    <!-- ETAPAS COM MAIS ATRASO -->
+    <section class="panel-card">
+        <div class="panel-card-header">
+            <div>
+                <h2>Etapas com mais atraso</h2>
+                <p>Etapas concluídas no período comparadas com a data planejada, e as que estão agora com a data planejada vencida. Etapas de mesmo nome no mesmo template contam juntas.</p>
+            </div>
+        </div>
+
+        {% if sprint.stages %}
+        <div class="panel-table-wrap">
+            <table class="panel-table" data-sortable>
+                <thead>
+                    <tr>
+                        <th data-sort="text" class="panel-col-main">Etapa</th>
+                        <th data-sort="number" title="Concluídas no período com data planejada">Concluídas</th>
+                        <th data-sort="number" title="Concluídas depois da data planejada">% atrasadas</th>
+                        <th data-sort="number" title="Dias corridos sobre a data planejada, em média (as no prazo contam 0)">Atraso médio</th>
+                        <th data-sort="number" title="Vezes que a aprovação seguinte devolveu a etapa">Devoluções</th>
+                        <th data-sort="number" title="Etapas atuais com a data planejada vencida">Atrasadas agora</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in sprint.stages %}
+                    <tr>
+                        <td class="panel-col-main" data-value="{{ g.name|lower }}">
+                            <strong>{{ g.name }}</strong>
+                            {% if g.boards %}<small class="panel-muted d-block">{{ g.boards }}</small>{% endif %}
+                        </td>
+                        <td data-value="{{ g.completed }}">{{ g.completed }}</td>
+                        <td data-value="{{ g.late_pct or 0 }}">{{ pct_bar(g.late_pct, "is-danger") }}</td>
+                        <td data-value="{{ g.avg_delay or 0 }}">{% if g.avg_delay is none %}–{% else %}{{ g.avg_delay|br_number }} dia{{ "s" if g.avg_delay != 1 }}{% endif %}</td>
+                        <td data-value="{{ g.returns }}">{{ g.returns }}</td>
+                        <td data-value="{{ g.open_late }}">
+                            {% if g.open_late %}<span class="panel-critical"><i class="bi bi-alarm"></i> {{ g.open_late }}</span>{% else %}0{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p class="panel-muted sprint-empty">Nenhuma etapa concluída no período nem atrasada agora.</p>
+        {% endif %}
+    </section>
+
+
+    <!-- PLANEJADAS E AINDA NÃO FINALIZADAS -->
+    <section class="panel-card">
+        <div class="panel-card-header">
+            <div>
+                <h2>Planejadas e ainda não finalizadas <span class="sprint-count">{{ sprint.pending_total }}</span></h2>
+                <p>O que falta para fechar o período, da data planejada mais antiga para a mais nova.</p>
+            </div>
+        </div>
+
+        {% if sprint.pending %}
+        <div class="panel-table-wrap">
+            <table class="panel-table">
+                <thead>
+                    <tr>
+                        <th class="panel-col-main">Tarefa</th>
+                        <th>Planejada</th>
+                        <th>Etapa atual</th>
+                        <th>Com</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in sprint.pending %}
+                    <tr>
+                        <td class="panel-col-main">
+                            <a href="{{ url_for('editar_tarefa', task_id=t.id, next=url_for('tarefas')) }}">{{ t.title }}</a>
+                            <small class="panel-muted d-block">{{ t.client_name }}{% if t.board_name %} · {{ t.board_name }}{% endif %}</small>
+                        </td>
+                        <td>
+                            {{ t.planned.strftime("%d/%m") }}
+                            {% if t.late_days %}<span class="panel-critical">· {{ t.late_days }} dia{{ "s" if t.late_days != 1 }} de atraso</span>{% endif %}
+                        </td>
+                        <td>{{ t.stage_name or "—" }}</td>
+                        <td>{{ t.current_name or "—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if sprint.pending_total > sprint.pending|length %}
+            <p class="panel-muted sprint-empty">Mostrando as {{ sprint.pending|length }} mais antigas.</p>
+        {% endif %}
+        {% else %}
+            <p class="panel-muted sprint-empty">Tudo o que foi planejado para o período já foi finalizado.</p>
+        {% endif %}
+    </section>
+
+
+    <!-- POR RESPONSÁVEL -->
+    {% if sprint.people %}
+    <section class="panel-card">
+        <div class="panel-card-header">
+            <div>
+                <h2>Por responsável</h2>
+                <p>Cada pessoa conta as tarefas em que tem alguma etapa; a mesma tarefa aparece para todos que trabalham nela. Clique no título de uma coluna para ordenar.</p>
+            </div>
+        </div>
+
+        <div class="panel-table-wrap">
+            <table class="panel-table" data-sortable>
+                <thead>
+                    <tr>
+                        <th data-sort="text" class="panel-col-main">Responsável</th>
+                        <th data-sort="number">Planejadas</th>
+                        <th data-sort="number">% finalizado</th>
+                        <th data-sort="number">Criadas</th>
+                        <th data-sort="number">Finalizadas</th>
+                        <th data-sort="number">% no prazo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in sprint.people %}
+                    <tr>
+                        <td class="panel-col-main" data-value="{{ p.name|lower }}">
+                            <a href="{{ url_for('sprint_tarefas', periodo=period.key, de=period.since if period.key == 'custom' else none, ate=period.until if period.key == 'custom' else none, board=board_id, responsavel=p.id) }}">{{ p.name }}</a>
+                        </td>
+                        <td data-value="{{ p.planned }}">{{ p.planned }}</td>
+                        <td data-value="{{ p.done_pct or 0 }}">{{ pct_bar(p.done_pct) }}</td>
+                        <td data-value="{{ p.created }}">{{ p.created }}</td>
+                        <td data-value="{{ p.finalized }}">{{ p.finalized }}</td>
+                        <td data-value="{{ p.on_time_pct or 0 }}">{{ pct_text(p.on_time_pct) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/task_charts.js') }}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    PanelUI.initSortableTables();
+    PanelUI.initCustomPeriod("filterPeriod", ".panel-custom-period");
+});
+</script>
+{% endblock %}

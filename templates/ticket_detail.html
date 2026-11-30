@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+
+{% block title %}#{{ ticket.number }} {{ ticket.title }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tickets.css') }}">
+{% endblock %}
+
+{% macro avatar(name, url) -%}
+<span class="ticket-avatar" aria-hidden="true">
+    {%- if url %}<img src="{{ url }}" alt="" loading="lazy">{% else %}{{ (name or "?")[0]|upper }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{% block content %}
+
+<div class="tasks-page ticket-detail-page">
+
+    <a href="{{ url_for('tickets') }}" class="ticket-back">
+        <i class="bi bi-arrow-left"></i>
+        Voltar aos tickets
+    </a>
+
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% endif %}
+
+    <div class="ticket-detail-grid">
+
+        <!-- PEDIDO E LINHA DO TEMPO -->
+        <div class="ticket-detail-main">
+
+            <article class="ticket-card">
+
+                <div class="ticket-detail-badges">
+                    <span class="ticket-kind-chip ticket-kind-{{ ticket.kind }}">
+                        <i class="bi {{ ticket.kind_icon }}" aria-hidden="true"></i>
+                        {{ ticket.kind_label }}
+                    </span>
+
+                    <span class="ticket-status ticket-status-badge-{{ ticket.status }}">
+                        <i class="bi {{ ticket.status_icon }}" aria-hidden="true"></i>
+                        {{ ticket.status_label }}
+                    </span>
+                </div>
+
+                <h1 class="ticket-detail-title">
+                    <span class="ticket-number">#{{ ticket.number }}</span>
+                    {{ ticket.title }}
+                </h1>
+
+                {% if ticket.screen_path %}
+                <p class="ticket-screen-crumb">
+                    <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                    <span class="visually-hidden">Tela:</span>
+                    {{ ticket.screen_path }}
+                </p>
+                {% endif %}
+
+                <div class="ticket-description">{{ ticket.description }}</div>
+
+                {% if attachments %}
+                <section class="ticket-attachments-view" aria-labelledby="attachmentsTitle">
+                    <h2 id="attachmentsTitle" class="ticket-attachments-title">
+                        <i class="bi bi-paperclip" aria-hidden="true"></i>
+                        Anexos <span class="tickets-tab-count">{{ attachments|length }}</span>
+                    </h2>
+
+                    <ul class="ticket-attachment-grid" data-lightbox-gallery>
+                        {% for item in attachments %}
+                        <li class="ticket-attachment {{ 'is-image' if item.is_image else 'is-file' }}">
+                            {% if item.is_image %}
+                            <a
+                                href="{{ item.url }}"
+                                class="ticket-attachment-thumb"
+                                target="_blank"
+                                rel="noopener"
+                                data-lightbox
+                                data-name="{{ item.name }}"
+                                aria-label="Ampliar {{ item.name }}"
+                            >
+                                <img src="{{ item.url }}" alt="{{ item.name }}" loading="lazy">
+                            </a>
+                            {% else %}
+                            <a
+                                href="{{ item.url }}"
+                                class="ticket-attachment-thumb"
+                                target="_blank"
+                                rel="noopener"
+                                aria-label="Abrir {{ item.name }}"
+                            >
+                                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                            </a>
+                            {% endif %}
+                            <span class="ticket-attachment-info">
+                                <span class="ticket-attachment-name" title="{{ item.name }}">{{ item.name }}</span>
+                                <small>{{ item.size }}</small>
+                            </span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+                {% endif %}
+
+                {% if can_edit %}
+                <div class="ticket-owner-actions">
+                    <a href="{{ url_for('editar_ticket', ticket_id=ticket.id) }}" class="btn btn-light btn-sm">
+                        <i class="bi bi-pencil"></i>
+                        Editar
+                    </a>
+
+                    <form
+                        method="POST"
+                        action="{{ url_for('excluir_ticket', ticket_id=ticket.id) }}"
+                        onsubmit="return confirm('Excluir o pedido #{{ ticket.number }}? Não dá para desfazer.');"
+                    >
+                        <button type="submit" class="btn btn-light btn-sm ticket-danger">
+                            <i class="bi bi-trash"></i>
+                            Excluir
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+
+            </article>
+
+
+            <section class="ticket-card" id="comentarios" aria-labelledby="timelineTitle">
+
+                <h2 id="timelineTitle" class="ticket-section-title">Linha do tempo</h2>
+
+                <ol class="ticket-timeline">
+
+                    <li class="ticket-event ticket-event-status">
+                        <span class="ticket-event-dot" aria-hidden="true"><i class="bi bi-inbox"></i></span>
+                        <div>
+                            <strong>{{ ticket.author_name or "Usuário removido" }}</strong>
+                            abriu o pedido
+                            <time>{{ ticket.created_at.strftime("%d/%m/%Y %H:%M") }}</time>
+                        </div>
+                    </li>
+
+                    {% for comment in comments %}
+
+                    {% if comment.status %}
+                    <li class="ticket-event ticket-event-status">
+                        <span class="ticket-event-dot ticket-status-badge-{{ comment.status }}" aria-hidden="true">
+                            <i class="bi {{ statuses[comment.status].icon }}"></i>
+                        </span>
+                        <div>
+                            <strong>{{ comment.author_name or "Usuário removido" }}</strong>
+                            mudou o status para <strong>{{ comment.status_label }}</strong>
+                            <time>{{ comment.created_at.strftime("%d/%m/%Y %H:%M") }}</time>
+                            {% if comment.body %}
+                                <p class="ticket-comment-body">{{ comment.body }}</p>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% else %}
+                    <li class="ticket-event ticket-event-comment">
+                        {{ avatar(comment.author_name, comment.author_avatar_url) }}
+                        <div class="ticket-comment">
+                            <div class="ticket-comment-head">
+                                <strong>{{ comment.author_name or "Usuário removido" }}</strong>
+                                <time>{{ comment.created_at.strftime("%d/%m/%Y %H:%M") }}</time>
+                            </div>
+                            <p class="ticket-comment-body">{{ comment.body }}</p>
+                        </div>
+                    </li>
+                    {% endif %}
+
+                    {% endfor %}
+
+                </ol>
+
+                <form
+                    method="POST"
+                    action="{{ url_for('comentar_ticket', ticket_id=ticket.id) }}"
+                    class="ticket-comment-form"
+                >
+                    <label for="ticketComment" class="form-label">Comentar</label>
+                    <textarea
+                        id="ticketComment"
+                        name="body"
+                        class="form-control"
+                        rows="3"
+                        maxlength="5000"
+                        required
+                        placeholder="Mais detalhes, um print, uma dúvida…"
+                    ></textarea>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-send"></i>
+                        Comentar
+                    </button>
+                </form>
+
+            </section>
+
+        </div>
+
+
+        <!-- LATERAL -->
+        <aside class="ticket-detail-side">
+
+            <div class="ticket-card">
+
+                <dl class="ticket-facts">
+
+                    {% if ticket.queue_rank %}
+                    <div class="ticket-fact-highlight">
+                        <dt>Posição na fila</dt>
+                        <dd>{{ ticket.queue_rank }}º</dd>
+                    </div>
+                    {% endif %}
+
+                    <div>
+                        <dt>Pedido por</dt>
+                        <dd class="ticket-fact-person">
+                            {{ avatar(ticket.author_name, ticket.author_avatar_url) }}
+                            {{ ticket.author_name or "Usuário removido" }}
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>Urgência</dt>
+                        <dd>
+                            <span class="ticket-urgency ticket-urgency-{{ ticket.urgency }}">{{ ticket.urgency_label }}</span>
+                        </dd>
+                    </div>
+
+                    <div>
+                        <dt>Aberto em</dt>
+                        <dd>{{ ticket.created_at.strftime("%d/%m/%Y %H:%M") }}</dd>
+                    </div>
+
+                    {% if ticket.started_at %}
+                    <div>
+                        <dt>Iniciado em</dt>
+                        <dd>{{ ticket.started_at.strftime("%d/%m/%Y %H:%M") }}</dd>
+                    </div>
+                    {% endif %}
+
+                    {% if ticket.closed_at %}
+                    <div>
+                        <dt>Encerrado em</dt>
+                        <dd>{{ ticket.closed_at.strftime("%d/%m/%Y %H:%M") }}</dd>
+                    </div>
+                    {% endif %}
+
+                </dl>
+
+            </div>
+
+            {% if is_admin %}
+            <form
+                method="POST"
+                action="{{ url_for('status_ticket', ticket_id=ticket.id) }}"
+                class="ticket-card ticket-admin"
+            >
+                <h2 class="ticket-section-title">Administração</h2>
+
+                <label for="ticketStatus" class="form-label">Status</label>
+                <select id="ticketStatus" name="status" class="form-select mb-3">
+                    {% for key, status in statuses.items() %}
+                    <option value="{{ key }}" {% if ticket.status == key %}selected{% endif %}>{{ status.label }}</option>
+                    {% endfor %}
+                </select>
+
+                <label for="ticketNote" class="form-label">Recado para quem pediu <span class="text-muted">(opcional)</span></label>
+                <textarea
+                    id="ticketNote"
+                    name="body"
+                    class="form-control mb-3"
+                    rows="3"
+                    maxlength="5000"
+                    placeholder="Ex.: entra na próxima versão; motivo da recusa…"
+                ></textarea>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    Atualizar status
+                </button>
+            </form>
+            {% endif %}
+
+        </aside>
+
+    </div>
+
+</div>
+
+{% if attachments %}
+<!-- Imagem ampliada (static/js/ticket_lightbox.js) -->
+<div class="modal fade ticket-lightbox" id="ticketLightbox" tabindex="-1" aria-labelledby="ticketLightboxTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="ticketLightboxTitle" data-lightbox-title></h2>
+                <span class="ticket-lightbox-count" data-lightbox-count></span>
+                <a href="#" class="btn btn-light btn-sm" target="_blank" rel="noopener" data-lightbox-open>
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    Abrir original
+                </a>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+                <button type="button" class="ticket-lightbox-nav is-prev" data-lightbox-prev aria-label="Imagem anterior">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <img src="" alt="" data-lightbox-image>
+                <button type="button" class="ticket-lightbox-nav is-next" data-lightbox-next aria-label="Próxima imagem">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block page_scripts %}
+{% if attachments %}
+<script src="{{ url_for('static', filename='js/ticket_lightbox.js') }}"></script>
+{% endif %}
+{% endblock %}

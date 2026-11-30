@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+
+{% from "components/task_macros.html" import avatar, load_badge, flag_badge, occupancy_meter %}
+
+{% block title %}{{ detail.gestor.name if detail else "Gestor" }} | Painel | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page panel-page">
+
+    <a href="{{ url_for('painel_tarefas', **period_query) }}" class="panel-back">
+        <i class="bi bi-arrow-left"></i>
+        Voltar ao painel
+    </a>
+
+    {% if error %}
+
+        <div class="tasks-empty">
+            <div class="tasks-empty-icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <h3>{{ error }}</h3>
+            <p>Tente novamente em instantes.</p>
+        </div>
+
+    {% else %}
+
+    {% set g = detail.gestor %}
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header panel-gestor-header">
+
+        <div class="panel-gestor-identity">
+            {{ avatar(g.name, g.avatar_url, "panel-avatar-lg") }}
+
+            <div>
+                <span class="page-eyebrow">GESTOR</span>
+                <h1>{{ g.name }}</h1>
+                <p>
+                    {{ load_badge(g) }}
+
+                    {% if g.truly_idle %}
+                        <span class="panel-alert">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            Ocioso de verdade:
+                            {% if g.days_since_activity is none %}
+                                nenhuma atividade registrada
+                            {% else %}
+                                sem atividade há {{ g.days_since_activity }} dia{{ "s" if g.days_since_activity != 1 }}
+                            {% endif %}
+                        </span>
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+
+        <form method="GET" class="panel-period-form">
+            <div class="tasks-filter-group">
+                <label for="gestorPeriod">Período das entregas</label>
+                <select id="gestorPeriod" name="periodo" class="form-select">
+                    {% for value, label in periods.items() %}
+                        <option value="{{ value }}" {% if period.key == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+                <label for="gestorSince">De</label>
+                <input type="date" id="gestorSince" name="de" class="form-select" value="{{ period.since }}" {% if period.key != "custom" %}disabled{% endif %}>
+            </div>
+            <div class="tasks-filter-group panel-custom-period" {% if period.key != "custom" %}hidden{% endif %}>
+                <label for="gestorUntil">Até</label>
+                <input type="date" id="gestorUntil" name="ate" class="form-select" value="{{ period.until }}" {% if period.key != "custom" %}disabled{% endif %}>
+            </div>
+            <button type="submit" class="btn btn-primary">Aplicar</button>
+        </form>
+
+    </div>
+
+
+    <!-- KPIs -->
+    <div class="panel-kpis">
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-speedometer2"></i></div>
+            <div>
+                <span>Ocupação na semana</span>
+                <strong>{% if g.occupancy_pct is none %}–{% else %}{{ g.occupancy_pct|br_number(0) }}%{% endif %}</strong>
+                <small>{{ g.week_hours|br_number }} h de {{ g.capacity_hours|br_number }} h · {{ g.idle_hours|br_number }} h ociosas</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-list-task"></i></div>
+            <div>
+                <span>Tarefas abertas</span>
+                <strong>{{ g.open_tasks }}</strong>
+                {% if g.open_without_estimate %}
+                    <small class="panel-warning-text">{{ g.open_without_estimate }} sem estimativa</small>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon {% if g.overdue_tasks %}panel-icon-critical{% endif %}"><i class="bi bi-alarm"></i></div>
+            <div>
+                <span>Atrasadas</span>
+                <strong>{{ g.overdue_tasks }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-check-circle"></i></div>
+            <div>
+                <span>Concluídas no período</span>
+                <strong>{{ g.completed_tasks }}</strong>
+                <small>{{ period.display }}</small>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-bullseye"></i></div>
+            <div>
+                <span>Entregue no prazo</span>
+                <strong>{% if g.on_time_pct is none %}–{% else %}{{ g.on_time_pct|br_number(0) }}%{% endif %}</strong>
+                {% if g.avg_completion_days is not none %}
+                    <small>tempo médio de {{ g.avg_completion_days|br_number }} dias</small>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-people"></i></div>
+            <div>
+                <span>Clientes ativos</span>
+                <strong>{{ g.active_clients }}</strong>
+                <small>
+                    {% if g.days_since_activity is none %}
+                        nenhuma atividade registrada
+                    {% elif g.days_since_activity == 0 %}
+                        última atividade hoje
+                    {% else %}
+                        última atividade há {{ g.days_since_activity }} dia{{ "s" if g.days_since_activity != 1 }}
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+
+    </div>
+
+
+    <div class="panel-charts">
+
+        <!-- CARGA DIA A DIA -->
+        <section class="panel-card">
+            <div class="panel-card-header">
+                <div>
+                    <h2>Carga dia a dia</h2>
+                    <p>
+                        Horas estimadas das tarefas abertas pelo dia do prazo, na semana de {{ detail.week_display }}.
+                        "Atrasadas" soma o que venceu antes desta semana.
+                    </p>
+                </div>
+            </div>
+            <div class="panel-chart" data-chart="daily">
+                <div class="chart-skeleton" aria-hidden="true"></div>
+                <canvas role="img" aria-label="Horas estimadas por dia da semana. Os valores estão na tabela abaixo."></canvas>
+            </div>
+            <details class="panel-details">
+                <summary>Ver em tabela</summary>
+                <div class="panel-table-wrap">
+                    <table class="panel-table panel-table-compact">
+                        <thead>
+                            <tr>{% for label in detail.daily_load.labels %}<th>{{ label }}</th>{% endfor %}</tr>
+                        </thead>
+                        <tbody>
+                            <tr>{% for value in detail.daily_load.hours %}<td>{{ value|br_number }} h</td>{% endfor %}</tr>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+
+        <!-- CLIENTES -->
+        <section class="panel-card">
+            <div class="panel-card-header">
+                <div>
+                    <h2>Clientes</h2>
+                    <p>Clientes ativos em que {{ g.name }} é o gestor responsável.</p>
+                </div>
+            </div>
+
+            {% if detail.clients %}
+            <ul class="panel-list">
+                {% for client in detail.clients %}
+                <li>
+                    <div class="panel-list-main">
+                        <strong>{{ client.name }}</strong>
+                        <small>
+                            {{ client.open_tasks }} aberta{{ "s" if client.open_tasks != 1 }}
+                            · {{ client.overdue_tasks }} atrasada{{ "s" if client.overdue_tasks != 1 }}
+                            {% if client.flag_reasons %}
+                                · {{ client.flag_reasons|join("; ") }}
+                            {% endif %}
+                        </small>
+                    </div>
+                    {{ flag_badge(client.flag, client.flag_label) }}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="panel-empty">
+                <i class="bi bi-building"></i>
+                <p>Nenhum cliente ativo sob responsabilidade deste gestor.</p>
+            </div>
+            {% endif %}
+        </section>
+
+
+        <!-- TAREFAS ABERTAS -->
+        <section class="panel-card">
+            <div class="panel-card-header">
+                <div>
+                    <h2>Tarefas abertas</h2>
+                    <p>Agrupadas por prazo.</p>
+                </div>
+            </div>
+
+            {% if detail.task_groups %}
+                {% for group in detail.task_groups %}
+                <h3 class="panel-group-title panel-tone-{{ group.tone }}">
+                    {{ group.label }}
+                    <span>{{ group.tasks|length }}</span>
+                </h3>
+
+                <ul class="panel-list">
+                    {% for task in group.tasks %}
+                    <li>
+                        <div class="panel-list-main">
+                            <a href="{{ url_for('editar_tarefa', task_id=task.id) }}"><strong>{{ task.title }}</strong></a>
+                            <small>
+                                {{ task.client_name }} · {{ task.task_type_label }} · {{ task.status_label }}
+                                · {{ task.estimated_hours_label or "sem estimativa" }}
+                            </small>
+                        </div>
+                        <div class="panel-list-side">
+                            <span class="task-priority task-priority-{{ task.priority }}">{{ task.priority_label }}</span>
+                            <span class="panel-due panel-tone-{{ task.due_tone }}">
+                                {{ task.due_date_br }}
+                                <small>{{ task.due_text }}</small>
+                            </span>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endfor %}
+            {% else %}
+            <div class="panel-empty">
+                <i class="bi bi-check2-all"></i>
+                <p>Nenhuma tarefa aberta.</p>
+            </div>
+            {% endif %}
+        </section>
+
+
+        <!-- HISTÓRICO DE ENTREGAS -->
+        <section class="panel-card">
+            <div class="panel-card-header">
+                <div>
+                    <h2>Histórico de entregas</h2>
+                    <p>Últimas {{ detail.deliveries|length }} tarefas concluídas.</p>
+                </div>
+            </div>
+
+            {% if detail.deliveries %}
+            <ul class="panel-list">
+                {% for task in detail.deliveries %}
+                <li>
+                    <div class="panel-list-main">
+                        <strong>{{ task.title }}</strong>
+                        <small>{{ task.client_name }} · {{ task.task_type_label }} · {{ task.estimated_hours_label or "sem estimativa" }}</small>
+                    </div>
+                    <div class="panel-list-side">
+                        {% if task.on_time is none %}
+                            <span class="panel-muted">sem prazo</span>
+                        {% elif task.on_time %}
+                            <span class="panel-on-time"><i class="bi bi-check-circle"></i> No prazo</span>
+                        {% else %}
+                            <span class="panel-critical"><i class="bi bi-alarm"></i> Fora do prazo</span>
+                        {% endif %}
+                        <span class="panel-due">
+                            {{ task.completed_at.strftime("%d/%m/%Y") if task.completed_at else "–" }}
+                        </span>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="panel-empty">
+                <i class="bi bi-inbox"></i>
+                <p>Nenhuma tarefa concluída ainda.</p>
+            </div>
+            {% endif %}
+        </section>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+
+{% if detail %}
+<script type="application/json" id="gestorChartData">{{ detail.daily_load|tojson }}</script>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/task_charts.js') }}"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    PanelUI.initCustomPeriod("gestorPeriod", ".panel-custom-period");
+
+    const source = document.getElementById("gestorChartData");
+
+    if (source) {
+        PanelCharts.daily(
+            document.querySelector('[data-chart="daily"]'),
+            JSON.parse(source.textContent)
+        );
+    }
+
+});
+</script>
+
+{% endblock %}

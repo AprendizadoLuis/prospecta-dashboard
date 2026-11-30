@@ -1,0 +1,44 @@
+{# Abas de Configurações (admin e coordenador). "Usuários" só aparece
+   para o admin. #}
+
+<nav class="tasks-tabs" aria-label="Seções de configurações">
+
+    <a
+        href="{{ url_for('configuracoes') }}"
+        class="tasks-tab {% if active_tab == 'equipe' %}active{% endif %}"
+        {% if active_tab == 'equipe' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-sliders"></i>
+        Equipe e regras
+    </a>
+
+    <a
+        href="{{ url_for('fluxos_configuracoes') }}"
+        class="tasks-tab {% if active_tab == 'fluxos' %}active{% endif %}"
+        {% if active_tab == 'fluxos' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-kanban"></i>
+        Fluxos de Kanban
+    </a>
+
+    <a
+        href="{{ url_for('modelos_configuracoes') }}"
+        class="tasks-tab {% if active_tab == 'modelos' %}active{% endif %}"
+        {% if active_tab == 'modelos' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-collection"></i>
+        Modelos de tarefa
+    </a>
+
+    {% if is_admin %}
+    <a
+        href="{{ url_for('configuracoes_usuarios') }}"
+        class="tasks-tab {% if active_tab == 'usuarios' %}active{% endif %}"
+        {% if active_tab == 'usuarios' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-shield-lock"></i>
+        Usuários e permissões
+    </a>
+    {% endif %}
+
+</nav>

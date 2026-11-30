@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Aprovações | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/task_recurrences.css') }}">
+{% endblock %}
+
+{% block content %}
+
+{% macro approval_card(task, actions) %}
+<li class="recurrence-card approval-card">
+
+    <div class="recurrence-main">
+        <div class="recurrence-title">
+            <a href="{{ url_for('editar_tarefa', task_id=task.id, next=url_for('aprovacoes_tarefas')) }}">{{ task.title }}</a>
+        </div>
+
+        <div class="recurrence-meta">
+            <span><i class="bi bi-building" aria-hidden="true"></i> {{ task.client_name }}</span>
+            {% if task.stage_name %}
+            <span><i class="bi bi-signpost-split" aria-hidden="true"></i> {{ task.stage_name }}</span>
+            {% else %}
+            <span><i class="bi bi-person" aria-hidden="true"></i> {{ task.assignee_names }}</span>
+            {% endif %}
+            <span><i class="bi bi-patch-check" aria-hidden="true"></i> Aprovação de {{ task.approver_name or "quem aprova" }}</span>
+            <span><i class="bi bi-clock-history" aria-hidden="true"></i> Enviada em {{ task.updated_at.strftime("%d/%m às %H:%M") }}</span>
+        </div>
+
+        {% if task.description %}
+            <p class="approval-description">{{ task.description|plain_text|truncate(220) }}</p>
+        {% endif %}
+    </div>
+
+    <div class="recurrence-actions approval-actions">
+        {% if actions %}
+
+            <form method="POST" action="{{ url_for('aprovar_tarefa', task_id=task.id) }}">
+                <button type="submit" class="btn btn-sm btn-success">
+                    <i class="bi bi-check2-circle"></i>
+                    Aprovar
+                </button>
+            </form>
+
+            <details class="task-approval-reject">
+                <summary class="btn btn-sm btn-light">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                    Devolver
+                </summary>
+
+                <form method="POST" action="{{ url_for('devolver_tarefa', task_id=task.id) }}">
+                    <label for="reason-{{ task.id }}" class="form-label">O que precisa ser ajustado? *</label>
+                    <textarea id="reason-{{ task.id }}" name="reason" class="form-control" rows="3" maxlength="{{ max_rejection_length }}" required></textarea>
+                    <button type="submit" class="btn btn-sm btn-warning">Devolver para ajustes</button>
+                </form>
+            </details>
+
+        {% else %}
+
+            <a href="{{ url_for('editar_tarefa', task_id=task.id, next=url_for('aprovacoes_tarefas')) }}" class="btn btn-sm btn-light">
+                Abrir
+            </a>
+
+        {% endif %}
+    </div>
+
+</li>
+{% endmacro %}
+
+<div class="tasks-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+            <h1>Aprovações</h1>
+            <p>
+                Tarefas concluídas pelo responsável que só são finalizadas depois de aprovadas.
+            </p>
+        </div>
+    </div>
+
+    {% include "components/task_tabs.html" %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    <section class="approval-section" aria-labelledby="toApproveTitle">
+        <h2 id="toApproveTitle">
+            Aguardando a sua aprovação
+            <span class="approval-count">{{ to_approve|length }}</span>
+        </h2>
+
+        {% if to_approve %}
+            <ul class="recurrence-list">
+                {% for task in to_approve %}{{ approval_card(task, true) }}{% endfor %}
+            </ul>
+        {% else %}
+            <p class="approval-empty">Nada para aprovar agora.</p>
+        {% endif %}
+    </section>
+
+    <section class="approval-section" aria-labelledby="sentTitle">
+        <h2 id="sentTitle">
+            Suas tarefas aguardando aprovação
+            <span class="approval-count">{{ sent|length }}</span>
+        </h2>
+
+        {% if sent %}
+            <ul class="recurrence-list">
+                {% for task in sent %}{{ approval_card(task, false) }}{% endfor %}
+            </ul>
+        {% else %}
+            <p class="approval-empty">Nenhuma tarefa sua está esperando aprovação.</p>
+        {% endif %}
+    </section>
+
+</div>
+
+{% endblock %}

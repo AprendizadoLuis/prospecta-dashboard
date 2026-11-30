@@ -5,6 +5,138 @@
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/clients.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+
+<style>
+    /* ============================================================
+       FOTO DO CLIENTE
+       ============================================================ */
+
+    .client-photo-field {
+        grid-column: 1 / -1;
+    }
+
+    .client-photo-upload {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin-top: 8px;
+        padding: 16px;
+        border: 1px solid #dfe6f0;
+        border-radius: 12px;
+        background: #fafcff;
+    }
+
+    .client-photo-preview {
+        width: 76px;
+        height: 76px;
+        min-width: 76px;
+        border-radius: 50%;
+        overflow: hidden;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        background: #edf3ff;
+        border: 1px solid #d9e3f2;
+
+        color: #1769e0;
+        font-size: 24px;
+        font-weight: 700;
+    }
+
+    .client-photo-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .client-photo-info {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .client-photo-info strong {
+        color: #18345f;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .client-photo-info small {
+        color: #71809a;
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .client-photo-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 7px;
+    }
+
+    .client-photo-select {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+
+        padding: 8px 12px;
+
+        border: 1px solid #d5dfed;
+        border-radius: 8px;
+
+        background: #fff;
+        color: #174f9e;
+
+        font-size: 11px;
+        font-weight: 700;
+
+        cursor: pointer;
+        transition: all .2s ease;
+    }
+
+    .client-photo-select:hover {
+        border-color: #1769e0;
+        background: #f4f8ff;
+    }
+
+    .client-photo-remove {
+        display: none;
+        align-items: center;
+        gap: 6px;
+
+        padding: 8px 12px;
+
+        border: 1px solid #f0d2d2;
+        border-radius: 8px;
+
+        background: #fff;
+        color: #d64545;
+
+        font-size: 11px;
+        font-weight: 700;
+
+        cursor: pointer;
+    }
+
+    .client-photo-remove:hover {
+        background: #fff6f6;
+        border-color: #e8b5b5;
+    }
+
+    .client-photo-input {
+        display: none;
+    }
+
+    @media (max-width: 700px) {
+        .client-photo-upload {
+            align-items: flex-start;
+        }
+    }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -22,13 +154,17 @@
 
             <p>
                 {% if is_edit %}
-                    Atualize as informações e o responsável operacional deste cliente.
+                Atualize as informações e o responsável operacional deste cliente.
                 {% else %}
-                    Cadastre o cliente e defina o gestor responsável pelo projeto.
+                Cadastre o cliente e defina o gestor responsável pelo projeto.
                 {% endif %}
             </p>
         </div>
     </div>
+
+    {% if is_edit %}
+        {% include "components/client_tabs.html" %}
+    {% endif %}
 
     {% if error %}
     <div class="client-notice client-notice-error">
@@ -39,116 +175,238 @@
 
     {% if is_edit %}
 
-        {% if meta_message %}
-        <div class="client-notice client-notice-success">
-            <i class="bi bi-check-circle"></i>
-            {{ meta_message }}
+    {% if meta_message %}
+    <div class="client-notice client-notice-success">
+        <i class="bi bi-check-circle"></i>
+        {{ meta_message }}
+    </div>
+    {% endif %}
+
+    {% if meta_error %}
+    <div class="client-notice client-notice-error">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ meta_error }}
+    </div>
+    {% endif %}
+
+    {% if google_ads_message %}
+    <div class="client-notice client-notice-success">
+        <i class="bi bi-check-circle"></i>
+        {{ google_ads_message }}
+    </div>
+    {% endif %}
+
+    {% if google_ads_error %}
+    <div class="client-notice client-notice-error">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ google_ads_error }}
+    </div>
+    {% endif %}
+
+    <section class="panel client-meta-card">
+
+        <div class="client-meta-card-icon">
+            <i class="bi bi-meta"></i>
         </div>
-        {% endif %}
 
-        {% if meta_error %}
-        <div class="client-notice client-notice-error">
-            <i class="bi bi-exclamation-circle"></i>
-            {{ meta_error }}
+        <div class="client-meta-card-content">
+
+            <div class="panel-title">Meta Ads</div>
+
+            {% if meta_connection %}
+
+            <p>
+                Conectado como
+                <strong>
+                    {{ meta_connection.meta_user_name or 'usuário Meta' }}
+                </strong>.
+                Escolha as contas que devem fazer parte deste cliente.
+            </p>
+
+            <span class="client-status client-status-active">
+                <i class="bi bi-check-circle-fill"></i>
+                Conectada
+            </span>
+
+            {% else %}
+
+            <p>
+                Conecte a conta Meta do cliente para selecionar contas de
+                anúncio e trazer métricas para o Overview.
+            </p>
+
+            <span class="client-status client-status-draft">
+                <i class="bi bi-link-45deg"></i>
+                Não conectada
+            </span>
+
+            {% endif %}
+
         </div>
-        {% endif %}
 
-        <section class="panel client-meta-card">
+        <div class="client-meta-card-actions">
 
-            <div class="client-meta-card-icon">
+            {% if meta_connection %}
+
+            <a href="{{ url_for('selecionar_contas_meta', client_id=client.id) }}"
+                class="client-secondary-button">
+                Gerenciar contas
+            </a>
+
+            <a href="{{ url_for('conectar_meta_cliente', client_id=client.id) }}"
+                class="client-primary-button">
+                Reconectar
+            </a>
+
+            <form method="POST"
+                action="{{ url_for('desconectar_meta_cliente', client_id=client.id) }}"
+                onsubmit="return confirm('Desconectar a Meta Ads deste cliente?');">
+
+                <button type="submit"
+                    class="client-meta-disconnect"
+                    title="Desconectar Meta Ads"
+                    aria-label="Desconectar Meta Ads">
+
+                    <i class="bi bi-x-lg"></i>
+
+                </button>
+
+            </form>
+
+            {% else %}
+
+            <a href="{{ url_for('conectar_meta_cliente', client_id=client.id) }}"
+                class="client-primary-button">
+
                 <i class="bi bi-meta"></i>
-            </div>
+                Conectar Meta Ads
 
-            <div class="client-meta-card-content">
+            </a>
 
-                <div class="panel-title">Meta Ads</div>
+            {% endif %}
 
-                {% if meta_connection %}
+        </div>
 
-                <p>
-                    Conectado como
-                    <strong>
-                        {{ meta_connection.meta_user_name or 'usuário Meta' }}
-                    </strong>.
-                    Escolha as contas que devem fazer parte deste cliente.
-                </p>
+    </section>
 
-                <span class="client-status client-status-active">
-                    <i class="bi bi-check-circle-fill"></i>
-                    Conectada
-                </span>
+    <!-- GOOGLE ADS (mesmo cartão da Meta) -->
 
-                {% else %}
+    <section class="panel client-meta-card">
 
-                <p>
-                    Conecte a conta Meta do cliente para selecionar contas de
-                    anúncio e trazer métricas para o Overview.
-                </p>
+        <div class="client-meta-card-icon">
+            <i class="bi bi-google"></i>
+        </div>
 
-                <span class="client-status client-status-draft">
-                    <i class="bi bi-link-45deg"></i>
-                    Não conectada
-                </span>
+        <div class="client-meta-card-content">
 
-                {% endif %}
+            <div class="panel-title">Google Ads</div>
 
-            </div>
+            {% if google_ads_connection and google_ads_connection.status == 'revoked' %}
 
-            <div class="client-meta-card-actions">
+            <p>
+                O acesso de
+                <strong>{{ google_ads_connection.google_email or 'conta Google' }}</strong>
+                foi revogado ou expirou. Reconecte para voltar a trazer os
+                números para o Overview.
+            </p>
 
-                {% if meta_connection %}
+            <span class="client-status client-status-paused">
+                <i class="bi bi-exclamation-circle"></i>
+                Reconexão necessária
+            </span>
 
-                <a
-                    href="{{ url_for('selecionar_contas_meta', client_id=client.id) }}"
-                    class="client-secondary-button"
-                >
-                    Gerenciar contas
-                </a>
+            {% elif google_ads_connection %}
 
-                <a
-                    href="{{ url_for('conectar_meta_cliente', client_id=client.id) }}"
-                    class="client-primary-button"
-                >
-                    Reconectar
-                </a>
+            <p>
+                Conectado como
+                <strong>{{ google_ads_connection.google_email or 'conta Google' }}</strong>.
+                Escolha as contas de anúncio que devem fazer parte deste cliente.
+            </p>
 
-                <form
-                    method="POST"
-                    action="{{ url_for('desconectar_meta_cliente', client_id=client.id) }}"
-                    onsubmit="return confirm('Desconectar a Meta Ads deste cliente?');"
-                >
-                    <button
-                        type="submit"
-                        class="client-meta-disconnect"
-                        title="Desconectar Meta Ads"
-                        aria-label="Desconectar Meta Ads"
-                    >
-                        <i class="bi bi-x-lg"></i>
-                    </button>
-                </form>
+            <span class="client-status client-status-active">
+                <i class="bi bi-check-circle-fill"></i>
+                Conectada
+            </span>
 
-                {% else %}
+            {% else %}
 
-                <a
-                    href="{{ url_for('conectar_meta_cliente', client_id=client.id) }}"
-                    class="client-primary-button"
-                >
-                    <i class="bi bi-meta"></i>
-                    Conectar Meta Ads
-                </a>
+            <p>
+                Conecte uma conta Google da agência (@prospectaads.com.br)
+                com acesso ao Google Ads do cliente, de preferência a da
+                conta administradora (MCC), para trazer as métricas para
+                o Overview.
+            </p>
 
-                {% endif %}
+            <span class="client-status client-status-draft">
+                <i class="bi bi-link-45deg"></i>
+                Não conectada
+            </span>
 
-            </div>
+            {% endif %}
 
-        </section>
+        </div>
+
+        <div class="client-meta-card-actions">
+
+            {% if google_ads_connection %}
+
+            {% if google_ads_connection.status != 'revoked' %}
+            <a href="{{ url_for('selecionar_contas_google_ads', client_id=client.id) }}"
+                class="client-secondary-button">
+                Gerenciar contas
+            </a>
+            {% endif %}
+
+            <a href="{{ url_for('conectar_google_ads_cliente', client_id=client.id) }}"
+                class="client-primary-button">
+                Reconectar
+            </a>
+
+            <form method="POST"
+                action="{{ url_for('desconectar_google_ads_cliente', client_id=client.id) }}"
+                onsubmit="return confirm('Desconectar o Google Ads deste cliente?');">
+
+                <button type="submit"
+                    class="client-meta-disconnect"
+                    title="Desconectar Google Ads"
+                    aria-label="Desconectar Google Ads">
+
+                    <i class="bi bi-x-lg"></i>
+
+                </button>
+
+            </form>
+
+            {% else %}
+
+            <a href="{{ url_for('conectar_google_ads_cliente', client_id=client.id) }}"
+                class="client-primary-button">
+
+                <i class="bi bi-google"></i>
+                Conectar Google Ads
+
+            </a>
+
+            {% endif %}
+
+        </div>
+
+    </section>
 
     {% endif %}
 
-    <form method="POST" class="panel client-form">
+    <!-- ============================================================
+         FORMULÁRIO DO CLIENTE
+         ============================================================ -->
+
+    <form method="POST"
+        class="panel client-form"
+        id="clientForm">
 
         <div class="panel-header">
+
             <div>
+
                 <div class="panel-title">
                     Informações do cliente
                 </div>
@@ -156,14 +414,99 @@
                 <div class="panel-subtitle">
                     Os campos marcados com * são obrigatórios.
                 </div>
+
             </div>
+
         </div>
 
         <div class="client-form-body">
 
             <div class="client-form-grid">
 
+                <!-- ==================================================
+                     FOTO DO CLIENTE
+                     ================================================== -->
+
+                <div class="client-field client-photo-field">
+
+                    <span>Foto do cliente</span>
+
+                    <div class="client-photo-upload">
+
+                        <div class="client-photo-preview" id="clientPhotoPreview">
+
+                            {% if client.avatar_url %}
+
+                            <img
+                                src="{{ client.avatar_url }}"
+                                alt="{{ client.name or 'Foto do cliente' }}"
+                                id="clientPhotoImage">
+
+                            {% else %}
+
+                            <i class="bi bi-building" id="clientPhotoIcon"></i>
+
+                            {% endif %}
+
+                        </div>
+
+                        <div class="client-photo-info">
+
+                            <strong>
+                                Adicione uma foto ou logo do cliente
+                            </strong>
+
+                            <small>
+                                Recomendado: imagem quadrada. JPG, PNG ou WEBP, até 4 MB.
+                            </small>
+
+                            <div class="client-photo-actions">
+
+                                <label for="clientPhotoInput"
+                                    class="client-photo-select">
+
+                                    <i class="bi bi-camera"></i>
+                                    Escolher foto
+
+                                </label>
+
+                                <button
+                                    type="button"
+                                    id="clientPhotoRemove"
+                                    class="client-photo-remove">
+
+                                    <i class="bi bi-trash3"></i>
+                                    Remover
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <input
+                        type="file"
+                        id="clientPhotoInput"
+                        class="client-photo-input"
+                        accept="image/jpeg,image/png,image/webp">
+
+                    <input
+                        type="hidden"
+                        name="avatar_url"
+                        id="clientAvatarUrl"
+                        value="{{ client.avatar_url or '' }}">
+
+                </div>
+
+
+                <!-- ==================================================
+                     NOME
+                     ================================================== -->
+
                 <label class="client-field client-field-wide">
+
                     <span>Nome do cliente *</span>
 
                     <input
@@ -171,178 +514,423 @@
                         value="{{ client.name or '' }}"
                         required
                         autofocus
-                        placeholder="Ex.: Apollo Marketing"
-                    >
+                        placeholder="Ex.: Apollo Marketing">
+
                 </label>
 
+
+                <!-- ==================================================
+                     RAZÃO SOCIAL
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Razão social</span>
 
                     <input
                         name="legal_name"
                         value="{{ client.legal_name or '' }}"
-                        placeholder="Ex.: Apollo Marketing Ltda."
-                    >
+                        placeholder="Ex.: Apollo Marketing Ltda.">
+
                 </label>
 
+
+                <!-- ==================================================
+                     DOCUMENTO
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>CNPJ ou CPF</span>
 
                     <input
                         name="document"
                         value="{{ client.document or '' }}"
-                        placeholder="00.000.000/0001-00"
-                    >
+                        placeholder="00.000.000/0001-00">
+
                 </label>
 
+
+                <!-- ==================================================
+                     CONTATO
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Responsável pelo contato</span>
 
                     <input
                         name="contact_name"
                         value="{{ client.contact_name or '' }}"
-                        placeholder="Nome do contato do cliente"
-                    >
+                        placeholder="Nome do contato do cliente">
+
                 </label>
 
+
+                <!-- ==================================================
+                     E-MAIL
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>E-mail de contato</span>
 
                     <input
                         type="email"
                         name="contact_email"
                         value="{{ client.contact_email or '' }}"
-                        placeholder="contato@empresa.com"
-                    >
+                        placeholder="contato@empresa.com">
+
                 </label>
 
+
+                <!-- ==================================================
+                     TELEFONE
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Telefone</span>
 
                     <input
                         name="contact_phone"
                         value="{{ client.contact_phone or '' }}"
-                        placeholder="(00) 00000-0000"
-                    >
+                        placeholder="(00) 00000-0000">
+
                 </label>
 
+
+                <!-- ==================================================
+                     SITE
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Site</span>
 
                     <input
                         type="url"
                         name="website"
                         value="{{ client.website or '' }}"
-                        placeholder="https://empresa.com"
-                    >
+                        placeholder="https://empresa.com">
+
                 </label>
 
+
+                <!-- ==================================================
+                     SEGMENTO
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Segmento</span>
 
                     <input
                         name="segment"
                         value="{{ client.segment or '' }}"
-                        placeholder="Ex.: E-commerce"
-                    >
+                        placeholder="Ex.: E-commerce">
+
                 </label>
 
+
+                <!-- ==================================================
+                     GESTOR
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Gestor responsável</span>
 
                     <select name="responsible_user_id">
-                        <option value="">Sem gestor definido</option>
 
-                        {% for user in users %}
-                        <option
-                            value="{{ user.id }}"
-                            {% if client.responsible_user_id and client.responsible_user_id|string == user.id|string %}
-                                selected
-                            {% endif %}
-                        >
-                            {{ user.name }}
-                            {% if user.email %}
-                                · {{ user.email }}
-                            {% endif %}
+                        <option value="">
+                            Sem gestor definido
                         </option>
+
+                        {% for gestor in gestores %}
+
+                        <option
+                            value="{{ gestor.id }}"
+                            {% if client.responsible_user_id == gestor.id|string %}
+                            selected
+                            {% endif %}>
+
+                            {{ gestor.name }}
+
+                        </option>
+
                         {% endfor %}
+
                     </select>
 
-                    {% if not users %}
+                    {% if not gestores %}
+
                     <small style="display:block;margin-top:6px;">
                         Nenhum usuário ativo está disponível para atribuição.
                     </small>
+
                     {% endif %}
+
                 </label>
 
+
+                <!-- ==================================================
+                     STATUS
+                     ================================================== -->
+
                 <label class="client-field">
+
                     <span>Status</span>
 
                     <select name="status">
 
                         <option
                             value="draft"
-                            {% if client.status == 'draft' %}selected{% endif %}
-                        >
+                            {% if client.status == 'draft' %}selected{% endif %}>
                             Rascunho
                         </option>
 
                         <option
                             value="active"
-                            {% if client.status == 'active' %}selected{% endif %}
-                        >
+                            {% if client.status == 'active' %}selected{% endif %}>
                             Ativo
                         </option>
 
                         <option
                             value="paused"
-                            {% if client.status == 'paused' %}selected{% endif %}
-                        >
+                            {% if client.status == 'paused' %}selected{% endif %}>
                             Pausado
                         </option>
 
                         <option
                             value="archived"
-                            {% if client.status == 'archived' %}selected{% endif %}
-                        >
+                            {% if client.status == 'archived' %}selected{% endif %}>
                             Arquivado
                         </option>
 
                     </select>
+
                 </label>
 
+
+                <!-- ==================================================
+                     KPI DO CLIENTE
+                     Define como o cliente é avaliado no Overview.
+                     ================================================== -->
+
+                <label class="client-field">
+
+                    <span>KPI principal</span>
+
+                    <select name="kpi_type" id="clientKpiType">
+
+                        {% for value, kpi in kpi_types.items() %}
+
+                        <option
+                            value="{{ value }}"
+                            data-target-label="{{ kpi.target_label }}"
+                            {% if (client.kpi_type or 'conversations') == value %}selected{% endif %}>
+                            {{ kpi.label }}
+                        </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                    <small style="display:block;margin-top:6px;">
+                        É por este indicador que o cliente fica saudável,
+                        em atenção ou crítico no Overview.
+                    </small>
+
+                </label>
+
+
+                <label class="client-field">
+
+                    <span id="clientKpiTargetLabel">Meta do KPI</span>
+
+                    <input
+                        name="kpi_target"
+                        id="clientKpiTarget"
+                        inputmode="decimal"
+                        value="{{ client.kpi_target if client.kpi_target and client.kpi_target != 'invalid' else '' }}"
+                        placeholder="Opcional">
+
+                    <small style="display:block;margin-top:6px;">
+                        Sem meta, o cliente é comparado com a média dos
+                        clientes que usam o mesmo KPI.
+                    </small>
+
+                </label>
+
+
+                <!-- ==================================================
+                     INVESTIMENTO MENSAL
+                     Base da tela Pace de investimento. Vazio = o
+                     cliente não investe na plataforma.
+                     ================================================== -->
+
+                <label class="client-field">
+
+                    <span>Investimento mensal Meta (R$)</span>
+
+                    <input
+                        name="meta_monthly_budget"
+                        inputmode="decimal"
+                        value="{{ client.meta_monthly_budget|budget_input }}"
+                        placeholder="Ex.: 1.500,00">
+
+                    <small style="display:block;margin-top:6px;">
+                        Quanto o cliente investe por mês na Meta, somando
+                        todas as contas de anúncio dele.
+                    </small>
+
+                </label>
+
+
+                <label class="client-field">
+
+                    <span>Investimento mensal Google (R$)</span>
+
+                    <input
+                        name="google_monthly_budget"
+                        inputmode="decimal"
+                        value="{{ client.google_monthly_budget|budget_input }}"
+                        placeholder="Ex.: 2.000,00">
+
+                    <small style="display:block;margin-top:6px;">
+                        Deixe vazio se o cliente não investe no Google.
+                        O pace é acompanhado semana a semana.
+                    </small>
+
+                </label>
+
+
+                <!-- ==================================================
+                     PRODUTOS CONTRATADOS
+                     Cada produto marcado pode ter um responsável. Na
+                     gestão de tráfego, o responsável é o gestor acima.
+                     ================================================== -->
+
+                <fieldset class="client-field client-field-wide client-products" data-client-products>
+
+                    <legend>Produtos contratados</legend>
+
+                    {% if products %}
+
+                    <div class="client-product-list">
+
+                        {% for product in products %}
+                        {% set checked = product.id in selected_products %}
+
+                        <div class="client-product {% if checked %}is-checked{% endif %}" data-product>
+
+                            <label class="client-product-check">
+                                <input
+                                    type="checkbox"
+                                    name="product_{{ product.id }}"
+                                    value="1"
+                                    data-product-toggle
+                                    {% if checked %}checked{% endif %}>
+                                <strong>{{ product.name }}</strong>
+                            </label>
+
+                            <div class="client-product-responsible" data-product-responsible {% if not checked %}hidden{% endif %}>
+
+                                {% if product.uses_client_manager %}
+
+                                    <span class="client-product-manager">
+                                        <i class="bi bi-person-check" aria-hidden="true"></i>
+                                        Responsável: <b data-manager-name>gestor responsável</b>
+                                    </span>
+
+                                {% else %}
+
+                                    <label class="visually-hidden" for="productResponsible{{ loop.index }}">
+                                        Responsável por {{ product.name }}
+                                    </label>
+                                    <select
+                                        id="productResponsible{{ loop.index }}"
+                                        name="product_responsible_{{ product.id }}"
+                                        {% if not checked %}disabled{% endif %}>
+                                        <option value="">Sem responsável</option>
+                                        {% for gestor in gestores %}
+                                        <option
+                                            value="{{ gestor.id }}"
+                                            {% if selected_products.get(product.id) == gestor.id %}selected{% endif %}>
+                                            {{ gestor.name }}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+
+                                {% endif %}
+
+                            </div>
+
+                        </div>
+
+                        {% endfor %}
+
+                    </div>
+
+                    <small class="client-products-hint">
+                        Novos produtos são cadastrados em Configurações → Produtos.
+                    </small>
+
+                    {% else %}
+
+                    <small class="client-products-hint">
+                        Nenhum produto cadastrado. Cadastre em Configurações → Produtos.
+                    </small>
+
+                    {% endif %}
+
+                </fieldset>
+
+
+                <!-- ==================================================
+                     OBSERVAÇÕES
+                     ================================================== -->
+
                 <label class="client-field client-field-wide">
+
                     <span>Observações</span>
 
                     <textarea
                         name="notes"
                         rows="4"
-                        placeholder="Informações relevantes sobre o cliente."
-                    >{{ client.notes or '' }}</textarea>
+                        placeholder="Informações relevantes sobre o cliente.">{{ client.notes or '' }}</textarea>
+
                 </label>
 
             </div>
 
         </div>
 
+
+        <!-- ============================================================
+             AÇÕES
+             ============================================================ -->
+
         <div class="client-form-actions">
 
-            <a
-                href="{{ url_for('clientes') }}"
-                class="client-secondary-button"
-            >
+            <a href="{{ url_for('clientes') }}"
+                class="client-secondary-button">
+
                 Cancelar
+
             </a>
 
             <button
                 type="submit"
-                class="client-primary-button"
-            >
+                class="client-primary-button">
+
                 {% if is_edit %}
-                    Salvar alterações
+                Salvar alterações
                 {% else %}
-                    Criar cliente
+                Criar cliente
                 {% endif %}
+
             </button>
 
         </div>
@@ -350,4 +938,260 @@
     </form>
 
 </div>
+
+
+<!-- ================================================================
+     PRÉ-VISUALIZAÇÃO DA FOTO
+     ================================================================ -->
+
+<script>
+/* Produtos: o responsável aparece quando o produto é marcado. Na gestão
+   de tráfego ele mostra o gestor escolhido no campo "Gestor responsável". */
+document.addEventListener("DOMContentLoaded", function () {
+    const group = document.querySelector("[data-client-products]");
+
+    if (!group) {
+        return;
+    }
+
+    const managerSelect = document.querySelector('select[name="responsible_user_id"]');
+
+    function managerName() {
+        if (!managerSelect || !managerSelect.value) {
+            return "sem gestor definido";
+        }
+
+        return managerSelect.options[managerSelect.selectedIndex].textContent.trim();
+    }
+
+    function sync() {
+        group.querySelectorAll("[data-product]").forEach(function (row) {
+            const checked = row.querySelector("[data-product-toggle]").checked;
+            const responsible = row.querySelector("[data-product-responsible]");
+            const select = responsible.querySelector("select");
+            const name = responsible.querySelector("[data-manager-name]");
+
+            row.classList.toggle("is-checked", checked);
+            responsible.hidden = !checked;
+
+            if (select) {
+                select.disabled = !checked;
+            }
+
+            if (name) {
+                name.textContent = managerName();
+            }
+        });
+    }
+
+    group.addEventListener("change", sync);
+
+    if (managerSelect) {
+        managerSelect.addEventListener("change", sync);
+    }
+
+    sync();
+});
+</script>
+
+<script>
+/* O rótulo da meta acompanha o KPI escolhido (custo máximo ou ROAS mínimo). */
+document.addEventListener("DOMContentLoaded", function () {
+    const kpiType = document.getElementById("clientKpiType");
+    const targetLabel = document.getElementById("clientKpiTargetLabel");
+
+    if (!kpiType || !targetLabel) {
+        return;
+    }
+
+    function syncTargetLabel() {
+        const option = kpiType.options[kpiType.selectedIndex];
+
+        targetLabel.textContent = option.dataset.targetLabel;
+    }
+
+    kpiType.addEventListener("change", syncTargetLabel);
+
+    syncTargetLabel();
+});
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("clientForm");
+    const input = document.getElementById("clientPhotoInput");
+    const preview = document.getElementById("clientPhotoPreview");
+    const removeButton = document.getElementById("clientPhotoRemove");
+    const avatarUrlInput = document.getElementById("clientAvatarUrl");
+
+    if (!form || !input || !preview || !removeButton || !avatarUrlInput) {
+        return;
+    }
+
+    // Mesmo limite da rota de upload (a Vercel recusa acima de ~4,5 MB).
+    const MAX_FILE_SIZE = 4 * 1024 * 1024;
+    let submitting = false;
+
+    function showRemoveButton() {
+        removeButton.style.display = "inline-flex";
+    }
+
+    function hideRemoveButton() {
+        removeButton.style.display = "none";
+    }
+
+    function resetPreview() {
+        preview.innerHTML = `
+            <i class="bi bi-building" id="clientPhotoIcon"></i>
+        `;
+    }
+
+    input.addEventListener("change", function () {
+        const file = input.files && input.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+            alert("Selecione uma imagem JPG, PNG ou WEBP.");
+            input.value = "";
+            return;
+        }
+
+        if (file.size > MAX_FILE_SIZE) {
+            alert("A foto deve ter no máximo 4 MB.");
+            input.value = "";
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function (event) {
+            preview.innerHTML = "";
+
+            const image = document.createElement("img");
+            image.src = event.target.result;
+            image.alt = "Pré-visualização da foto do cliente";
+            image.id = "clientPhotoImage";
+
+            preview.appendChild(image);
+            showRemoveButton();
+        };
+
+        reader.readAsDataURL(file);
+    });
+
+    removeButton.addEventListener("click", function () {
+        input.value = "";
+        avatarUrlInput.value = "";
+        resetPreview();
+        hideRemoveButton();
+    });
+
+    /* Envia a foto para a rota do app, que a grava no Storage e
+       devolve a URL pública. No cadastro de um cliente novo ainda não
+       existe ID, então a rota sem ID é usada. */
+    const UPLOAD_URL = {% if is_edit %}"{{ url_for('upload_avatar', client_id=client.id) }}"{% else %}"{{ url_for('upload_avatar') }}"{% endif %};
+
+    async function uploadAvatar(file) {
+        const formData = new FormData();
+
+        formData.append("file", file);
+
+        const response = await fetch(UPLOAD_URL, {
+            method: "POST",
+            body: formData
+        });
+
+        let data = {};
+
+        try {
+            data = await response.json();
+        } catch (_) {
+            // Resposta sem JSON (ex.: arquivo recusado pelo servidor).
+        }
+
+        if (!response.ok || !data.ok) {
+            throw new Error(
+                data.error || "Não foi possível enviar a foto."
+            );
+        }
+
+        return data.public_url;
+    }
+
+    form.addEventListener("submit", async function (event) {
+        if (submitting) {
+            return;
+        }
+
+        const file = input.files && input.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (file.size > MAX_FILE_SIZE) {
+            alert("A foto deve ter no máximo 4 MB.");
+            return;
+        }
+
+        submitting = true;
+
+        const submitButton = form.querySelector(
+            'button[type="submit"]'
+        );
+
+        const originalText = submitButton
+            ? submitButton.innerHTML
+            : "";
+
+        if (submitButton) {
+            submitButton.disabled = true;
+            submitButton.innerHTML =
+                '<i class="bi bi-cloud-arrow-up"></i> Enviando foto...';
+        }
+
+        try {
+            const publicUrl = await uploadAvatar(file);
+
+            avatarUrlInput.value = publicUrl;
+
+            // A foto já está no Storage: o formulário envia só a URL.
+            form.submit();
+
+        } catch (error) {
+            console.error(error);
+
+            alert(
+                error.message ||
+                "Não foi possível enviar a foto. Tente novamente."
+            );
+
+            submitting = false;
+
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.innerHTML = originalText;
+            }
+        }
+    });
+
+    {% if client.avatar_url %}
+    showRemoveButton();
+    {% else %}
+    hideRemoveButton();
+    {% endif %}
+});
+</script>
+
 {% endblock %}

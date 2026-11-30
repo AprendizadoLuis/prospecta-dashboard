@@ -1,0 +1,263 @@
+{# Base das telas de acesso: painel institucional à esquerda e o
+   formulário à direita. Login, cadastro e nova senha estendem esta. #}
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Prospecte OS{% endblock %}</title>
+
+    <link
+        rel="icon"
+        type="image/jpeg"
+        href="{{ url_for('static', filename='css/776497226_18110382185469531_4503861412306176123_n.jpg') }}"
+    >
+
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    >
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+
+</head>
+
+<body class="auth-page">
+
+    <div class="auth-layout">
+
+        <!-- =====================================================
+             PAINEL INSTITUCIONAL
+        ====================================================== -->
+
+        <aside class="auth-brand">
+
+            <div class="auth-brand-content">
+
+                <img
+                    class="auth-brand-logo"
+                    src="{{ url_for('static', filename='css/prospecte-logo.png') }}"
+                    alt="Prospecte OS"
+                >
+
+                <p class="auth-brand-eyebrow">Gestão que gera resultados</p>
+
+                <h2 class="auth-brand-title">
+                    Organize, acompanhe<br>
+                    e escale <span>seus projetos.</span>
+                </h2>
+
+                <p class="auth-brand-text">
+                    O Prospecte OS centraliza clientes, tarefas, campanhas e
+                    resultados em um só lugar, para sua equipe ter mais foco
+                    e produtividade.
+                </p>
+
+                <ul class="auth-benefits">
+
+                    <li>
+                        <span class="auth-benefit-icon"><i class="bi bi-people-fill"></i></span>
+                        <div>
+                            <strong>Clientes centralizados</strong>
+                            <span>Todas as informações em um só lugar.</span>
+                        </div>
+                    </li>
+
+                    <li>
+                        <span class="auth-benefit-icon"><i class="bi bi-check2-square"></i></span>
+                        <div>
+                            <strong>Tarefas e prazos</strong>
+                            <span>Mais organização e menos retrabalho.</span>
+                        </div>
+                    </li>
+
+                    <li>
+                        <span class="auth-benefit-icon"><i class="bi bi-bar-chart-fill"></i></span>
+                        <div>
+                            <strong>Resultados em tempo real</strong>
+                            <span>Acompanhe o que realmente importa.</span>
+                        </div>
+                    </li>
+
+                </ul>
+
+            </div>
+
+
+            {# Prévia ilustrativa do sistema. É decorativa: usa só a
+               estrutura das telas, sem nomes nem números, para nada ser
+               lido como dado real. #}
+            <div class="auth-preview" aria-hidden="true">
+
+                <div class="auth-preview-window">
+
+                    <div class="auth-preview-sidebar">
+
+                        <img
+                            src="{{ url_for('static', filename='css/prospecte-logo.png') }}"
+                            alt=""
+                        >
+
+                        <span><i class="bi bi-grid-1x2-fill"></i> Overview</span>
+                        <span><i class="bi bi-people-fill"></i> Clientes</span>
+                        <span class="active"><i class="bi bi-check2-square"></i> Tarefas</span>
+                        <span><i class="bi bi-bar-chart-fill"></i> Relatórios</span>
+                        <span><i class="bi bi-calendar3"></i> Agenda</span>
+
+                    </div>
+
+                    <div class="auth-preview-main">
+
+                        <div class="auth-preview-heading">
+                            <strong>Visão geral</strong>
+                            <span>Acompanhe seus principais indicadores</span>
+                        </div>
+
+                        <div class="auth-preview-kpis">
+                            <div><i class="bi bi-people"></i><span>Clientes</span><b></b></div>
+                            <div><i class="bi bi-check2-square"></i><span>Tarefas</span><b></b></div>
+                            <div><i class="bi bi-megaphone"></i><span>Campanhas</span><b></b></div>
+                            <div><i class="bi bi-check-circle"></i><span>Concluídas</span><b></b></div>
+                        </div>
+
+                        <div class="auth-preview-panels">
+
+                            <div class="auth-preview-panel">
+                                <strong>Tarefas recentes</strong>
+                                <p><i></i><b></b><em class="tone-red"></em></p>
+                                <p><i></i><b class="short"></b><em class="tone-amber"></em></p>
+                                <p><i></i><b></b><em class="tone-green"></em></p>
+                            </div>
+
+                            <div class="auth-preview-panel">
+                                <strong>Clientes</strong>
+                                <p><i></i><b class="short"></b></p>
+                                <p><i></i><b></b></p>
+                                <p><i></i><b class="short"></b></p>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </aside>
+
+
+        <!-- =====================================================
+             FORMULÁRIO
+        ====================================================== -->
+
+        <main class="auth-main">
+
+            <div class="auth-card">
+
+                <img
+                    class="auth-card-logo"
+                    src="{{ url_for('static', filename='css/ProspecteLogoPreta.png') }}"
+                    alt="Prospecte OS"
+                >
+
+                {% block card %}{% endblock %}
+
+            </div>
+
+        </main>
+
+    </div>
+
+
+    <script>
+
+    document.addEventListener("DOMContentLoaded", function () {
+
+        /* Mostrar e ocultar a senha. */
+
+        document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
+
+            const input = document.getElementById(button.dataset.togglePassword);
+            const icon = button.querySelector("i");
+
+            button.addEventListener("click", function () {
+
+                const show = input.type === "password";
+
+                input.type = show ? "text" : "password";
+
+                icon.className = show ? "bi bi-eye" : "bi bi-eye-slash";
+
+                button.setAttribute("aria-pressed", show ? "true" : "false");
+                button.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+
+            });
+
+        });
+
+
+        /* Envio: mostra o carregamento e impede o envio em dobro. */
+
+        document.querySelectorAll("form[data-auth-form]").forEach(function (form) {
+
+            let sending = false;
+
+            form.addEventListener("submit", function (event) {
+
+                if (sending) {
+                    event.preventDefault();
+                    return;
+                }
+
+                /* Confirmação de senha: avisa antes de ir ao servidor. */
+                const password = form.querySelector('[name="password"]');
+                const confirmation = form.querySelector('[name="confirm_password"]');
+
+                if (confirmation) {
+                    confirmation.setCustomValidity(
+                        password.value !== confirmation.value
+                            ? "As senhas não coincidem."
+                            : ""
+                    );
+
+                    if (!form.reportValidity()) {
+                        event.preventDefault();
+                        return;
+                    }
+                }
+
+                sending = true;
+
+                const button = form.querySelector('button[type="submit"]');
+
+                button.disabled = true;
+                button.classList.add("is-loading");
+                button.querySelector("span").textContent = button.dataset.loading;
+
+            });
+
+            /* Corrigiu a confirmação: some o aviso. */
+            const confirmation = form.querySelector('[name="confirm_password"]');
+
+            if (confirmation) {
+                confirmation.addEventListener("input", function () {
+                    confirmation.setCustomValidity("");
+                });
+            }
+
+        });
+
+        {% block auth_script %}{% endblock %}
+
+    });
+
+    </script>
+
+</body>
+
+</html>

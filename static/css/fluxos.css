@@ -1,0 +1,284 @@
+/* ============================================================
+   CONFIGURAÇÕES > FLUXOS DE KANBAN
+   ============================================================ */
+
+.flows-section {
+    margin-bottom: 28px;
+}
+
+.flows-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.flows-section-head h2 {
+    margin: 0 0 2px;
+    color: #14284b;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.flows-section-head p {
+    margin: 0;
+    color: #66758e;
+    font-size: 14px;
+}
+
+.flows-list {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+
+.flows-card {
+    padding: 14px 16px;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.flows-card.is-archived {
+    opacity: .65;
+}
+
+.flows-board-form,
+.flows-template {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.flows-board-main {
+    flex: 1 1 380px;
+    min-width: 0;
+}
+
+.flows-board-name {
+    max-width: 360px;
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+
+.flows-template h3,
+.flows-new-board h3 {
+    margin: 0 0 6px;
+    color: #14284b;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.flows-stages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+    color: #8b98ae;
+    font-size: 11px;
+}
+
+.flows-stage {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2f8;
+    color: #40516f;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.flows-stage-approval { background: #fff3df; color: #8a5100; }
+.flows-stage-final { background: #e8f7ef; color: #1b7048; }
+.flows-stage.is-optional { border: 1px dashed #b5c3d9; }
+
+.flows-template-stages {
+    margin: 0 0 4px;
+    color: #40516f;
+    font-size: 13px;
+}
+
+.flows-badge {
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #eef2f8;
+    color: #52627f;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.flows-board-fields {
+    display: grid;
+    gap: 6px;
+    min-width: 230px;
+}
+
+.flows-board-fields .form-label {
+    margin: 0;
+    font-size: 12px;
+}
+
+.flows-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: #40516f;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.flows-template-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.flows-template-actions form {
+    margin: 0;
+}
+
+.flows-new-board-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
+    align-items: end;
+    gap: 10px;
+}
+
+.flows-new-board-fields label {
+    margin: 0;
+}
+
+/* Editor de template */
+
+.flows-back {
+    display: inline-flex;
+}
+
+.flows-template-form {
+    max-width: 1100px;
+    padding: 20px 22px;
+}
+
+.flows-template-name {
+    max-width: 420px;
+    margin-bottom: 16px;
+}
+
+.flows-field {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    margin: 0;
+}
+
+.flows-field > span {
+    color: #66758e;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+
+.flows-field[hidden] {
+    display: none;
+}
+
+.flows-stage-rows {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+
+.flows-stage-row {
+    display: grid;
+    grid-template-columns: 18px minmax(140px, 1.4fr) minmax(110px, .9fr) minmax(150px, 1.1fr) minmax(140px, 1fr) 80px auto auto;
+    align-items: end;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #e4eaf4;
+    border-radius: 12px;
+    background: #f8fafd;
+}
+
+.flows-stage-row.is-final {
+    grid-template-columns: 18px minmax(140px, 300px) 1fr;
+    background: #f3fbf6;
+}
+
+.flows-stage-handle {
+    align-self: center;
+    color: #b5c3d9;
+}
+
+.flows-final-note {
+    align-self: center;
+    margin: 0;
+    color: #1b7048;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.flows-field-optional {
+    align-self: center;
+}
+
+.flows-row-actions {
+    display: flex;
+    gap: 4px;
+}
+
+@media (max-width: 1000px) {
+    .flows-stage-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .flows-stage-handle {
+        display: none;
+    }
+
+    .flows-field-name {
+        grid-column: 1 / -1;
+    }
+
+    .flows-stage-row.is-final {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .flows-new-board-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.flows-back {
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 18px;
+    color: #66758e;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.flows-back:hover {
+    color: #1769e0;
+}
+
+.flows-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #edf1f7;
+}

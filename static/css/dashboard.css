@@ -232,6 +232,232 @@
     font-size: 12px;
 }
 
+/* Idade dos dados da Meta e botão de atualização */
+
+.overview-page .overview-sync {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-bottom: 14px;
+    color: #6d7f9f;
+    font-size: 12px;
+}
+
+.overview-page .overview-sync-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.overview-page .overview-sync-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #d8e2f0;
+    border-radius: 8px;
+    background: #fff;
+    color: #1769ff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.overview-page .overview-sync-button:hover:not(:disabled) {
+    border-color: #1769ff;
+    background: #f3f7ff;
+}
+
+.overview-page .overview-sync-button:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.overview-page .overview-sync.is-syncing .overview-sync-button i {
+    animation: overview-sync-spin 1s linear infinite;
+}
+
+@keyframes overview-sync-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .overview-page .overview-sync.is-syncing .overview-sync-button i {
+        animation: none;
+    }
+}
+
+/* Abas por plataforma: Meta Ads | Google Ads */
+
+.overview-page .overview-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #e4eaf4;
+}
+
+.overview-page .overview-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    color: #66758e;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.overview-page .overview-tab:hover {
+    color: #1769e0;
+}
+
+.overview-page .overview-tab.active {
+    border-bottom-color: #1769e0;
+    color: #1769e0;
+}
+
+/* Aba sem nenhuma conta conectada */
+
+.overview-page .overview-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 44px 20px;
+    text-align: center;
+}
+
+.overview-page .overview-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: #f3f7ff;
+    color: #1769ff;
+    font-size: 22px;
+}
+
+.overview-page .overview-empty h2 {
+    margin: 6px 0 0;
+    color: #102653;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.overview-page .overview-empty p {
+    max-width: 460px;
+    margin: 0 0 8px;
+    color: #6d7890;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.overview-page .overview-empty .overview-sync-button {
+    text-decoration: none;
+}
+
+/* Conta cuja última sincronização falhou (o motivo fica na dica) */
+
+.overview-page .account-sync-error {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+    color: #c0392b;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: help;
+}
+
+/* Detalhar: campanhas da conta logo abaixo da linha dela */
+
+.overview-page .campaigns-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 3px 9px;
+    border: 1px solid #dfe5ef;
+    border-radius: 20px;
+    background: #fff;
+    color: #146ef5;
+    font-size: 9px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.overview-page .campaigns-toggle:hover {
+    border-color: #c4d6f7;
+    background: #f3f7ff;
+}
+
+.overview-page .campaigns-toggle:focus-visible {
+    outline: 2px solid #146ef5;
+    outline-offset: 2px;
+}
+
+.overview-page .campaigns-toggle:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.overview-page .campaigns-toggle i {
+    font-size: 8px;
+    transition: transform 0.2s ease;
+}
+
+.overview-page .client-row.is-expanded .campaigns-toggle i {
+    transform: rotate(180deg);
+}
+
+.overview-page .campaign-row td {
+    height: 54px;
+    background: #f8fafd;
+}
+
+.overview-page .campaign-row:hover td {
+    background: #f3f6fb;
+}
+
+/* Alinhada com o nome do cliente (avatar de 34px + espaço). */
+.overview-page .campaign {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 18px;
+}
+
+.overview-page .campaign-icon {
+    color: #b4bdcb;
+    font-size: 12px;
+}
+
+.overview-page .campaign-name {
+    max-width: 260px;
+    overflow: hidden;
+    color: #24365c;
+    font-weight: 700;
+    text-overflow: ellipsis;
+}
+
+.overview-page .campaign-message td {
+    height: 44px;
+    padding-left: 70px;
+    color: #6d7890;
+}
+
+.overview-page .campaign-message-error td {
+    color: #c0392b;
+    font-weight: 700;
+}
+
 /* ============================================================
    KPIs
    ============================================================ */
@@ -510,6 +736,135 @@
 
 .overview-page .columns-menu.open { display: block; }
 
+/* Menu de colunas com busca e grupos (métricas extras da Meta) */
+
+.overview-page .columns-menu {
+    width: 290px;
+}
+
+.overview-page .columns-search {
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 7px 10px;
+    border: 1px solid #dfe6f0;
+    border-radius: 8px;
+    outline: none;
+    color: #243352;
+    font-family: inherit;
+    font-size: 12px;
+}
+
+.overview-page .columns-search:focus {
+    border-color: #1683ff;
+    box-shadow: 0 0 0 3px rgba(22,131,255,.08);
+}
+
+.overview-page .columns-menu-list {
+    max-height: 340px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.overview-page .columns-menu-group {
+    margin-top: 8px;
+    padding: 8px 6px 4px;
+    border-top: 1px solid #edf0f5;
+    color: #8993a8;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.overview-page .column-option[hidden],
+.overview-page .columns-menu-group[hidden] {
+    display: none;
+}
+
+.overview-page .column-option {
+    overflow-wrap: anywhere;
+}
+
+.overview-page .columns-menu-empty {
+    margin: 0;
+    padding: 12px 6px;
+    color: #8993a8;
+    font-size: 12px;
+}
+
+/* Bolinha "rodou ontem": verde = gastou, amarelo = não rodou */
+
+.overview-page .ran-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
+.overview-page .ran-dot-yes {
+    background: #1f9d55;
+    box-shadow: 0 0 0 3px rgba(31, 157, 85, .16);
+}
+
+.overview-page .ran-dot-no {
+    background: #f2b600;
+    box-shadow: 0 0 0 3px rgba(242, 182, 0, .22);
+}
+
+/* Coluna "Saldo da conta" */
+
+.overview-page .balance-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.overview-page .balance-cell .metric-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.overview-page .balance-hint {
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.overview-page .balance-critical .metric-main,
+.overview-page .balance-critical .balance-hint {
+    color: #c63745;
+}
+
+.overview-page .balance-warning .metric-main,
+.overview-page .balance-warning .balance-hint {
+    color: #b66b00;
+}
+
+.overview-page .balance-none .metric-main {
+    color: #8993a8;
+    font-weight: 500;
+}
+
+/* Coluna "KPI do cliente": nome do indicador, valor e referência */
+
+.overview-page .kpi-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.overview-page .kpi-cell-label,
+.overview-page .kpi-cell-reference {
+    color: #8993a8;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 .overview-page .columns-menu-title {
     padding: 4px 6px 8px;
     color: #53617a;
@@ -582,6 +937,15 @@
 .overview-page th.sortable { cursor: pointer; user-select: none; }
 .overview-page th.sortable:hover { color: #146ef5; }
 
+/* O Overview desenha a seta de ordenação aqui (::after). A seta
+   genérica de components.css (::before) é desligada para não aparecer
+   duas vezes no título da coluna. */
+.overview-page .sort-icon::before,
+.overview-page th.sort-asc .sort-icon::before,
+.overview-page th.sort-desc .sort-icon::before {
+    content: none;
+}
+
 .overview-page .sort-icon::after {
     content: "↕";
     margin-left: 4px;
@@ -612,6 +976,14 @@
     color: #fff;
     font-size: 10px;
     font-weight: 800;
+    overflow: hidden;
+}
+
+.overview-page .avatar img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
 }
 
 .overview-page .client-name {
@@ -826,6 +1198,38 @@
     display: none;
 }
 
+/* Botão "Copiar relatório" (um único cliente selecionado) */
+
+.overview-page .selection-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border: 1px solid #cfe0fb;
+    border-radius: 7px;
+    background: #fff;
+    color: #146ef5;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.overview-page .selection-copy[hidden] {
+    display: none;
+}
+
+.overview-page .selection-copy:hover {
+    border-color: #146ef5;
+    background: #f3f7ff;
+}
+
+.overview-page .selection-copy.is-copied {
+    border-color: #b9e3cb;
+    background: #e8f7ef;
+    color: #21845a;
+}
+
 @media (max-width: 900px) {
     .overview-page .overview-selection-summary {
         order: 3;
@@ -865,4 +1269,57 @@
     .overview-page .overview-date-box input[type="date"] { flex: 1; min-width: 120px; }
     .overview-page .overview-period-context { padding-bottom: 0; }
     .overview-page .summary-items { gap: 25px; }
+}
+
+/* ============================================================
+   FILTRO DE GESTOR
+   ============================================================ */
+
+.overview-page .overview-filter {
+    width: 155px;
+    height: 36px;
+
+    padding: 0 34px 0 11px;
+
+    border: 1px solid #dce4ef;
+    border-radius: 9px;
+
+    background-color: #fff;
+    color: #24375e;
+
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+
+    outline: none;
+    cursor: pointer;
+
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2360708a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        background-color 0.2s ease;
+}
+
+.overview-page .overview-filter:hover {
+    border-color: #b9c8df;
+    background-color: #fbfcff;
+}
+
+.overview-page .overview-filter:focus {
+    border-color: #8fb7f8;
+    box-shadow: 0 0 0 3px #edf4ff;
+}
+
+.overview-page .overview-filter option {
+    background: #fff;
+    color: #24375e;
+    font-size: 11px;
 }

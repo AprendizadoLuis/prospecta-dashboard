@@ -1,0 +1,518 @@
+{% extends "base.html" %}
+
+{% block title %}Log de otimizações | {{ client.name }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/painel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/cliente_log.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page panel-page log-page">
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
+
+        <div>
+            <span class="page-eyebrow">CLIENTE</span>
+
+            <h1>{{ client.name }}</h1>
+
+            <p>
+                O que foi mudado nas contas de anúncio, quando e por quê.
+            </p>
+        </div>
+
+        <a
+            href="{{ url_for('cliente_log', client_id=client.id, novo=1, **filter_query) }}"
+            class="btn btn-primary tasks-new-button"
+        >
+            <i class="bi bi-plus-lg"></i>
+            Registrar mudança
+        </a>
+
+    </div>
+
+    {% include "components/client_tabs.html" %}
+
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+
+    <!-- FILTROS -->
+    <form method="GET" action="{{ url_for('cliente_log', client_id=client.id) }}" class="tasks-filters panel-filters">
+
+        <div class="tasks-filter-group">
+            <label for="logCategory">Categoria</label>
+            <select id="logCategory" name="categoria" class="form-select">
+                <option value="">Todas</option>
+                {% for key, category in categories.items() %}
+                    <option value="{{ key }}" {% if filters.category == key %}selected{% endif %}>{{ category.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="logAuthor">Autor</label>
+            <select id="logAuthor" name="autor" class="form-select">
+                <option value="">Todos</option>
+                {% for author in authors %}
+                    <option value="{{ author.id }}" {% if filters.author_id == author.id %}selected{% endif %}>{{ author.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="logSince">De</label>
+            <input type="date" id="logSince" name="de" class="form-select" value="{{ filters.since.isoformat() if filters.since else '' }}">
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="logUntil">Até</label>
+            <input type="date" id="logUntil" name="ate" class="form-select" value="{{ filters.until.isoformat() if filters.until else '' }}">
+        </div>
+
+        <div class="panel-filter-actions">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-funnel"></i>
+                Aplicar
+            </button>
+            <a href="{{ url_for('cliente_log', client_id=client.id) }}" class="btn btn-light">Limpar</a>
+        </div>
+
+    </form>
+
+
+    <!-- LINHA DO TEMPO -->
+    {% if day_groups %}
+
+        <p class="panel-scope">
+            <i class="bi bi-journal-text"></i>
+            <strong>{{ total_logs }}</strong>
+            {{ "registro" if total_logs == 1 else "registros" }}{% if has_filters %} com os filtros escolhidos{% endif %},
+            do mais recente para o mais antigo.
+        </p>
+
+        {% for group in day_groups %}
+
+        <section class="log-day">
+
+            <h2 class="log-day-title">
+                {{ group.day.strftime("%d/%m/%Y") }}
+                <span>{{ group.logs|length }} {{ "mudança" if group.logs|length == 1 else "mudanças" }}</span>
+            </h2>
+
+            <ol class="log-list">
+
+                {% for log in group.logs %}
+
+                <li class="log-item" id="log-{{ log.id }}">
+
+                    <span
+                        class="log-icon"
+                        style="background: {{ log.category_color }}"
+                        aria-hidden="true"
+                    >
+                        <i class="bi {{ log.category_icon }}"></i>
+                    </span>
+
+                    <div class="log-body">
+
+                        <div class="log-head">
+
+                            <span class="log-category">{{ log.category_label }}</span>
+
+                            <span class="log-time">{{ log.occurred_at.strftime("%H:%M") }}</span>
+
+                            {% if log.client_visible %}
+                                <span class="log-tag log-tag-visible" title="Marcado como visível ao cliente">
+                                    <i class="bi bi-eye"></i>
+                                    Visível ao cliente
+                                </span>
+                            {% endif %}
+
+                            {% if log.source != "manual" %}
+                                <span class="log-tag">{{ log.source_label }}</span>
+                            {% endif %}
+
+                        </div>
+
+                        <h3>{{ log.change_summary }}</h3>
+
+                        {% if log.before_value or log.after_value %}
+                            <p class="log-change">
+                                <span>{{ log.before_value or "–" }}</span>
+                                <i class="bi bi-arrow-right" aria-label="para"></i>
+                                <strong>{{ log.after_value or "–" }}</strong>
+                            </p>
+                        {% endif %}
+
+                        {% if log.hypothesis %}
+                            {# Em uma linha só: o texto preserva as quebras digitadas
+                               (white-space: pre-wrap), então a indentação do
+                               template apareceria na tela. #}
+                            <p class="log-hypothesis"><strong>Hipótese:</strong> {{ log.hypothesis }}</p>
+                        {% endif %}
+
+                        <p class="log-meta">
+
+                            <span><i class="bi bi-person"></i> {{ log.author_name }}</span>
+
+                            <span>
+                                <i class="bi bi-layers"></i>
+                                {{ log.level_label }}{% if log.entity_name %}: {{ log.entity_name }}{% endif %}
+                            </span>
+
+                            {% if log.ad_account_id %}
+                                <span>
+                                    <i class="bi bi-meta"></i>
+                                    {{ log.ad_account_name or log.ad_account_id }}
+                                </span>
+                            {% endif %}
+
+                            {% if log.task_id %}
+                                <a href="{{ url_for('editar_tarefa', task_id=log.task_id) }}">
+                                    <i class="bi bi-check2-square"></i>
+                                    {{ log.task_title or "Tarefa de origem" }}
+                                </a>
+                            {% endif %}
+
+                        </p>
+
+                    </div>
+
+                    <div class="log-actions">
+
+                        <a
+                            href="{{ url_for('cliente_log', client_id=client.id, editar=log.id, **filter_query) }}"
+                            class="btn btn-sm btn-light"
+                            title="Editar registro"
+                            aria-label="Editar registro"
+                        >
+                            <i class="bi bi-pencil"></i>
+                        </a>
+
+                        <form
+                            method="POST"
+                            action="{{ url_for('excluir_log_otimizacao', client_id=client.id, log_id=log.id, **filter_query) }}"
+                            onsubmit="return confirm('Excluir este registro do log? Esta ação não poderá ser desfeita.');"
+                        >
+                            <button
+                                type="submit"
+                                class="btn btn-sm btn-light text-danger"
+                                title="Excluir registro"
+                                aria-label="Excluir registro"
+                            >
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+
+                    </div>
+
+                </li>
+
+                {% endfor %}
+
+            </ol>
+
+        </section>
+
+        {% endfor %}
+
+    {% elif not error %}
+
+        <div class="tasks-empty">
+
+            <div class="tasks-empty-icon">
+                <i class="bi bi-journal-text"></i>
+            </div>
+
+            {% if has_filters %}
+                <h3>Nenhum registro com esses filtros</h3>
+                <p>Ajuste a categoria, o autor ou o período.</p>
+                <a href="{{ url_for('cliente_log', client_id=client.id) }}" class="btn btn-primary">Limpar filtros</a>
+            {% else %}
+                <h3>Nenhuma mudança registrada ainda</h3>
+                <p>Registre a primeira otimização para ela aparecer aqui e no gráfico do relatório.</p>
+                <a href="{{ url_for('cliente_log', client_id=client.id, novo=1) }}" class="btn btn-primary">
+                    <i class="bi bi-plus-lg"></i>
+                    Registrar mudança
+                </a>
+            {% endif %}
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- ============================================================
+     MODAL: REGISTRAR / EDITAR MUDANÇA
+     ============================================================ -->
+
+<div
+    class="modal fade"
+    id="logModal"
+    tabindex="-1"
+    aria-labelledby="logModalLabel"
+    aria-hidden="true"
+    {% if form_mode %}data-open="true"{% endif %}
+>
+
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+
+        <div class="modal-content log-modal">
+
+            <form
+                method="POST"
+                action="{% if form_mode == 'edit' %}{{ url_for('editar_log_otimizacao', client_id=client.id, log_id=editing_id, **filter_query) }}{% else %}{{ url_for('cliente_log', client_id=client.id, **filter_query) }}{% endif %}"
+            >
+
+                <div class="modal-header">
+
+                    <div>
+                        <span class="page-eyebrow">LOG DE OTIMIZAÇÕES</span>
+
+                        <h2 class="modal-title" id="logModalLabel">
+                            {{ "Editar registro" if form_mode == "edit" else "Registrar mudança" }}
+                        </h2>
+                    </div>
+
+                    <a
+                        href="{{ url_for('cliente_log', client_id=client.id, **filter_query) }}"
+                        class="btn-close"
+                        aria-label="Fechar"
+                    ></a>
+
+                </div>
+
+
+                <div class="modal-body">
+
+                    {% if form_error %}
+                        <div class="tasks-notice tasks-notice-error" role="alert">
+                            <i class="bi bi-exclamation-circle"></i>
+                            {{ form_error }}
+                        </div>
+                    {% endif %}
+
+                    {% if form.task_id %}
+                        <input type="hidden" name="task_id" value="{{ form.task_id }}">
+
+                        {% if form.task_title %}
+                            <p class="log-origin">
+                                <i class="bi bi-check2-square"></i>
+                                Tarefa de origem: <strong>{{ form.task_title }}</strong>
+                            </p>
+                        {% endif %}
+                    {% endif %}
+
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label for="logFormClient" class="form-label">Cliente</label>
+                            <input type="text" id="logFormClient" class="form-control" value="{{ client.name }}" disabled>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="logFormAccount" class="form-label">Conta de anúncio</label>
+                            <select id="logFormAccount" name="ad_account_id" class="form-select">
+                                <option value="">{{ "Todas as contas / não se aplica" if accounts else "Cliente sem conta conectada" }}</option>
+                                {% for account in accounts %}
+                                    <option value="{{ account.id }}" {% if form.ad_account_id == account.id %}selected{% endif %}>
+                                        {{ account.name }}
+                                    </option>
+                                {% endfor %}
+                                {# Conta de um registro antigo que saiu da seleção do cliente. #}
+                                {% if form.ad_account_id and form.ad_account_id not in accounts|map(attribute="id")|list %}
+                                    <option value="{{ form.ad_account_id }}" selected>{{ form.ad_account_id }}</option>
+                                {% endif %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="logFormDate" class="form-label">Data e hora *</label>
+                            <input
+                                type="datetime-local"
+                                id="logFormDate"
+                                name="occurred_at"
+                                class="form-control"
+                                value="{{ form.occurred_at_input }}"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="logFormCategory" class="form-label">Categoria *</label>
+                            <select
+                                id="logFormCategory"
+                                name="category"
+                                class="form-select"
+                                data-hypothesis-required="{{ hypothesis_required|join(',') }}"
+                                required
+                            >
+                                <option value="">Selecione</option>
+                                {% for key, category in categories.items() %}
+                                    <option value="{{ key }}" {% if form.category == key %}selected{% endif %}>{{ category.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="logFormLevel" class="form-label">Nível</label>
+                            <select id="logFormLevel" name="level" class="form-select">
+                                {% for key, label in levels.items() %}
+                                    <option value="{{ key }}" {% if form.level == key %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label for="logFormEntity" class="form-label">Nome da campanha, conjunto ou anúncio</label>
+                            <input
+                                type="text"
+                                id="logFormEntity"
+                                name="entity_name"
+                                class="form-control"
+                                maxlength="200"
+                                value="{{ form.entity_name or '' }}"
+                                placeholder="Opcional. Ex.: [Conversas] Público frio"
+                            >
+                        </div>
+
+                        <div class="col-12">
+                            <label for="logFormSummary" class="form-label">O que mudou *</label>
+                            <input
+                                type="text"
+                                id="logFormSummary"
+                                name="change_summary"
+                                class="form-control"
+                                maxlength="200"
+                                value="{{ form.change_summary or '' }}"
+                                placeholder="Ex.: Aumentei o orçamento diário da campanha de conversas"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="logFormBefore" class="form-label">Antes</label>
+                            <input type="text" id="logFormBefore" name="before_value" class="form-control" maxlength="200" value="{{ form.before_value or '' }}" placeholder="Opcional. Ex.: R$ 50,00/dia">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="logFormAfter" class="form-label">Depois</label>
+                            <input type="text" id="logFormAfter" name="after_value" class="form-control" maxlength="200" value="{{ form.after_value or '' }}" placeholder="Opcional. Ex.: R$ 80,00/dia">
+                        </div>
+
+                        <div class="col-12">
+                            <label for="logFormHypothesis" class="form-label">
+                                Hipótese
+                                <span id="logFormHypothesisMark" hidden>*</span>
+                            </label>
+                            <textarea
+                                id="logFormHypothesis"
+                                name="hypothesis"
+                                class="form-control"
+                                rows="3"
+                                maxlength="1000"
+                                placeholder="Por que você fez essa mudança? O que espera que aconteça?"
+                            >{{ form.hypothesis or '' }}</textarea>
+                            <div class="form-text" id="logFormHypothesisHelp">
+                                Obrigatória em mudanças de orçamento, público e criativo.
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="log-toggle">
+                                <input type="checkbox" name="client_visible" value="1" {% if form.client_visible %}checked{% endif %}>
+                                <span>
+                                    <strong>Visível ao cliente</strong>
+                                    <small>Marca o registro para aparecer em uma futura versão do relatório para o cliente.</small>
+                                </span>
+                            </label>
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <div class="modal-footer">
+
+                    <a href="{{ url_for('cliente_log', client_id=client.id, **filter_query) }}" class="btn btn-light">
+                        Cancelar
+                    </a>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i>
+                        {{ "Salvar alterações" if form_mode == "edit" else "Registrar" }}
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    /* A hipótese é obrigatória só em algumas categorias. O servidor
+       valida de novo; aqui é para avisar antes de enviar. */
+
+    const category = document.getElementById("logFormCategory");
+    const hypothesis = document.getElementById("logFormHypothesis");
+    const mark = document.getElementById("logFormHypothesisMark");
+
+    function syncHypothesis() {
+        const required = category.dataset.hypothesisRequired
+            .split(",")
+            .includes(category.value);
+
+        hypothesis.required = required;
+        mark.hidden = !required;
+    }
+
+    category.addEventListener("change", syncHypothesis);
+
+    syncHypothesis();
+
+
+    /* O formulário abre sozinho quando a página foi pedida para
+       registrar, editar ou corrigir um erro de validação. */
+
+    const modal = document.getElementById("logModal");
+
+    if (modal.dataset.open === "true") {
+        new bootstrap.Modal(modal, { backdrop: "static" }).show();
+    }
+
+});
+
+</script>
+
+{% endblock %}

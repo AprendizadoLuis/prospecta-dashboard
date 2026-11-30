@@ -1,0 +1,125 @@
+{# Campanhas de uma conta da aba Meta (botão "Detalhar" do Overview).
+   As células seguem a mesma ordem e o mesmo formato da linha da conta
+   em index.html; as colunas extras são as que a tabela está mostrando,
+   na ordem dela. #}
+{% for campaign in campaigns %}
+{% set status = campaign.kpi.status %}
+<tr class="campaign-row">
+
+    <td class="selection-column"></td>
+
+    <!-- CAMPANHA -->
+
+    <td>
+        <div class="campaign">
+            <i class="bi bi-arrow-return-right campaign-icon" aria-hidden="true"></i>
+            <div>
+                <div class="campaign-name" title="{{ campaign.name }}">{{ campaign.name }}</div>
+                {% if campaign.objective %}
+                <div class="account-id">{{ campaign.objective }}</div>
+                {% endif %}
+            </div>
+        </div>
+    </td>
+
+    <!-- STATUS -->
+
+    <td>
+        <span class="status {{ status.class }}">
+            {{ '●' if status.class == 'healthy' else '!' }}
+            {{ status.label }}
+        </span>
+    </td>
+
+    <!-- KPI DO CLIENTE -->
+
+    <td
+        data-column="kpi"
+        class="{% if status.class == 'critical' %}metric-danger{% elif status.class == 'healthy' %}metric-good{% endif %}"
+    >
+        <div class="kpi-cell">
+            <span class="kpi-cell-label">{{ campaign.kpi.label }}</span>
+            <div class="metric-main">{{ campaign.kpi.text }}</div>
+            {% if campaign.kpi.reference %}
+            <span
+                class="kpi-cell-reference"
+                title="{{ 'Meta definida no cadastro do cliente' if campaign.kpi.has_target else 'Média das campanhas desta conta no período' }}"
+            >
+                {{ 'meta' if campaign.kpi.has_target else 'média da conta' }}
+                {{ campaign.kpi.reference_text }}
+            </span>
+            {% endif %}
+        </div>
+    </td>
+
+    <!-- SALDO DA CONTA (é da conta, não da campanha) -->
+
+    <td data-column="balance">–</td>
+
+    <!-- VALOR GASTO -->
+
+    <td>
+        <div class="metric-main">R$ {{ "%.2f"|format(campaign.spend) }}</div>
+    </td>
+
+    <!-- CONVERSAS -->
+
+    <td data-column="conversations">
+        <div class="metric-main">{{ "{:,.0f}".format(campaign.conversations).replace(",", ".") }}</div>
+    </td>
+
+    <!-- CUSTO -->
+
+    <td
+        data-column="cost_per_conversation"
+        class="{% if campaign.kpi.type == 'conversations' %}{% if status.class == 'critical' %}metric-danger{% elif status.class == 'healthy' %}metric-good{% endif %}{% endif %}"
+    >
+        <div class="metric-main">R$ {{ "%.2f"|format(campaign.cost_per_conversation) }}</div>
+    </td>
+
+    <!-- IMPRESSÕES -->
+
+    <td data-column="impressions">{{ "{:,.0f}".format(campaign.impressions).replace(",", ".") }}</td>
+
+    <!-- ALCANCE -->
+
+    <td data-column="reach">{{ "{:,.0f}".format(campaign.reach).replace(",", ".") }}</td>
+
+    <!-- CLIQUES -->
+
+    <td data-column="link_clicks">{{ "{:,.0f}".format(campaign.link_clicks).replace(",", ".") }}</td>
+
+    <!-- CTR (comparado com a média da conta) -->
+
+    <td
+        data-column="ctr"
+        class="{% if campaign.ctr < average_ctr * 0.75 %}metric-danger{% elif campaign.ctr >= average_ctr %}metric-good{% endif %}"
+    >
+        {{ "%.2f"|format(campaign.ctr) }}%
+    </td>
+
+    <!-- CPM (comparado com a média da conta) -->
+
+    <td
+        data-column="cpm"
+        class="{% if campaign.cpm > average_cpm * 1.30 %}metric-danger{% elif campaign.cpm <= average_cpm %}metric-good{% endif %}"
+    >
+        R$ {{ "%.2f"|format(campaign.cpm) }}
+    </td>
+
+    <!-- MÉTRICAS EXTRAS -->
+
+    {% for column in columns %}
+    <td data-column="{{ column.key }}">{{ campaign.extra[column.key].text }}</td>
+    {% endfor %}
+
+    <!-- ALERTA -->
+
+    <td>
+        <span class="alert">
+            {% if status.class == "critical" %}⚠{% elif status.class == "warning" %}!{% else %}✓{% endif %}
+        </span>
+    </td>
+
+</tr>
+{% endfor %}

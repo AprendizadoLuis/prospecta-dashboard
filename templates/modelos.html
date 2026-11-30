@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Modelos de tarefa | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/configuracoes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fluxos.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page settings-page flows-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+            <h1>Configurações</h1>
+            <p>Um modelo cria um conjunto de tarefas de uma vez (ex.: o onboarding de um cliente), com etapas, responsáveis, prazos D+n, checklist e estimativa.</p>
+        </div>
+    </div>
+
+    {% include "components/settings_tabs.html" %}
+
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    <section class="flows-section" aria-labelledby="modelsTitle">
+
+        <div class="flows-section-head">
+            <div>
+                <h2 id="modelsTitle">Modelos de tarefa</h2>
+                <p>Qualquer pessoa da equipe inicia um modelo pela tela de Tarefas ("Usar modelo"). Editar um modelo não muda as tarefas já criadas.</p>
+            </div>
+            <a href="{{ url_for('novo_modelo_tarefa') }}" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i>
+                Novo modelo
+            </a>
+        </div>
+
+        {% if models %}
+        <ul class="flows-list">
+            {% for model in models %}
+            <li class="flows-card flows-template {{ 'is-archived' if model.is_archived }}">
+                <div class="flows-board-main">
+                    <h3>
+                        {{ model.name }}
+                        {% if model.is_archived %}<span class="flows-badge">Arquivado</span>{% endif %}
+                    </h3>
+                    {% if model.description %}<p class="flows-template-stages">{{ model.description }}</p>{% endif %}
+                    <small class="text-muted">
+                        {{ model.item_count }} tarefa{{ "s" if model.item_count != 1 }} ·
+                        usado {{ model.run_count }} vez{{ "es" if model.run_count != 1 }}
+                    </small>
+                </div>
+
+                <div class="flows-template-actions">
+                    {% if not model.is_archived %}
+                    <a href="{{ url_for('iniciar_modelo_tarefa', modelo=model.id) }}" class="btn btn-light btn-sm">
+                        <i class="bi bi-play"></i>
+                        Usar
+                    </a>
+                    {% endif %}
+                    <a href="{{ url_for('editar_modelo_tarefa', model_id=model.id) }}" class="btn btn-light btn-sm">
+                        <i class="bi bi-pencil"></i>
+                        Editar
+                    </a>
+                    <form method="POST" action="{{ url_for('duplicar_modelo_tarefa', model_id=model.id) }}">
+                        <button type="submit" class="btn btn-light btn-sm">
+                            <i class="bi bi-copy"></i>
+                            Duplicar
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ url_for('arquivar_modelo_tarefa', model_id=model.id) }}">
+                        <button type="submit" class="btn btn-light btn-sm">
+                            {{ "Reativar" if model.is_archived else "Arquivar" }}
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ url_for('excluir_modelo_tarefa', model_id=model.id) }}" onsubmit="return confirm('Excluir o modelo {{ model.name }}? As tarefas já criadas com ele continuam.');">
+                        <button type="submit" class="btn btn-light btn-sm text-danger" aria-label="Excluir {{ model.name }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+            <p class="text-muted">Nenhum modelo ainda.</p>
+        {% endif %}
+
+    </section>
+
+</div>
+
+{% endblock %}

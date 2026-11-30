@@ -1,0 +1,106 @@
+{% extends "auth_base.html" %}
+
+{% block title %}Nova senha | Prospecte OS{% endblock %}
+
+{% block card %}
+
+{% if invalid %}
+
+<div class="auth-card-header">
+    <h1>Link inválido ou vencido</h1>
+    <p>
+        Este link de nova senha já foi usado ou passou das 24 horas de validade.
+    </p>
+</div>
+
+<a href="{{ url_for('esqueci_senha') }}" class="auth-button auth-button-link">
+    <span>Pedir um novo link</span>
+</a>
+
+<p class="auth-footer">
+    <a href="{{ url_for('login') }}">Voltar para o login</a>
+</p>
+
+{% else %}
+
+<div class="auth-card-header">
+    <h1>Crie uma nova senha</h1>
+    <p>Conta de <strong>{{ user.email }}</strong>.</p>
+</div>
+
+{% if error %}
+    <div class="auth-notice auth-notice-error" role="alert">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ error }}
+    </div>
+{% endif %}
+
+<form method="POST" data-auth-form>
+
+    <div class="auth-field">
+
+        <label for="password">Nova senha</label>
+
+        <div class="auth-input">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Mínimo de {{ min_password_length }} caracteres"
+                required
+                autofocus
+                minlength="{{ min_password_length }}"
+                autocomplete="new-password"
+            >
+            <button
+                type="button"
+                class="auth-input-toggle"
+                data-toggle-password="password"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+            >
+                <i class="bi bi-eye-slash"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <div class="auth-field">
+
+        <label for="confirm_password">Confirmar nova senha</label>
+
+        <div class="auth-input">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input
+                type="password"
+                id="confirm_password"
+                name="confirm_password"
+                placeholder="Digite a senha novamente"
+                required
+                minlength="{{ min_password_length }}"
+                autocomplete="new-password"
+            >
+            <button
+                type="button"
+                class="auth-input-toggle"
+                data-toggle-password="confirm_password"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+            >
+                <i class="bi bi-eye-slash"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <button type="submit" class="auth-button" data-loading="Salvando...">
+        <span>Salvar nova senha</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+    </button>
+
+</form>
+
+{% endif %}
+
+{% endblock %}

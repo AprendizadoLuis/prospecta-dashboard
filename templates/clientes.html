@@ -8,24 +8,44 @@
 {% endblock %}
 
 {% block content %}
-<div class="clients-page">
+
+{% set status_labels = {
+    'draft': 'Rascunho',
+    'active': 'Ativo',
+    'paused': 'Pausado',
+    'archived': 'Arquivado'
+} %}
+
+{% set meta_labels = {
+    'connected': 'Meta conectada',
+    'pending': 'Meta pendente',
+    'error': 'Meta com erro',
+    'revoked': 'Meta revogada',
+    'not_connected': 'Meta não conectada'
+} %}
+
+<div class="clients-page" id="clientsPage" data-current-user="{{ current_user_id or '' }}">
+
+    <!-- =====================================================
+         TOPO
+    ====================================================== -->
 
     <div class="topbar">
+
         <div class="title">
             <h1>Clientes</h1>
             <p>
-                Gerencie os clientes e os gestores responsáveis por cada projeto.
+                Gerencie os clientes, os produtos contratados e quem é responsável por cada um.
             </p>
         </div>
 
-        <a
-            href="{{ url_for('novo_cliente') }}"
-            class="client-primary-button"
-        >
+        <a href="{{ url_for('novo_cliente') }}" class="client-primary-button">
             <i class="bi bi-plus-lg"></i>
             Novo cliente
         </a>
+
     </div>
+
 
     {% if message %}
     <div class="client-notice client-notice-success">
@@ -41,253 +61,221 @@
     </div>
     {% endif %}
 
-    <section class="panel clients-panel">
 
-        <div class="panel-header">
+    {% if clients %}
 
-            <div>
-                <div class="panel-title">
-                    Base de clientes
+    <!-- =====================================================
+         FILTROS (static/js/clients.js)
+    ====================================================== -->
+
+    <div class="clients-filters" role="search">
+
+        <label class="clients-filter clients-search">
+            <span>Buscar</span>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" id="clientSearch" placeholder="Nome, segmento ou contato" autocomplete="off">
+        </label>
+
+        <label class="clients-filter">
+            <span>Responsável</span>
+            <select id="clientPersonFilter">
+                <option value="">Todos</option>
+                {% for user in users %}
+                    <option value="{{ user.id }}">{{ user.name }}</option>
+                {% endfor %}
+                <option value="none">Sem gestor</option>
+            </select>
+        </label>
+
+        <label class="clients-filter">
+            <span>Produto</span>
+            <select id="clientProductFilter">
+                <option value="">Todos</option>
+                {% for product in products %}
+                    <option value="{{ product.id }}">{{ product.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label class="clients-filter">
+            <span>Status</span>
+            <select id="clientStatusFilter">
+                <option value="">Todos</option>
+                {% for value, label in status_labels.items() %}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <button type="button" class="clients-mine" id="clientMine" aria-pressed="false" {% if not current_user_id %}hidden{% endif %}>
+            <i class="bi bi-person-check" aria-hidden="true"></i>
+            Meus clientes
+        </button>
+
+    </div>
+
+    <div class="clients-summary">
+        <span><strong id="clientVisibleCount">{{ clients|length }}</strong> de {{ clients|length }} cliente{% if clients|length != 1 %}s{% endif %}</span>
+        <button type="button" class="clients-clear" id="clientClearFilters" hidden>Limpar filtros</button>
+    </div>
+
+
+    <!-- =====================================================
+         CARDS
+    ====================================================== -->
+
+    <div class="clients-grid" id="clientGrid">
+
+        {% for client in clients %}
+
+        {# Quem aparece no card: o gestor e o responsável de cada produto.
+           data-assignments liga produto e pessoa para o filtro combinado. #}
+        {% set people = [client.responsible_user_id] + client.products|map(attribute='responsible_user_id')|list %}
+
+        <article
+            class="client-card"
+            data-status="{{ client.status }}"
+            data-manager="{{ client.responsible_user_id or 'none' }}"
+            data-people=" {{ people|select|join(' ') }} "
+            data-products=" {{ client.products|map(attribute='id')|join(' ') }} "
+            data-assignments=" {% for product in client.products %}{{ product.id }}:{{ product.responsible_user_id or '' }} {% endfor %}"
+            data-search="{{ (client.name ~ ' ' ~ (client.legal_name or '') ~ ' ' ~ (client.segment or '') ~ ' ' ~ (client.contact_name or '') ~ ' ' ~ (client.contact_email or ''))|lower }}"
+        >
+
+            <a href="{{ url_for('editar_cliente', client_id=client.id) }}" class="client-card-main" aria-label="Editar {{ client.name }}">
+
+                <div class="client-card-head">
+
+                    {% if client.avatar_url %}
+                        <img src="{{ client.avatar_url }}" alt="" class="clients-avatar clients-avatar-image" loading="lazy">
+                    {% else %}
+                        <span class="clients-avatar" aria-hidden="true">{{ client.name[0]|upper }}</span>
+                    {% endif %}
+
+                    <span class="client-card-name">
+                        <strong>{{ client.name }}</strong>
+                        <small>{{ client.segment or client.contact_name or "Sem segmento" }}</small>
+                    </span>
+
                 </div>
 
-                <div class="panel-subtitle">
-                    Vincule cada cliente a um gestor para organizar as tarefas por responsável.
+                <div class="client-card-tags">
+                    <span class="client-status client-status-{{ client.status }}">
+                        {{ status_labels.get(client.status, client.status) }}
+                    </span>
+                    <span class="client-meta client-meta-{{ client.meta_connection_status }}">
+                        <i class="bi {% if client.meta_connection_status == 'connected' %}bi-check-circle-fill{% else %}bi-link-45deg{% endif %}" aria-hidden="true"></i>
+                        {{ meta_labels.get(client.meta_connection_status, "Meta") }}
+                    </span>
                 </div>
-            </div>
 
-            <span class="client-count">
-                {{ clients|length }}
-                cliente{% if clients|length != 1 %}s{% endif %}
-            </span>
+                <ul class="client-card-people">
 
-        </div>
+                    <li>
+                        <span class="client-card-role"><i class="bi bi-person-badge" aria-hidden="true"></i> Gestor</span>
+                        {% if client.responsible_name %}
+                            <span class="client-card-person">{{ client.responsible_name }}</span>
+                        {% else %}
+                            <span class="client-card-person is-missing">Sem gestor</span>
+                        {% endif %}
+                    </li>
 
-        {% if clients %}
-
-        <div class="table-wrapper">
-
-            <table class="clients-table">
-
-                <thead>
-                    <tr>
-                        <th>Cliente</th>
-                        <th>Gestor</th>
-                        <th>Contato</th>
-                        <th>Status</th>
-                        <th>Meta Ads</th>
-                        <th class="client-actions-heading">Ações</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    {% for client in clients %}
-
-                    <tr>
-
-                        <!-- CLIENTE -->
-                        <td>
-                            <div class="clients-identity">
-
-                                {% if client.avatar_url %}
-
-                                <img
-                                    src="{{ client.avatar_url }}"
-                                    alt="{{ client.name }}"
-                                    class="clients-avatar clients-avatar-image"
-                                >
-
-                                {% else %}
-
-                                <span class="clients-avatar">
-                                    {{ client.name[0]|upper }}
-                                </span>
-
-                                {% endif %}
-
-                                <span>
-                                    <strong>{{ client.name }}</strong>
-
-                                    {% if client.segment %}
-                                    <small>{{ client.segment }}</small>
-                                    {% endif %}
-                                </span>
-
-                            </div>
-                        </td>
-
-                        <!-- GESTOR -->
-                        <td>
-
-                            {% if client.responsible_name %}
-
-                            <div class="clients-identity">
-
-                                <span class="clients-avatar">
-                                    {{ client.responsible_name[0]|upper }}
-                                </span>
-
-                                <span>
-                                    <strong>{{ client.responsible_name }}</strong>
-                                    <small>Gestor</small>
-                                </span>
-
-                            </div>
-
-                            {% elif client.responsible_user_id %}
-
-                            <span class="client-empty">
-                                Usuário vinculado
-                            </span>
-
-                            {% else %}
-
-                            <span class="client-empty">
-                                Sem gestor
-                            </span>
-
-                            {% endif %}
-
-                        </td>
-
-                        <!-- CONTATO -->
-                        <td>
-
-                            {% if client.contact_name %}
-                            <strong>{{ client.contact_name }}</strong>
-                            {% endif %}
-
-                            {% if client.contact_email %}
-                            <small>{{ client.contact_email }}</small>
-                            {% endif %}
-
-                            {% if not client.contact_name and not client.contact_email %}
-
-                            <span class="client-empty">
-                                Não informado
-                            </span>
-
-                            {% endif %}
-
-                        </td>
-
-                        <!-- STATUS -->
-                        <td>
-
-                            <span class="client-status client-status-{{ client.status }}">
-
-                                {{
-                                    {
-                                        'draft': 'Rascunho',
-                                        'active': 'Ativo',
-                                        'paused': 'Pausado',
-                                        'archived': 'Arquivado'
-                                    }[client.status]
-                                }}
-
-                            </span>
-
-                        </td>
-
-                        <!-- META ADS -->
-                        <td>
-
-                            <span class="client-meta client-meta-{{ client.meta_connection_status }}">
-
-                                <i class="bi
-                                    {% if client.meta_connection_status == 'connected' %}
-                                        bi-check-circle-fill
-                                    {% else %}
-                                        bi-link-45deg
-                                    {% endif %}
-                                "></i>
-
-                                {{
-                                    {
-                                        'connected': 'Conectada',
-                                        'pending': 'Pendente',
-                                        'error': 'Com erro',
-                                        'revoked': 'Revogada',
-                                        'not_connected': 'Não conectada'
-                                    }[client.meta_connection_status]
-                                }}
-
-                            </span>
-
-                        </td>
-
-                        <!-- AÇÕES -->
-                        <td>
-
-                            <div class="client-row-actions">
-
-                                <a
-                                    href="{{ url_for('editar_cliente', client_id=client.id) }}"
-                                    class="client-icon-button"
-                                    title="Editar cliente"
-                                    aria-label="Editar {{ client.name }}"
-                                >
-                                    <i class="bi bi-pencil-square"></i>
-                                </a>
-
-                                <form
-                                    method="POST"
-                                    action="{{ url_for('excluir_cliente', client_id=client.id) }}"
-                                    onsubmit="return confirm('Remover o cliente {{ client.name|e }}? Esta ação não pode ser desfeita.');"
-                                >
-
-                                    <button
-                                        type="submit"
-                                        class="client-icon-button client-delete-button"
-                                        title="Remover cliente"
-                                        aria-label="Remover {{ client.name }}"
-                                    >
-                                        <i class="bi bi-trash3"></i>
-                                    </button>
-
-                                </form>
-
-                            </div>
-
-                        </td>
-
-                    </tr>
-
+                    {% for product in client.products if not product.uses_client_manager %}
+                    <li>
+                        <span class="client-card-role"><i class="bi bi-box-seam" aria-hidden="true"></i> {{ product.name }}</span>
+                        {% if product.responsible_name %}
+                            <span class="client-card-person">{{ product.responsible_name }}</span>
+                        {% else %}
+                            <span class="client-card-person is-missing">Sem responsável</span>
+                        {% endif %}
+                    </li>
                     {% endfor %}
 
-                </tbody>
+                </ul>
 
-            </table>
+                <div class="client-card-tags">
+                    {% for product in client.products %}
+                        <span class="client-product-chip">{{ product.name }}</span>
+                    {% else %}
+                        <span class="client-card-noproducts">Nenhum produto cadastrado</span>
+                    {% endfor %}
+                </div>
 
-        </div>
-
-        {% else %}
-
-        <!-- ESTADO VAZIO -->
-        <div class="clients-empty">
-
-            <span class="clients-empty-icon">
-                <i class="bi bi-people"></i>
-            </span>
-
-            <h2>Nenhum cliente cadastrado</h2>
-
-            <p>
-                Cadastre o primeiro cliente e defina o gestor responsável.
-            </p>
-
-            <a
-                href="{{ url_for('novo_cliente') }}"
-                class="client-primary-button"
-            >
-                Cadastrar cliente
             </a>
 
-        </div>
+            <div class="client-card-actions">
 
-        {% endif %}
+                <a href="{{ url_for('editar_cliente', client_id=client.id) }}" class="client-card-action">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                    Editar
+                </a>
 
-    </section>
+                <a href="{{ url_for('relatorio_cliente', client_id=client.id) }}" class="client-card-action">
+                    <i class="bi bi-bar-chart" aria-hidden="true"></i>
+                    Relatório
+                </a>
+
+                <a href="{{ url_for('cliente_log', client_id=client.id) }}" class="client-card-action">
+                    <i class="bi bi-journal-text" aria-hidden="true"></i>
+                    Log
+                </a>
+
+                <form
+                    method="POST"
+                    action="{{ url_for('excluir_cliente', client_id=client.id) }}"
+                    class="client-card-delete"
+                    {% set delete_question = "Remover o cliente " ~ client.name ~ "?" ~ (" As " ~ client.task_count ~ " tarefa(s) dele também serão excluídas." if client.task_count else "") ~ " Esta ação não pode ser desfeita." %}
+                    onsubmit="return confirm({{ delete_question|tojson|forceescape }});"
+                >
+                    <button
+                        type="submit"
+                        class="client-icon-button client-delete-button"
+                        title="Remover cliente"
+                        aria-label="Remover {{ client.name }}"
+                    >
+                        <i class="bi bi-trash3"></i>
+                    </button>
+                </form>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    <div class="clients-empty clients-no-results" id="clientNoResults" hidden>
+        <span class="clients-empty-icon"><i class="bi bi-search"></i></span>
+        <h2>Nenhum cliente encontrado</h2>
+        <p>Ajuste a busca ou os filtros para ver outros clientes.</p>
+    </div>
+
+    {% else %}
+
+    <div class="clients-empty">
+
+        <span class="clients-empty-icon">
+            <i class="bi bi-people"></i>
+        </span>
+
+        <h2>Nenhum cliente cadastrado</h2>
+
+        <p>Cadastre o primeiro cliente e defina o gestor responsável.</p>
+
+        <a href="{{ url_for('novo_cliente') }}" class="client-primary-button">
+            Cadastrar cliente
+        </a>
+
+    </div>
+
+    {% endif %}
 
 </div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/clients.js') }}"></script>
 {% endblock %}

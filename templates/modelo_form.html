@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Editar modelo" if model.id else "Novo modelo" }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/configuracoes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fluxos.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/modelos.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page settings-page flows-page">
+
+    <a href="{{ url_for('modelos_configuracoes') }}" class="flows-back">
+        <i class="bi bi-arrow-left"></i>
+        Voltar aos modelos
+    </a>
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">MODELOS DE TAREFA</span>
+            <h1>{{ "Editar modelo" if model.id else "Novo modelo" }}</h1>
+            <p>Cada tarefa do modelo é criada com o board, as etapas e os responsáveis padrão abaixo. O prazo D+n conta dias úteis a partir do início escolhido ao usar o modelo.</p>
+        </div>
+    </div>
+
+    <form method="POST" class="flows-card flows-template-form model-form" data-model-form>
+
+        {% if error %}
+            <div class="tasks-notice tasks-notice-error" role="alert">
+                <i class="bi bi-exclamation-circle"></i>
+                {{ error }}
+            </div>
+        {% endif %}
+
+        <div class="model-head">
+            <label class="flows-field flows-template-name">
+                <span>Nome do modelo</span>
+                <input type="text" name="name" class="form-control" value="{{ model.name }}" maxlength="80" required placeholder="Ex.: Onboarding de cliente">
+            </label>
+
+            <label class="flows-field">
+                <span>Descrição (opcional)</span>
+                <input type="text" name="description" class="form-control" value="{{ model.description or '' }}" maxlength="500" placeholder="Para que serve o modelo">
+            </label>
+        </div>
+
+        <ol class="model-items" data-model-items aria-label="Tarefas do modelo"></ol>
+
+        <button type="button" class="btn btn-light" data-add-item>
+            <i class="bi bi-plus-lg"></i>
+            Adicionar tarefa
+        </button>
+
+        <input type="hidden" name="items_json" data-items-json>
+
+        <div class="flows-actions">
+            <a href="{{ url_for('modelos_configuracoes') }}" class="btn btn-light">Cancelar</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg"></i>
+                Salvar modelo
+            </button>
+        </div>
+
+    </form>
+
+</div>
+
+<script type="application/json" id="modelEditorData">{{ editor_data|tojson }}</script>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/task_model_editor.js') }}"></script>
+{% endblock %}

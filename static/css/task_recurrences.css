@@ -1,0 +1,228 @@
+/* ============================================================
+   TAREFAS RECORRENTES
+   ============================================================ */
+
+.recurrence-list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.recurrence-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 20px;
+    padding: 18px 20px;
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.recurrence-card.is-paused {
+    background: #fafbfd;
+}
+
+.recurrence-card.is-paused .recurrence-title a,
+.recurrence-card.is-paused .recurrence-schedule strong {
+    color: #8a97ad;
+}
+
+.recurrence-main {
+    min-width: 0;
+}
+
+.recurrence-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.recurrence-title a {
+    color: #102b63;
+    font-size: 16px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.recurrence-title a:hover {
+    color: #1769e0;
+}
+
+.recurrence-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.recurrence-status-paused {
+    background: #f0f3f7;
+    color: #5b6a84;
+}
+
+.recurrence-status-warning {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.recurrence-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    color: #66758e;
+    font-size: 13px;
+}
+
+.recurrence-meta i {
+    color: #9aa8bf;
+}
+
+.recurrence-schedule {
+    display: grid;
+    gap: 3px;
+    text-align: right;
+}
+
+.recurrence-schedule strong {
+    color: #1f5fcc;
+    font-size: 14px;
+}
+
+.recurrence-schedule small {
+    color: #7887a1;
+    font-size: 12px;
+}
+
+.recurrence-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.recurrence-actions form {
+    margin: 0;
+}
+
+
+/* FORMULÁRIO DE EDIÇÃO */
+
+.recurrence-form-page {
+    max-width: 1000px;
+}
+
+.recurrence-form-card {
+    padding: 28px;
+    background: #fff;
+    border: 1px solid #e3eaf5;
+    border-radius: 18px;
+    box-shadow: 0 8px 28px rgba(8, 35, 92, .06);
+}
+
+.recurrence-form-card .form-label {
+    color: #27416d;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.recurrence-form-note {
+    display: flex;
+    gap: 9px;
+    margin-bottom: 22px;
+    padding: 12px 14px;
+    background: #f6f9ff;
+    border: 1px solid #e0e9f8;
+    border-radius: 10px;
+    color: #3d5482;
+    font-size: 13px;
+}
+
+.recurrence-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 26px;
+    padding-top: 22px;
+    border-top: 1px solid #edf1f7;
+}
+
+@media (max-width: 900px) {
+    .recurrence-card {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .recurrence-schedule {
+        text-align: left;
+    }
+}
+
+
+/* ============================================================
+   APROVAÇÕES
+   ============================================================ */
+
+.approval-section {
+    margin-bottom: 30px;
+}
+
+.approval-section h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    color: #102b63;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.approval-count {
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: #e6f6f8;
+    color: #0e7285;
+    font-size: 12px;
+}
+
+.approval-empty {
+    margin: 0;
+    padding: 16px 18px;
+    border: 1px dashed #dce4f0;
+    border-radius: 12px;
+    color: #7887a1;
+    font-size: 14px;
+}
+
+.approval-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+}
+
+.approval-description {
+    margin: 8px 0 0;
+    color: #52627f;
+    font-size: 13px;
+}
+
+.approval-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+    .approval-card {
+        grid-template-columns: 1fr;
+    }
+
+    .approval-actions {
+        justify-content: flex-start;
+    }
+}

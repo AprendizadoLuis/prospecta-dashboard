@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+
+{% block title %}Prospecta ADS | Overview Google Ads{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set card_icons = {
+    'cost': '$',
+    'conversions': '◉',
+    'cost_per_conversion': '$',
+    'ctr': '%',
+    'cpc': '$',
+} %}
+
+<div class="page-container overview-page">
+    <header class="overview-topbar">
+        <div class="overview-heading">
+            <h1><strong>Overview</strong> de Clientes</h1>
+            <p>Acompanhe, compare e identifique rapidamente o que está melhorando nas contas conectadas.</p>
+        </div>
+
+        <div class="overview-period-area">
+            <form class="overview-date-form" method="GET" action="{{ url_for('overview_google') }}" id="dateForm">
+                <div class="overview-presets" aria-label="Períodos rápidos">
+                    <button type="button" class="overview-preset" data-days="3">3 dias</button>
+                    <button type="button" class="overview-preset" data-days="7">7 dias</button>
+                    <button type="button" class="overview-preset" data-days="15">15 dias</button>
+                    <button type="button" class="overview-preset" data-days="30">30 dias</button>
+                </div>
+                <div class="overview-date-box">
+                    <input type="date" name="since" id="since" value="{{ since }}" aria-label="Data inicial">
+                    <span>até</span>
+                    <input type="date" name="until" id="until" value="{{ until }}" aria-label="Data final">
+                    <button type="submit">Aplicar</button>
+                </div>
+            </form>
+        </div>
+    </header>
+
+    {% include "components/overview_tabs.html" %}
+
+    {% if error %}
+
+    <div class="overview-error"><strong>Não foi possível consultar as contas do Google Ads.</strong><span>{{ error }}</span></div>
+
+    {% elif not accounts %}
+
+    <section class="panel overview-empty">
+        <span class="overview-empty-icon"><i class="bi bi-google" aria-hidden="true"></i></span>
+        <h2>Nenhuma conta do Google Ads conectada</h2>
+        <p>Conecte o Google Ads no cadastro de cada cliente (Clientes → editar cliente → Google Ads) e escolha as contas de anúncio. Os números aparecem aqui.</p>
+        <a href="{{ url_for('clientes') }}" class="overview-sync-button">
+            <i class="bi bi-people" aria-hidden="true"></i>
+            Ir para clientes
+        </a>
+    </section>
+
+    {% else %}
+
+    {# Os números vêm do banco. Esta barra mostra a idade deles e
+       dispara a atualização com o Google Ads (automática ou pelo botão). #}
+    <div
+        class="overview-sync"
+        id="overviewSync"
+        data-since="{{ since }}"
+        data-until="{{ until }}"
+        data-stale="{{ 'true' if is_stale else 'false' }}"
+        data-endpoint="{{ url_for('api_refresh_google_overview') }}"
+    >
+        <span class="overview-sync-status" id="overviewSyncStatus" role="status">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+            {% if synced_at is none %}
+                Dados do Google Ads ainda não sincronizados
+            {% elif age_minutes < 1 %}
+                Dados do Google Ads atualizados agora
+            {% elif age_minutes < 60 %}
+                Dados do Google Ads atualizados há {{ age_minutes }} min
+            {% else %}
+                Dados do Google Ads atualizados em {{ synced_at.strftime("%d/%m às %H:%M") }}
+            {% endif %}
+            {% if sync_errors %}
+                · {{ sync_errors }} conta{{ "s" if sync_errors != 1 }} com erro na última sincronização
+            {% endif %}
+        </span>
+
+        <button type="button" class="overview-sync-button" id="overviewSyncButton">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            Atualizar agora
+        </button>
+    </div>
+
+    <!-- CARDS (recalculados pela seleção de contas) -->
+
+    <section class="kpis overview-kpis">
+        {% for card in summary %}
+        <article
+            class="kpi-card"
+            data-card="{{ card.key }}"
+            data-kind="{{ card.kind }}"
+            data-higher-is-better="{{ 'true' if card.higher_is_better else 'false' }}"
+        >
+            <div class="kpi-card-head">
+                <div class="kpi-icon">{{ card_icons[card.key] }}</div>
+                <div>
+                    <div class="kpi-label">{{ card.label }}</div>
+                    <div class="kpi-period">Período atual</div>
+                </div>
+            </div>
+            <div class="kpi-value" data-role="value">{{ card.text }}</div>
+            <div class="kpi-compare-row">
+                <span class="compare-pill {{ 'neutral' if card.good is none else 'positive' if card.good else 'negative' }}" data-role="change">
+                    {% if card.change is none %}
+                        Sem comparativo
+                    {% else %}
+                        {{ '↑' if card.change >= 0 else '↓' }} {{ '%.1f'|format(card.change|abs)|replace('.', ',') }}%
+                    {% endif %}
+                </span>
+                <span class="compare-text" data-role="change-text">
+                    {% if card.change is not none %}
+                        {% if card.higher_is_better %}vs. período anterior{% elif card.good %}melhor que antes{% else %}pior que antes{% endif %}
+                    {% endif %}
+                </span>
+            </div>
+            <div class="kpi-previous">Anterior: <strong data-role="previous">{{ card.previous_text }}</strong></div>
+        </article>
+        {% endfor %}
+    </section>
+
+    <section class="panel">
+
+        <div class="panel-header">
+
+            <div>
+                <div class="panel-title">Performance por Cliente</div>
+                <div class="panel-subtitle">Selecione uma ou mais contas para recalcular os indicadores acima.</div>
+            </div>
+
+            <div class="panel-controls">
+
+                <div class="overview-selection-summary">
+                    <span class="selection-count" id="selectionCount">Todas as contas</span>
+                    <button type="button" class="selection-clear" id="selectionClear">Limpar</button>
+                </div>
+
+                <select class="overview-filter" id="gestorFilter" aria-label="Filtrar por gestor">
+                    <option value="">Todos os gestores</option>
+                    {% for gestor in gestores %}
+                    <option value="{{ gestor.id }}">{{ gestor.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <input class="search" id="search" type="text" placeholder="Buscar cliente...">
+
+                <!-- MENU DE COLUNAS -->
+
+                <div class="columns-wrapper">
+
+                    <button type="button" class="columns-button" id="columnsButton">
+                        ⚙ Colunas <span>▾</span>
+                    </button>
+
+                    <div class="columns-menu" id="columnsMenu">
+
+                        <div class="columns-menu-title">Escolha as métricas</div>
+
+                        <input type="search" class="columns-search" id="columnsSearch" placeholder="Buscar métrica..." aria-label="Buscar métrica">
+
+                        <div class="columns-menu-list">
+
+                            <label class="column-option">
+                                <input type="checkbox" data-column="kpi" data-default="true" checked>
+                                KPI do cliente
+                            </label>
+
+                            {# O catálogo e, depois, uma coluna para cada ação de
+                               conversão que o Google devolveu para estas contas. #}
+                            {% for column in columns %}
+                            {% if loop.first or column.group != loop.previtem.group %}
+                            <div class="columns-menu-group">{{ column.group }}</div>
+                            {% endif %}
+                            <label class="column-option">
+                                <input type="checkbox" data-column="{{ column.key }}" data-default="{{ 'true' if column.default else 'false' }}" {% if column.default %}checked{% endif %}>
+                                {{ column.label }}
+                            </label>
+                            {% endfor %}
+
+                            <p class="columns-menu-empty" id="columnsEmpty" hidden>Nenhuma métrica encontrada.</p>
+
+                        </div>
+
+                        <button type="button" class="columns-reset" id="columnsReset">Restaurar padrão</button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- TABELA -->
+
+        <div class="table-wrapper">
+
+            <table
+                id="clientTable"
+                data-since="{{ since }}"
+                data-until="{{ until }}"
+                data-campaigns-endpoint="{{ url_for('api_google_overview_campaigns') }}"
+            >
+
+                <thead>
+                    <tr>
+                        <th class="selection-column">
+                            <label class="select-all-wrap" title="Selecionar todas as contas">
+                                <input type="checkbox" id="selectAllClients" checked aria-label="Selecionar todas as contas">
+                                <span></span>
+                            </label>
+                        </th>
+
+                        <th class="sortable" data-sort="name">Cliente <span class="sort-icon"></span></th>
+
+                        <th>Status</th>
+
+                        <th
+                            data-column="kpi"
+                            title="Custo por conversão, ou ROAS para clientes medidos por ROAS. A meta do cadastro vale para ROAS, custo por compra e custo por lead; os demais clientes são comparados com a média das contas."
+                        >
+                            KPI do cliente
+                        </th>
+
+                        {% for column in columns %}
+                        <th
+                            class="sortable"
+                            data-sort="{{ column.key }}"
+                            data-column="{{ column.key }}"
+                            {% if column.group != 'Métricas' %}title="Todas as conversões desta ação, inclusive as que não entram na coluna Conversões"{% endif %}
+                            {% if not column.default %}style="display: none"{% endif %}
+                        >
+                            {{ column.label }} <span class="sort-icon"></span>
+                        </th>
+                        {% endfor %}
+
+                        <th>Alerta</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for account in accounts %}
+                    {% set ran = account.yesterday_cost > 0 %}
+
+                    <tr
+                        class="client-row"
+                        data-account-id="{{ account.id }}"
+                        data-client-id="{{ account.client_id }}"
+                        data-responsible-user-id="{{ account.responsible_user_id or '' }}"
+                        data-current-cost="{{ account.totals.cost }}"
+                        data-current-impressions="{{ account.totals.impressions }}"
+                        data-current-clicks="{{ account.totals.clicks }}"
+                        data-current-conversions="{{ account.totals.conversions }}"
+                        data-previous-cost="{{ account.previous.cost }}"
+                        data-previous-impressions="{{ account.previous.impressions }}"
+                        data-previous-clicks="{{ account.previous.clicks }}"
+                        data-previous-conversions="{{ account.previous.conversions }}"
+                    >
+
+                        <td class="selection-column">
+                            <label class="select-client-wrap" title="Selecionar {{ account.name }}">
+                                <input type="checkbox" class="client-selector" checked aria-label="Selecionar {{ account.name }}">
+                                <span></span>
+                            </label>
+                        </td>
+
+                        <!-- CLIENTE -->
+
+                        <td data-sort-field="name" data-sort-value="{{ account.name }}">
+                            <div class="client">
+                                <div class="avatar" aria-hidden="true">{% if account.client_avatar_url %}<img src="{{ account.client_avatar_url }}" alt="" loading="lazy">{% else %}{{ account.name[:2].upper() }}{% endif %}</div>
+                                <div>
+                                    <div class="client-name">
+                                        {# Verde = gastou ontem. Amarelo = não rodou ontem. #}
+                                        <span
+                                            class="ran-dot {{ 'ran-dot-yes' if ran else 'ran-dot-no' }}"
+                                            title="{% if ran %}Rodou ontem{% else %}Não rodou ontem{% endif %} ({{ yesterday.strftime('%d/%m') }}){% if ran %}: gastou R$ {{ '%.2f'|format(account.yesterday_cost)|replace('.', ',') }}{% else %}: nenhum gasto{% endif %}"
+                                        >
+                                            <span class="visually-hidden">{{ "Rodou ontem." if ran else "Não rodou ontem." }}</span>
+                                        </span>
+                                        {{ account.name }}
+                                    </div>
+
+                                    <div class="account-id">
+                                        {{ account.customer_id_text }}
+                                        {% if account.account_name and account.account_name != account.name %} · {{ account.account_name }}{% endif %}
+                                        {% if account.currency and account.currency != 'BRL' %} · {{ account.currency }}{% endif %}
+                                    </div>
+
+                                    {# Os números podem estar velhos: o motivo fica visível. #}
+                                    {% if account.error %}
+                                    <div class="account-sync-error" title="{{ account.error }}">
+                                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                        Erro ao sincronizar
+                                        <span class="visually-hidden">: {{ account.error }}</span>
+                                    </div>
+                                    {% endif %}
+
+                                    {# Campanhas da conta logo abaixo desta linha
+                                       (static/js/overview_campaigns.js). #}
+                                    <button type="button" class="campaigns-toggle" aria-expanded="false" title="Ver as campanhas desta conta no período">
+                                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                        <span data-role="label">Detalhar</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- STATUS -->
+
+                        <td>
+                            <span class="status {{ account.kpi.status.class }}">
+                                {{ '●' if account.kpi.status.class == 'healthy' else '!' }}
+                                {{ account.kpi.status.label }}
+                            </span>
+                        </td>
+
+                        <!-- KPI DO CLIENTE -->
+
+                        <td
+                            data-column="kpi"
+                            class="{% if account.kpi.status.class == 'critical' %}metric-danger{% elif account.kpi.status.class == 'healthy' %}metric-good{% endif %}"
+                        >
+                            <div class="kpi-cell">
+                                <span class="kpi-cell-label">{{ account.kpi.label }}</span>
+                                <div class="metric-main">{{ account.kpi.text }}</div>
+                                {% if account.kpi.reference %}
+                                <span
+                                    class="kpi-cell-reference"
+                                    title="{{ 'Meta definida no cadastro do cliente' if account.kpi.has_target else 'Média das contas do Google Ads com o mesmo KPI' }}"
+                                >
+                                    {{ 'meta' if account.kpi.has_target else 'média' }}
+                                    {{ account.kpi.reference_text }}
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- MÉTRICAS -->
+
+                        {% for column in columns %}
+                        {% set metric = account.metrics[column.key] %}
+                        <td
+                            data-column="{{ column.key }}"
+                            data-sort-field="{{ column.key }}"
+                            data-sort-value="{{ metric.value }}"
+                            {% if not column.default %}style="display: none"{% endif %}
+                        >
+                            {% if column.key == 'cost' %}
+                                <div class="metric-main">{{ metric.text }}</div>
+                            {% else %}
+                                {{ metric.text }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+
+                        <!-- ALERTA -->
+
+                        <td>
+                            <span class="alert">
+                                {% if account.kpi.status.class == "critical" %}⚠{% elif account.kpi.status.class == "warning" %}!{% else %}✓{% endif %}
+                            </span>
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+    <section class="bottom overview-bottom">
+        <div class="summary">
+            <div class="summary-title">Resumo das contas</div>
+            <div class="summary-items">
+                <div class="summary-item"><strong>{{ accounts|length }}</strong><span>Contas ativas</span></div>
+                <div class="summary-item"><strong>{{ status_counts.critical }}</strong><span>Em alerta crítico</span></div>
+                <div class="summary-item"><strong>{{ status_counts.warning }}</strong><span>Em atenção</span></div>
+            </div>
+        </div>
+        <div class="summary">
+            <div class="summary-title">Dica Prospecta</div>
+            <p class="summary-tip">{{ status_counts.critical }} conta(s) estão em situação crítica. Revise termos de pesquisa, lances, anúncios e orçamento dessas contas.</p>
+        </div>
+    </section>
+
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/overview_campaigns.js') }}"></script>
+<script src="{{ url_for('static', filename='js/overview_google.js') }}"></script>
+{% endblock %}

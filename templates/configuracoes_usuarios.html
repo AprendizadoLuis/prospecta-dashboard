@@ -1,0 +1,530 @@
+{% extends "base.html" %}
+
+{% block title %}Usuários e permissões | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/tasks.css') }}"
+>
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/configuracoes.css') }}"
+>
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page settings-page">
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
+
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+
+            <h1>Configurações</h1>
+
+            <p>
+                Quem acessa o Prospecte OS e o que cada pessoa pode fazer.
+            </p>
+        </div>
+
+        <button
+            type="button"
+            class="btn btn-primary tasks-new-button"
+            data-bs-toggle="modal"
+            data-bs-target="#newUserModal"
+        >
+            <i class="bi bi-person-plus"></i>
+            Novo usuário
+        </button>
+
+    </div>
+
+    {% include "components/settings_tabs.html" %}
+
+
+    <!-- AVISOS -->
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+
+    {# Link de nova senha recém-gerado: aparece só agora. #}
+    {% if reset_link %}
+
+    <section class="settings-card settings-reset-link" role="status">
+
+        <div class="settings-card-header">
+
+            <h2>
+                <i class="bi bi-key"></i>
+                Link de nova senha para {{ reset_user.name }}
+            </h2>
+
+            <p>
+                Envie este link para a pessoa (WhatsApp, por exemplo). Ele vale por
+                {{ reset_valid_hours }} horas, funciona uma única vez e não será mostrado de novo.
+            </p>
+
+        </div>
+
+        <div class="settings-reset-box">
+
+            <input
+                type="text"
+                id="resetLink"
+                class="form-control"
+                value="{{ reset_link }}"
+                readonly
+                aria-label="Link de nova senha"
+            >
+
+            <button type="button" class="btn btn-primary settings-save" id="copyResetLink">
+                <i class="bi bi-clipboard"></i>
+                <span>Copiar link</span>
+            </button>
+
+        </div>
+
+    </section>
+
+    {% endif %}
+
+
+    <!-- PAPÉIS -->
+    <section class="settings-card">
+
+        <div class="settings-card-header">
+
+            <h2>O que cada papel pode fazer</h2>
+
+        </div>
+
+        <ul class="settings-roles">
+            <li>
+                <strong>Administrador</strong>
+                Tudo: painel de gestores, configurações, criação de usuários e troca de papéis.
+            </li>
+            <li>
+                <strong>Coordenador</strong>
+                Painel de gestores, capacidade da equipe e regras do painel. Vê e reatribui todas as tarefas.
+            </li>
+            <li>
+                <strong>Gestor</strong>
+                Clientes, tarefas, relatórios e agenda. Não vê o painel nem as configurações.
+            </li>
+        </ul>
+
+    </section>
+
+
+    <!-- USUÁRIOS -->
+    <section class="settings-card">
+
+        <div class="settings-card-header">
+
+            <h2>Usuários</h2>
+
+            <p>
+                A troca de papel vale a partir do próximo login da pessoa.
+                Um usuário desativado não consegue entrar, mas o histórico dele é mantido.
+            </p>
+
+        </div>
+
+
+        {% if users %}
+
+            <div class="settings-team">
+
+                {% for user in users %}
+
+                <div class="settings-user settings-user-access {% if not user.is_active %}settings-user-inactive{% endif %}">
+
+                    <div class="settings-user-identity">
+
+                        <span class="settings-user-avatar" aria-hidden="true">
+                            {% if user.avatar_url %}
+                                <img src="{{ user.avatar_url }}" alt="">
+                            {% else %}
+                                {{ user.name[0]|upper }}
+                            {% endif %}
+                        </span>
+
+                        <div>
+                            <strong>
+                                {{ user.name }}
+                                {% if user.id == current_user_id %}
+                                    <span class="settings-tag">Você</span>
+                                {% endif %}
+                                {% if not user.is_active %}
+                                    <span class="settings-tag settings-tag-off">
+                                        <i class="bi bi-slash-circle"></i>
+                                        Desativado
+                                    </span>
+                                {% endif %}
+                                {% if user.password_reset_requested and user.is_active %}
+                                    <span class="settings-tag settings-tag-alert" title="Pediu uma nova senha na tela de login">
+                                        <i class="bi bi-key"></i>
+                                        Pediu nova senha
+                                    </span>
+                                {% endif %}
+                            </strong>
+                            <small>{{ user.email }}</small>
+                        </div>
+
+                    </div>
+
+
+                    {# Link de nova senha: para qualquer usuário ativo, inclusive você. #}
+                    {% if user.is_active %}
+                    <form
+                        method="POST"
+                        action="{{ url_for('gerar_link_senha', user_id=user.id) }}"
+                        class="settings-reset-form"
+                    >
+                        <button type="submit" class="btn btn-light settings-save" title="Gera um link de uso único para a pessoa criar uma nova senha">
+                            <i class="bi bi-key"></i>
+                            Link de nova senha
+                        </button>
+                    </form>
+                    {% endif %}
+
+                    {% if user.id == current_user_id %}
+
+                        <div class="settings-field">
+                            <label for="role-{{ user.id }}">Papel</label>
+                            <input
+                                type="text"
+                                id="role-{{ user.id }}"
+                                class="form-control"
+                                value="{{ user.role_label }}"
+                                disabled
+                            >
+                        </div>
+
+                        <p class="settings-self-note">
+                            Seu próprio acesso só pode ser alterado por outro administrador.
+                        </p>
+
+                    {% else %}
+
+                        <form
+                            method="POST"
+                            action="{{ url_for('atualizar_acesso_usuario', user_id=user.id) }}"
+                            class="settings-role-form"
+                        >
+
+                            <input type="hidden" name="action" value="role">
+
+                            <div class="settings-field">
+
+                                <label for="role-{{ user.id }}">Papel</label>
+
+                                <select
+                                    id="role-{{ user.id }}"
+                                    name="role"
+                                    class="form-select"
+                                >
+                                    {% for value, label in user_roles.items() %}
+                                        <option
+                                            value="{{ value }}"
+                                            {% if user.role == value %}selected{% endif %}
+                                        >
+                                            {{ label }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+
+                            </div>
+
+                            <button type="submit" class="btn btn-primary settings-save">
+                                Salvar papel
+                            </button>
+
+                        </form>
+
+
+                        <form
+                            method="POST"
+                            action="{{ url_for('atualizar_acesso_usuario', user_id=user.id) }}"
+                            {% if user.is_active %}
+                                onsubmit='return confirm({{ ("Desativar o acesso de " ~ user.name ~ "? A pessoa não conseguirá mais entrar.")|tojson }});'
+                            {% endif %}
+                        >
+
+                            {% if user.is_active %}
+                                <input type="hidden" name="action" value="deactivate">
+                                <button type="submit" class="btn btn-light settings-save text-danger">
+                                    Desativar
+                                </button>
+                            {% else %}
+                                <input type="hidden" name="action" value="activate">
+                                <button type="submit" class="btn btn-light settings-save">
+                                    Reativar
+                                </button>
+                            {% endif %}
+
+                        </form>
+
+                    {% endif %}
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+        {% else %}
+
+            <div class="tasks-empty">
+
+                <div class="tasks-empty-icon">
+                    <i class="bi bi-people"></i>
+                </div>
+
+                <h3>Nenhum usuário encontrado</h3>
+
+                <p>
+                    Crie o primeiro usuário para um colaborador.
+                </p>
+
+            </div>
+
+        {% endif %}
+
+    </section>
+
+</div>
+
+
+<!-- ============================================================
+     MODAL: NOVO USUÁRIO
+     ============================================================ -->
+
+<div
+    class="modal fade"
+    id="newUserModal"
+    tabindex="-1"
+    aria-labelledby="newUserModalLabel"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+
+        <div class="modal-content settings-modal">
+
+            <form
+                method="POST"
+                action="{{ url_for('criar_usuario_config') }}"
+                autocomplete="off"
+            >
+
+                <div class="modal-header">
+
+                    <div>
+                        <span class="page-eyebrow">NOVO COLABORADOR</span>
+
+                        <h2 class="modal-title" id="newUserModalLabel">
+                            Criar usuário
+                        </h2>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Fechar"
+                    ></button>
+
+                </div>
+
+
+                <div class="modal-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label for="newUserName" class="form-label">Nome *</label>
+                            <input
+                                type="text"
+                                id="newUserName"
+                                name="name"
+                                class="form-control"
+                                placeholder="Nome do colaborador"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="newUserEmail" class="form-label">E-mail *</label>
+                            <input
+                                type="email"
+                                id="newUserEmail"
+                                name="email"
+                                class="form-control"
+                                placeholder="nome@empresa.com"
+                                autocomplete="off"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="newUserRole" class="form-label">Papel *</label>
+                            <select id="newUserRole" name="role" class="form-select" required>
+                                {% for value, label in user_roles.items() %}
+                                    <option value="{{ value }}" {% if value == "user" %}selected{% endif %}>
+                                        {{ label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="newUserCapacity" class="form-label">Capacidade semanal (horas) *</label>
+                            <input
+                                type="number"
+                                id="newUserCapacity"
+                                name="weekly_capacity_hours"
+                                class="form-control"
+                                min="0"
+                                max="168"
+                                step="0.5"
+                                value="{{ default_capacity }}"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-12">
+
+                            <label for="newUserPassword" class="form-label">Senha provisória *</label>
+
+                            <div class="settings-password">
+
+                                <input
+                                    type="text"
+                                    id="newUserPassword"
+                                    name="password"
+                                    class="form-control"
+                                    minlength="{{ min_password_length }}"
+                                    autocomplete="new-password"
+                                    spellcheck="false"
+                                    required
+                                >
+
+                                <button
+                                    type="button"
+                                    id="generatePassword"
+                                    class="btn btn-light"
+                                >
+                                    <i class="bi bi-shuffle"></i>
+                                    Gerar
+                                </button>
+
+                            </div>
+
+                            <div class="form-text">
+                                Mínimo de {{ min_password_length }} caracteres.
+                                Anote a senha agora: depois de criar o usuário ela não é exibida de novo.
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <div class="modal-footer">
+
+                    <button
+                        type="button"
+                        class="btn btn-light"
+                        data-bs-dismiss="modal"
+                    >
+                        Cancelar
+                    </button>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i>
+                        Criar usuário
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    /* Copiar o link de nova senha recém-gerado. */
+
+    const copyReset = document.getElementById("copyResetLink");
+
+    if (copyReset) {
+        copyReset.addEventListener("click", function () {
+            const field = document.getElementById("resetLink");
+
+            field.select();
+
+            const done = function () {
+                copyReset.querySelector("span").textContent = "Copiado!";
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(field.value).then(done);
+            } else if (document.execCommand("copy")) {
+                done();
+            }
+        });
+    }
+
+
+    const button = document.getElementById("generatePassword");
+    const input = document.getElementById("newUserPassword");
+
+    /* Senha provisória aleatória, sem caracteres fáceis de confundir. */
+    const alphabet =
+        "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+
+    button.addEventListener("click", function () {
+
+        const values = new Uint32Array(12);
+
+        window.crypto.getRandomValues(values);
+
+        input.value = Array.prototype.map.call(values, function (value) {
+            return alphabet[value % alphabet.length];
+        }).join("");
+
+        input.select();
+
+    });
+
+});
+
+</script>
+
+{% endblock %}

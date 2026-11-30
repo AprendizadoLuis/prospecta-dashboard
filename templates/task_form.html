@@ -1,9 +1,19 @@
 {% extends "base.html" %}
+{% from "components/task_planning.html" import planning_fields %}
+{% from "components/task_approval.html" import approval_fields %}
+{% from "components/task_product.html" import product_field %}
+{% from "components/task_assignees.html" import assignee_field %}
+{% from "components/task_block.html" import block_fields %}
+{% from "components/task_subtasks.html" import subtasks_field %}
+{% from "components/task_stages.html" import stage_actions, stage_editor %}
 
 {% block title %}{{ "Editar tarefa" if is_edit else "Nova tarefa" }} | Prospecte OS{% endblock %}
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rich_text.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/task_drawer.css') }}">
 <style>
     .task-form-page {
         max-width: 1000px;
@@ -85,6 +95,142 @@
         border: 1px solid #ffd0d0;
     }
 
+    /* COMENTÁRIOS E HISTÓRICO */
+
+    .task-comment-form textarea {
+        min-height: 92px;
+        resize: vertical;
+    }
+
+    .task-comment-form-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+    }
+
+    .task-comment-form-footer small {
+        color: #7887a1;
+        font-size: 12px;
+    }
+
+    .task-timeline {
+        margin: 26px 0 0;
+        padding: 22px 0 0;
+        border-top: 1px solid #edf1f7;
+        list-style: none;
+    }
+
+    .task-timeline-item {
+        display: flex;
+        gap: 12px;
+        padding-bottom: 18px;
+    }
+
+    .task-timeline-item:last-child {
+        padding-bottom: 0;
+    }
+
+    .task-timeline-avatar {
+        width: 36px;
+        height: 36px;
+        flex: 0 0 36px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 50%;
+        background: #1473ea;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .task-timeline-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    /* Registro automático: discreto, para o comentário se destacar. */
+    .task-timeline-event .task-timeline-avatar {
+        background: #edf1f7;
+        color: #7887a1;
+        font-size: 15px;
+    }
+
+    .task-timeline-body {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .task-timeline-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 8px;
+        color: #7887a1;
+        font-size: 12px;
+    }
+
+    .task-timeline-meta strong {
+        color: #102b63;
+        font-size: 13px;
+    }
+
+    .task-timeline-text {
+        margin: 6px 0 0;
+        padding: 11px 13px;
+        border: 1px solid #e3eaf5;
+        border-radius: 4px 12px 12px 12px;
+        background: #f8fafd;
+        color: #24385f;
+        font-size: 14px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .task-timeline-event .task-timeline-text {
+        margin: 2px 0 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #52627f;
+        font-size: 13px;
+    }
+
+    .task-timeline-delete {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #9aa8bf;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    .task-timeline-delete:hover {
+        color: #c63745;
+        text-decoration: underline;
+    }
+
+    .task-timeline-empty {
+        margin: 26px 0 0;
+        padding: 30px 0 6px;
+        border-top: 1px solid #edf1f7;
+        color: #7887a1;
+        font-size: 14px;
+        text-align: center;
+    }
+
+    .tasks-tab-count {
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: #edf4ff;
+        color: #1769e0;
+        font-size: 11px;
+    }
+
     @media (max-width: 700px) {
         .task-form-page {
             padding: 24px 16px 50px;
@@ -111,12 +257,79 @@
             <p>{{ "Atualize as informações da atividade." if is_edit else "Crie uma nova atividade para a equipe." }}</p>
         </div>
 
-        <a href="{{ url_for('tarefas') }}" class="btn btn-light">
+        <a href="{{ back_url }}" class="btn btn-light">
             Voltar
         </a>
     </div>
 
-    <div class="task-form-card">
+    {% if message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    {# Tarefa de um board: a etapa atual e as ações dela. #}
+    {% if is_edit and flow %}
+        {{ stage_actions(task, flow, back_url, max_rejection_length) }}
+    {% endif %}
+
+    {# Aprovação pendente: quem aprova responde aqui; quem enviou vê o aviso. #}
+    {% if is_edit and not flow and task.status == "awaiting_approval" %}
+
+        {% if can_approve %}
+
+        <section class="task-approval-panel" aria-labelledby="approvalPanelTitle">
+
+            <div class="task-approval-panel-text">
+                <i class="bi bi-patch-question" aria-hidden="true"></i>
+                <div>
+                    <h2 id="approvalPanelTitle">Aguardando a sua aprovação</h2>
+                    <p>{{ task.assignee_names }} {{ 'concluíram a parte deles' if task.assignee_ids|length > 1 else 'concluiu a parte dele(a)' }}. Aprove para concluir a tarefa ou devolva com o que precisa ser ajustado.</p>
+                </div>
+            </div>
+
+            <div class="task-approval-panel-actions">
+                <form method="POST" action="{{ url_for('aprovar_tarefa', task_id=task.id) }}">
+                    <input type="hidden" name="next" value="{{ back_url }}">
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-check2-circle"></i>
+                        Aprovar
+                    </button>
+                </form>
+
+                <details class="task-approval-reject">
+                    <summary class="btn btn-light">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                        Devolver
+                    </summary>
+
+                    <form method="POST" action="{{ url_for('devolver_tarefa', task_id=task.id) }}">
+                        <input type="hidden" name="next" value="{{ back_url }}">
+                        <label for="rejectReason" class="form-label">O que precisa ser ajustado? *</label>
+                        <textarea id="rejectReason" name="reason" class="form-control" rows="3" maxlength="{{ max_rejection_length }}" required></textarea>
+                        <button type="submit" class="btn btn-warning">Devolver para ajustes</button>
+                    </form>
+                </details>
+            </div>
+
+        </section>
+
+        {% else %}
+
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-hourglass-split"></i>
+            Aguardando a aprovação de {{ task.approver_name or "quem aprova" }}. A tarefa é concluída quando for aprovada.
+        </div>
+
+        {% endif %}
+
+    {% endif %}
+
+    <div
+        class="task-form-card"
+        id="panel-detalhes"
+    >
 
         {% if error %}
             <div class="task-form-error">
@@ -125,6 +338,7 @@
         {% endif %}
 
         <form method="POST">
+            <input type="hidden" name="next" value="{{ back_url }}">
 
             <div class="row g-3">
 
@@ -157,49 +371,155 @@
                     </select>
                 </div>
 
+                {% if flow %}
                 <div class="col-md-6">
-                    <label for="assigned_to" class="form-label">Responsável *</label>
-                    <select id="assigned_to" name="assigned_to" class="form-select" required>
-                        <option value="">Selecione o responsável</option>
+                    <span class="form-label">Board</span>
+                    <p class="task-approval-summary">
+                        <i class="bi bi-kanban" aria-hidden="true"></i>
+                        <span>{{ flow.board.name if flow.board else "—" }}</span>
+                    </p>
+                </div>
+                {% else %}
+                <div class="col-md-6">
+                    {{ assignee_field(users, task.assignee_ids if task else [], "edit", people=task.assignees if task else none, disabled=not can_change_assignees) }}
+                </div>
+                {% endif %}
 
-                        {% for user in users %}
-                            <option
-                                value="{{ user.id }}"
-                                {% if task and task.assigned_to == user.id %}selected{% endif %}
-                            >
-                                {{ user.name }}
-                            </option>
+                {# Quem criou e a aprovação, só para ler (o campo de
+                   aprovação, mais abaixo, é onde se muda). #}
+                {% if is_edit %}
+                <div class="col-md-6">
+                    <span class="form-label">Criada por</span>
+                    <ul class="people-list task-creator">
+                        <li class="people-item">
+                            {% if task.created_by_name %}
+                                <span class="task-avatar" aria-hidden="true">
+                                    {%- if task.created_by_avatar_url %}<img src="{{ task.created_by_avatar_url }}" alt="" loading="lazy">{% else %}{{ task.created_by_name[0]|upper }}{% endif -%}
+                                </span>
+                                <span class="people-name">
+                                    {{ task.created_by_name }}{% if task.created_by == current_user_id %} <small class="text-muted">(você)</small>{% endif %}
+                                </span>
+                            {% else %}
+                                <span class="people-name text-muted">Não informado</span>
+                            {% endif %}
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="col-md-6">
+                    <span class="form-label">Aprovação</span>
+                    <p class="task-approval-summary {{ 'is-required' if task.requires_approval else '' }}">
+                        {% if task.requires_approval %}
+                            <i class="bi bi-patch-check" aria-hidden="true"></i>
+                            <span>Exige aprovação de <strong>{{ task.approver_name or "quem aprova" }}</strong></span>
+                        {% else %}
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                            <span>Não exige aprovação: ao concluir, {{ "você é avisado(a)" if task.created_by == current_user_id else "quem criou é avisado(a)" }}</span>
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
+
+                <div class="col-12">
+                    {{ product_field(task, "edit", products) }}
+                </div>
+
+                {% if flow %}
+                <div class="col-12">
+                    {{ stage_editor(task, flow) }}
+                </div>
+                {% endif %}
+
+                <div class="col-md-4">
+                    <label for="task_type" class="form-label">Tipo *</label>
+                    <select id="task_type" name="task_type" class="form-select" required>
+                        {% for value, label in task_types.items() %}
+                            <option value="{{ value }}" {% if task and task.task_type == value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
 
+                {% if not flow %}
                 <div class="col-md-4">
-                    <label for="due_date" class="form-label">Prazo</label>
+                    <label for="status" class="form-label">Status</label>
+                    {% if task and task.status not in task_statuses %}
+                        <input type="text" id="status" class="form-control" value="{{ task.status_label }}" disabled>
+                    {% else %}
+                        <select id="status" name="status" class="form-select">
+                            {% for value, label in task_statuses.items() %}
+                                {% if value != "awaiting_approval" or (task and task.requires_approval) %}
+                                <option value="{{ value }}" {% if task and task.status == value %}selected{% endif %}>{{ label }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="col-md-4">
+                    <label for="priority" class="form-label">Prioridade</label>
+                    <select id="priority" name="priority" class="form-select">
+                        {% for value, label in task_priorities.items() %}
+                            <option value="{{ value }}" {% if (task and task.priority == value) or (not task and value == "medium") %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                {% if not flow %}
+                <div class="col-md-4">
+                    <label for="due_date" class="form-label">Prazo *</label>
                     <input
                         type="datetime-local"
                         id="due_date"
                         name="due_date"
                         class="form-control"
-                        value="{{ task.due_date.strftime('%Y-%m-%dT%H:%M') if task and task.due_date else '' }}"
+                        value="{{ task.due_date_input if task else '' }}"
+                        required
                     >
                 </div>
+                {% endif %}
 
-                <div class="col-md-4">
-                    <label for="priority" class="form-label">Prioridade</label>
-                    <select id="priority" name="priority" class="form-select">
-                        <option value="low" {% if task and task.priority == "low" %}selected{% endif %}>Baixa</option>
-                        <option value="medium" {% if not task or task.priority == "medium" %}selected{% endif %}>Média</option>
-                        <option value="high" {% if task and task.priority == "high" %}selected{% endif %}>Alta</option>
-                        <option value="urgent" {% if task and task.priority == "urgent" %}selected{% endif %}>Urgente</option>
-                    </select>
+                <div class="col-md-8">
+                    <label for="estimated_hours" class="form-label">Estimativa (horas) *</label>
+
+                    <div class="task-estimate" data-estimate-group>
+                        <input
+                            type="number"
+                            id="estimated_hours"
+                            name="estimated_hours"
+                            class="form-control"
+                            min="0.25"
+                            max="999"
+                            step="0.25"
+                            value="{{ task.estimated_hours if task and task.estimated_hours else '' }}"
+                            placeholder="Ex.: 2"
+                            required
+                        >
+
+                        {% for hours in estimate_shortcuts %}
+                            <button
+                                type="button"
+                                class="task-estimate-shortcut"
+                                data-estimate-value="{{ hours }}"
+                            >
+                                {{ hours|replace(".", ",") }} h
+                            </button>
+                        {% endfor %}
+                    </div>
                 </div>
 
-                <div class="col-md-4">
-                    <label for="visibility" class="form-label">Visibilidade</label>
-                    <select id="visibility" name="visibility" class="form-select">
-                        <option value="public" {% if not task or task.visibility == "public" %}selected{% endif %}>Pública</option>
-                        <option value="private" {% if task and task.visibility == "private" %}selected{% endif %}>Privada</option>
-                    </select>
+                <div class="col-12">
+                    {{ planning_fields(task, "edit", task_planning, unplanned_reasons, max_unplanned_note_length, required=planning_required) }}
+                </div>
+
+                {% if not flow %}
+                <div class="col-12">
+                    {{ approval_fields(task, "edit", users, default_approver_id, editable=can_change_approval) }}
+                </div>
+                {% endif %}
+
+                <div class="col-12">
+                    {{ block_fields(task, "edit", block_reasons, max_block_note_length) }}
                 </div>
 
                 <div class="col-12">
@@ -209,14 +529,22 @@
                         name="description"
                         class="form-control"
                         rows="6"
-                        placeholder="Descreva o que precisa ser feito..."
-                    >{{ task.description if task and task.description else '' }}</textarea>
+                        placeholder="Descreva o que precisa ser feito... Cole links e imagens."
+                        data-rich-text
+                        data-upload-url="{{ url_for('enviar_imagem_tarefa') }}"
+                    >{{ (task.description|rich_description|forceescape) if task and task.description else '' }}</textarea>
                 </div>
+
+                {% if is_edit %}
+                <div class="col-12">
+                    {{ subtasks_field(task, max_subtask_title_length) }}
+                </div>
+                {% endif %}
 
             </div>
 
             <div class="task-form-actions">
-                <a href="{{ url_for('tarefas') }}" class="btn btn-light">
+                <a href="{{ back_url }}" class="btn btn-light">
                     Cancelar
                 </a>
 
@@ -228,5 +556,167 @@
 
         </form>
     </div>
+
+
+    {% if is_edit %}
+
+    <!-- ============================================================
+         COMENTÁRIOS E HISTÓRICO
+         ============================================================ -->
+
+    <section
+        class="task-form-card task-comments-card"
+        id="comentarios"
+        aria-labelledby="commentsTitle"
+    >
+
+        <h2 class="task-comments-title" id="commentsTitle">
+            <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+            Comentários e histórico
+            {% if comment_count %}<span class="tasks-tab-count">{{ comment_count }}</span>{% endif %}
+        </h2>
+
+        {% if comment_message %}
+            <div class="task-form-error">
+                {{ comment_message }}
+            </div>
+        {% endif %}
+
+        <form
+            method="POST"
+            action="{{ url_for('comentar_tarefa', task_id=task.id) }}"
+            class="task-comment-form"
+        >
+            <input type="hidden" name="next" value="{{ back_url }}">
+
+            <label for="commentBody" class="form-label">
+                Novo comentário
+            </label>
+
+            <textarea
+                id="commentBody"
+                name="body"
+                class="form-control"
+                maxlength="{{ max_comment_length }}"
+                placeholder="Ex.: Avisei o cliente e estou no aguardo do retorno."
+                required
+            ></textarea>
+
+            <div class="task-comment-form-footer">
+
+                <small>
+                    Fica registrado com o seu nome e o horário.
+                </small>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-send"></i>
+                    Comentar
+                </button>
+
+            </div>
+
+        </form>
+
+
+        {% if timeline %}
+
+        <ol class="task-timeline">
+
+            {% for item in timeline %}
+
+            <li class="task-timeline-item task-timeline-{{ item.kind }}">
+
+                <span class="task-timeline-avatar" aria-hidden="true">
+                    {% if item.kind == "event" %}
+                        <i class="bi bi-arrow-repeat"></i>
+                    {% elif item.author_avatar_url %}
+                        <img src="{{ item.author_avatar_url }}" alt="">
+                    {% else %}
+                        {{ item.author_name[0]|upper }}
+                    {% endif %}
+                </span>
+
+                <div class="task-timeline-body">
+
+                    <div class="task-timeline-meta">
+
+                        <strong>{{ item.author_name }}</strong>
+
+                        <time datetime="{{ item.created_at.isoformat() }}">
+                            {{ item.created_at.strftime("%d/%m/%Y às %H:%M") }}
+                        </time>
+
+                        {% if item.kind == "comment" and (item.author_id == current_user_id or can_manage_team) %}
+
+                        <form
+                            method="POST"
+                            action="{{ url_for('excluir_comentario_tarefa', task_id=task.id, comment_id=item.id) }}"
+                            onsubmit="return confirm('Excluir este comentário?');"
+                        >
+                            <input type="hidden" name="next" value="{{ back_url }}">
+                            <button type="submit" class="task-timeline-delete">
+                                Excluir
+                            </button>
+                        </form>
+
+                        {% endif %}
+
+                    </div>
+
+                    <p class="task-timeline-text">{{ item.text|linkify }}</p>
+
+                </div>
+
+            </li>
+
+            {% endfor %}
+
+        </ol>
+
+        {% else %}
+
+        <p class="task-timeline-empty">
+            Nenhum registro ainda. O primeiro comentário começa o histórico desta tarefa.
+        </p>
+
+        {% endif %}
+
+    </section>
+
+    {% endif %}
+
 </div>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/task_planning.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_approval.js') }}"></script>
+<script>
+    /* Produtos de cada cliente e o tipo de usuário de quem cria (task_product.js). */
+    window.TASK_PRODUCT_DATA = {{ product_data|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/task_product.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_assignees.js') }}"></script>
+<script>
+    /* Clientes do "Uma por cliente" das subtarefas. */
+    window.TASK_CLIENTS = {{ (subtask_clients or [])|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/task_subtasks.js') }}"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_drawer_embed.js') }}"></script>
+
+<script>
+    document.querySelectorAll("[data-estimate-group]").forEach(function (group) {
+        const input = group.querySelector("input");
+
+        group.querySelectorAll("[data-estimate-value]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                input.value = button.dataset.estimateValue;
+                input.focus();
+            });
+        });
+    });
+</script>
 {% endblock %}

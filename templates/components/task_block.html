@@ -1,0 +1,59 @@
+{# Impedimento da tarefa: etiqueta da lista/Kanban e campo do formulário. #}
+
+
+{# Etiqueta vermelha. tasks_list.js recria quando o impedimento muda pela lista. #}
+{% macro block_badge(task) %}
+{% if task.blocked_reason %}
+    <span
+        class="task-planning task-blocked"
+        data-blocked-badge
+        title="Impedida: {{ task.blocked_reason_label }}{% if task.blocked_note %}, {{ task.blocked_note }}{% endif %}{% if task.blocked_by_name %} (marcado por {{ task.blocked_by_name }}){% endif %}"
+    >
+        🚧 Impedida · {{ task.blocked_reason_label }}
+    </span>
+{% endif %}
+{% endmacro %}
+
+
+{# Campo da edição da tarefa. Motivo vazio = sem impedimento. #}
+{% macro block_fields(task, prefix, block_reasons, max_note_length) %}
+<fieldset class="task-block-field">
+
+    <legend class="form-label">🚧 Impedimento</legend>
+
+    <div class="row g-3">
+
+        <div class="col-md-5">
+            <label for="{{ prefix }}BlockReason" class="form-label">Motivo</label>
+            <select id="{{ prefix }}BlockReason" name="blocked_reason" class="form-select">
+                <option value="">Sem impedimento</option>
+                {% for value, label in block_reasons.items() %}
+                    <option value="{{ value }}" {% if task and task.blocked_reason == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-7">
+            <label for="{{ prefix }}BlockNote" class="form-label">O que está faltando</label>
+            <input
+                type="text"
+                id="{{ prefix }}BlockNote"
+                name="blocked_note"
+                class="form-control"
+                maxlength="{{ max_note_length }}"
+                value="{{ task.blocked_note if task and task.blocked_note else '' }}"
+                placeholder="Ex.: Cliente ainda não enviou o acesso ao Business Manager"
+            >
+            <div class="form-text">Obrigatório quando o motivo for "Outro".</div>
+        </div>
+
+    </div>
+
+    {% if task and task.blocked_reason and task.blocked_at %}
+        <div class="form-text">
+            Marcado em {{ task.blocked_at.strftime("%d/%m/%Y às %H:%M") }}{% if task.blocked_by_name %} por {{ task.blocked_by_name }}{% endif %}.
+        </div>
+    {% endif %}
+
+</fieldset>
+{% endmacro %}

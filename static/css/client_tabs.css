@@ -1,0 +1,31 @@
+/* Abas das telas de um cliente: Dados | Log de otimizações | Relatório */
+
+.client-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #e4eaf4;
+}
+
+.client-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    color: #66758e;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.client-tab:hover {
+    color: #1769e0;
+}
+
+.client-tab.active {
+    border-bottom-color: #1769e0;
+    color: #1769e0;
+}

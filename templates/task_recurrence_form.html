@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}Editar tarefa recorrente | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/task_recurrences.css') }}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rich_text.css') }}">
+{% endblock %}
+
+{% block content %}
+{% from "components/task_approval.html" import approval_fields %}
+{% from "components/task_stages.html" import recurrence_stage_editor %}
+{% from "components/task_product.html" import product_field %}
+{% from "components/task_assignees.html" import assignee_field %}
+
+<div class="tasks-page recurrence-form-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">TAREFA RECORRENTE</span>
+            <h1>Editar recorrente</h1>
+            <p>{{ recurrence.client_name }}</p>
+        </div>
+
+        <a href="{{ back_url }}" class="btn btn-light">
+            <i class="bi bi-arrow-left"></i>
+            Voltar
+        </a>
+    </div>
+
+    <section class="recurrence-form-card">
+
+        {% if error %}
+            <div class="tasks-notice tasks-notice-error" role="alert">
+                <i class="bi bi-exclamation-circle"></i>
+                {{ error }}
+            </div>
+        {% endif %}
+
+        <div class="recurrence-form-note">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span>
+                As mudanças valem para as próximas ocorrências. As que já estão na lista
+                e ninguém começou são refeitas com os dados novos; as que já foram
+                iniciadas, comentadas ou concluídas ficam como estão.
+            </span>
+        </div>
+
+        <form method="POST" data-repeat-form>
+            <input type="hidden" name="next" value="{{ back_url }}">
+
+            <div class="row g-3">
+
+                <div class="col-12">
+                    <label for="recTitle" class="form-label">Título *</label>
+                    <input type="text" id="recTitle" name="title" class="form-control" value="{{ recurrence.title }}" required>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="recClient" class="form-label">Cliente *</label>
+                    <select id="recClient" name="client_id" class="form-select" required>
+                        {% for client in clients %}
+                            <option value="{{ client.id }}" {% if client.id|string == recurrence.client_id|string %}selected{% endif %}>{{ client.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                {% if not rec_flow %}
+                <div class="col-md-6">
+                    {{ assignee_field(users, recurrence.assignee_ids, "rec", disabled=not can_change_assignees) }}
+                </div>
+                {% endif %}
+
+                <div class="col-12">
+                    {{ product_field(recurrence, "rec", products) }}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="recType" class="form-label">Tipo *</label>
+                    <select id="recType" name="task_type" class="form-select" required>
+                        {% for value, label in task_types.items() %}
+                            <option value="{{ value }}" {% if value == recurrence.task_type %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="recPriority" class="form-label">Prioridade</label>
+                    <select id="recPriority" name="priority" class="form-select">
+                        {% for value, label in task_priorities.items() %}
+                            <option value="{{ value }}" {% if value == recurrence.priority %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="recHours" class="form-label">Estimativa (horas) *</label>
+                    <input
+                        type="number"
+                        id="recHours"
+                        name="estimated_hours"
+                        class="form-control"
+                        min="0.25"
+                        max="999"
+                        step="0.25"
+                        value="{{ recurrence.estimated_hours }}"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-6" data-repeat-group>
+                    <label for="recFrequency" class="form-label">Repetir *</label>
+                    <select id="recFrequency" name="frequency" class="form-select" data-repeat-select required>
+                        {% for value, label in frequencies.items() %}
+                            <option value="{{ value }}" {% if value == recurrence.frequency %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text task-repeat-summary" data-repeat-summary></div>
+                    <div data-repeat-hint hidden></div>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="recDueDate" class="form-label">Primeira ocorrência *</label>
+                    <input
+                        type="datetime-local"
+                        id="recDueDate"
+                        name="due_date"
+                        class="form-control"
+                        value="{{ recurrence.due_date_input }}"
+                        required
+                    >
+                    <div class="form-text">Define o dia e o horário do prazo de cada ocorrência.</div>
+                </div>
+
+                {% if rec_flow %}
+                <div class="col-12">
+                    {{ recurrence_stage_editor(rec_flow, users) }}
+                </div>
+                {% else %}
+                <div class="col-12">
+                    {{ approval_fields(recurrence, "rec", users, default_approver_id, editable=can_change_approval) }}
+                </div>
+                {% endif %}
+
+                <div class="col-12">
+                    <label for="recDescription" class="form-label">Descrição</label>
+                    <textarea id="recDescription" name="description" class="form-control" rows="5" data-rich-text data-upload-url="{{ url_for('enviar_imagem_tarefa') }}" placeholder="Cole links e imagens.">{{ recurrence.description|rich_description|forceescape if recurrence.description else "" }}</textarea>
+                </div>
+
+            </div>
+
+            <div class="recurrence-form-actions">
+                <a href="{{ back_url }}" class="btn btn-light">Cancelar</a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg"></i>
+                    Salvar
+                </button>
+            </div>
+
+        </form>
+
+    </section>
+
+</div>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_repeat.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_approval.js') }}"></script>
+<script>
+    /* Produtos de cada cliente e o tipo de usuário de quem cria (task_product.js). */
+    window.TASK_PRODUCT_DATA = {{ product_data|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/task_product.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_assignees.js') }}"></script>
+{% endblock %}

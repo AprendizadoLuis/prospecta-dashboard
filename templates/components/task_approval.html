@@ -1,0 +1,84 @@
+{# Aprovação da tarefa: campo dos formulários e etiqueta da lista. #}
+
+
+{# Etiqueta da lista e do Kanban: a tarefa vai precisar de aprovação.
+   Quando ela já está aguardando, o próprio status diz isso. #}
+{% macro approval_badge(task) %}
+{% if task.requires_approval and task.status not in ("awaiting_approval", "completed") %}
+    <span class="task-planning task-planning-approval" title="Ao concluir, vai para a aprovação de {{ task.approver_name or 'quem aprova' }}">
+        <i class="bi bi-patch-check" aria-hidden="true"></i>
+        Precisa de aprovação
+    </span>
+{% endif %}
+{% endmacro %}
+
+
+{# Campo do formulário. Desligado por padrão; ao ligar, quem aprova
+   começa como quem criou a tarefa (`default_approver_id`).
+   Sem `editable`, mostra só o que está definido:
+   o responsável não tira a aprovação da própria tarefa
+   (static/js/task_approval.js mostra o aprovador quando a caixa é marcada). #}
+{% macro approval_fields(task, prefix, users, default_approver_id, editable=True) %}
+{% set required = task and task.requires_approval %}
+{% set selected = (task.approver_id if task and task.approver_id else default_approver_id) or "" %}
+
+<fieldset class="task-approval-field" data-approval-group>
+
+    <legend class="form-label">Aprovação</legend>
+
+    {% if editable %}
+
+        <label class="task-approval-toggle">
+            <input
+                type="checkbox"
+                name="requires_approval"
+                value="1"
+                data-approval-toggle
+                {% if required %}checked{% endif %}
+            >
+            <span>
+                <strong>Precisa de aprovação</strong>
+                <small>Ao concluir, a tarefa vai para o aprovador e só é concluída de fato depois que ele aprovar.</small>
+            </span>
+        </label>
+
+        <div class="task-approval-approver" data-approval-approver {% if not required %}hidden{% endif %}>
+            <label for="{{ prefix }}Approver" class="form-label">Quem aprova *</label>
+            <select
+                id="{{ prefix }}Approver"
+                name="approver_id"
+                class="form-select"
+                {% if not required %}disabled{% endif %}
+                required
+            >
+                <option value="">Selecione quem aprova</option>
+                {% for user in users %}
+                    <option value="{{ user.id }}" {% if user.id|string == selected|string %}selected{% endif %}>
+                        {{ user.name }}{% if user.id|string == default_approver_id|string %} (quem criou){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+    {% else %}
+
+        <p class="task-approval-readonly">
+            {% if required %}
+                <i class="bi bi-patch-check" aria-hidden="true"></i>
+                Precisa de aprovação de <strong>{{ task.approver_name or "quem aprova" }}</strong>.
+            {% else %}
+                Não precisa de aprovação.
+            {% endif %}
+            <small>
+                {% if required %}
+                    Somente o aprovador ou um admin tiram a aprovação ou trocam o aprovador.
+                {% else %}
+                    Somente admin, coordenador e quem criou a tarefa ligam a aprovação.
+                {% endif %}
+            </small>
+        </p>
+
+    {% endif %}
+
+</fieldset>
+{% endmacro %}

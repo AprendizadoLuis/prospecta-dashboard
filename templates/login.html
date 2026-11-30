@@ -1,98 +1,135 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% extends "auth_base.html" %}
 
-    <title>Login | Prospecte OS</title>
+{% block title %}Login | Prospecte OS{% endblock %}
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
-</head>
+{% block card %}
 
-<body class="login-page">
-
-    <div class="login-container">
-
-        <div class="login-card">
-
-            <div class="login-brand">
-                <div class="brand-logo">P</div>
-
-                <div class="brand-name">
-                    PROSPECTE
-                </div>
-
-                <div class="brand-ads">
-                    OS
-                </div>
-            </div>
-
-            <div class="login-header">
-                <h1>Bem-vindo</h1>
-                <p>Entre na sua conta para continuar.</p>
-            </div>
-
-            {% if error %}
-                <div class="login-error">
-                    {{ error }}
-                </div>
-            {% endif %}
-
-            <form method="POST">
-
-                <div class="form-group">
-                    <label for="email">
-                        E-mail
-                    </label>
-
-                    <input
-                        type="email"
-                        id="email"
-                        name="email"
-                        placeholder="seu@email.com"
-                        value="{{ email or '' }}"
-                        required
-                        autocomplete="email"
-                    >
-                </div>
-
-                <div class="form-group">
-                    <label for="password">
-                        Senha
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Digite sua senha"
-                        required
-                        autocomplete="current-password"
-                    >
-                </div>
-
-                <button type="submit" class="login-button">
-                    Entrar
-                </button>
-                <div class="login-footer">
-
-    <span>
-        Ainda não possui uma conta?
-    </span>
-
-    <a href="{{ url_for('register') }}">
-        Criar conta
-    </a>
-
+<div class="auth-card-header">
+    <h1>Bem-vindo de volta</h1>
+    <p>Acesse sua conta para continuar no Prospecte OS.</p>
 </div>
 
-            </form>
+{% if error %}
+    <div class="auth-notice auth-notice-error" role="alert">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ error }}
+    </div>
+{% elif message %}
+    <div class="auth-notice auth-notice-success" role="status">
+        <i class="bi bi-check-circle"></i>
+        {{ message }}
+    </div>
+{% endif %}
 
+<form method="POST" action="{{ url_for('login') }}" data-auth-form>
+
+    <div class="auth-field">
+
+        <label for="email">E-mail</label>
+
+        <div class="auth-input">
+            <i class="bi bi-envelope" aria-hidden="true"></i>
+            <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="seu@email.com"
+                value="{{ email or '' }}"
+                required
+                autofocus
+                autocomplete="email"
+            >
         </div>
 
     </div>
 
-</body>
-</html>
+    <div class="auth-field">
+
+        <label for="password">Senha</label>
+
+        <div class="auth-input">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Digite sua senha"
+                required
+                autocomplete="current-password"
+            >
+            <button
+                type="button"
+                class="auth-input-toggle"
+                data-toggle-password="password"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+            >
+                <i class="bi bi-eye-slash"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <div class="auth-options">
+
+        <label class="auth-check">
+            <input type="checkbox" name="remember" value="1" id="remember" checked>
+            <span>Lembrar de mim</span>
+        </label>
+
+        <a href="{{ url_for('esqueci_senha') }}">Esqueceu sua senha?</a>
+
+    </div>
+
+    <button type="submit" class="auth-button" data-loading="Entrando...">
+        <span>Entrar</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+    </button>
+
+</form>
+
+{# O botão do Google só existe quando o login com Google está
+   configurado e funciona neste endereço. #}
+{% if google_login %}
+
+<div class="auth-separator"><span>ou</span></div>
+
+<a
+    href="{{ url_for('login_google', lembrar=1) }}"
+    class="auth-button-google"
+    id="googleLogin"
+    data-href="{{ url_for('login_google') }}"
+>
+    <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+    Entrar com Google
+</a>
+
+{% endif %}
+
+<p class="auth-footer">
+    Ainda não possui uma conta?
+    <a href="{{ url_for('register') }}">Criar conta</a>
+</p>
+
+{% endblock %}
+
+
+{% block auth_script %}
+
+        /* "Lembrar de mim" também vale para o login com Google. */
+
+        const remember = document.getElementById("remember");
+        const google = document.getElementById("googleLogin");
+
+        if (remember && google) {
+            remember.addEventListener("change", function () {
+                google.href = google.dataset.href + (remember.checked ? "?lembrar=1" : "");
+            });
+        }
+
+{% endblock %}

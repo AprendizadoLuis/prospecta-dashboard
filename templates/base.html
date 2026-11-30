@@ -8,20 +8,48 @@
 
     <title>{% block title %}Prospecte OS{% endblock %}</title>
 
-    <link rel="icon" type="image/jpeg"
-        href="{{ url_for('static', filename='css/776497226_18110382185469531_4503861412306176123_n.jpg') }}">
+    <!-- Dentro do painel lateral das tarefas (iframe do próprio app):
+         sem a sidebar, só o conteúdo (static/css/task_drawer.css). -->
+    <script>
+        try {
+            if (window.self !== window.top && window.parent.location.origin === window.location.origin) {
+                document.documentElement.classList.add("is-embedded");
+            }
+        } catch (error) { /* outra origem: não muda nada */ }
+    </script>
+
+    <link
+        rel="icon"
+        type="image/jpeg"
+        href="{{ url_for('static', filename='css/776497226_18110382185469531_4503861412306176123_n.jpg') }}"
+    >
 
     <!-- Bootstrap -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 
     <!-- Bootstrap Icons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    >
 
-    <!-- CSS compartilhado -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <!-- CSS global -->
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/base.css') }}"
+    >
+
+    <!-- CSS específico da página -->
     {% block page_styles %}{% endblock %}
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+    <!-- CSS responsivo -->
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/responsive.css') }}"
+    >
 
 </head>
 
@@ -29,11 +57,31 @@
 
     <div class="layout">
 
-        <button id="mobileSidebarToggle" type="button" class="mobile-sidebar-toggle" aria-label="Abrir menu">
+        <!-- =====================================================
+             BOTÃO MOBILE
+        ====================================================== -->
+
+        <button
+            id="mobileSidebarToggle"
+            type="button"
+            class="mobile-sidebar-toggle"
+            aria-label="Abrir menu"
+            aria-expanded="false"
+        >
             <i class="bi bi-list"></i>
         </button>
 
+
+        <!-- =====================================================
+             SIDEBAR
+        ====================================================== -->
+
         {% include "components/sidebar.html" %}
+
+
+        <!-- =====================================================
+             CONTEÚDO PRINCIPAL
+        ====================================================== -->
 
         <main class="main">
 
@@ -43,8 +91,19 @@
 
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+
+    <!-- =========================================================
+         BOOTSTRAP JS
+    ========================================================== -->
+
+    <script
+        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
     </script>
+
+
+    <!-- =========================================================
+         CONTROLE DA SIDEBAR
+    ========================================================== -->
 
     <script>
 
@@ -53,45 +112,282 @@
             const sidebar = document.getElementById("mainSidebar");
             const toggle = document.getElementById("sidebarToggle");
             const mobileToggle = document.getElementById("mobileSidebarToggle");
-            const brand = sidebar ? sidebar.querySelector(".brand") : null;
 
-            if (!sidebar || !toggle) return;
+            const brand = sidebar
+                ? sidebar.querySelector(".brand")
+                : null;
 
-            toggle.addEventListener("click", function () {
-                if (window.matchMedia("(max-width: 800px)").matches) {
-                    document.body.classList.toggle("sidebar-mobile-open");
+
+            /*
+             * Se a sidebar não existir na página,
+             * não executa o restante do código.
+             */
+
+            if (!sidebar) {
+                return;
+            }
+
+
+            /* =====================================================
+               SIDEBAR DESKTOP
+            ====================================================== */
+
+            if (toggle) {
+
+                toggle.addEventListener("click", function () {
+
+                    const isMobile =
+                        window.matchMedia("(max-width: 800px)").matches;
+
+
+                    if (isMobile) {
+
+                        document.body.classList.toggle(
+                            "sidebar-mobile-open"
+                        );
+
+                        updateMobileToggleState();
+
+                        return;
+                    }
+
+
+                    document.body.classList.toggle(
+                        "sidebar-collapsed"
+                    );
+
+                });
+
+            }
+
+
+            /* =====================================================
+               SIDEBAR MOBILE
+            ====================================================== */
+
+            if (mobileToggle) {
+
+                mobileToggle.addEventListener("click", function () {
+
+                    document.body.classList.toggle(
+                        "sidebar-mobile-open"
+                    );
+
+                    updateMobileToggleState();
+
+                });
+
+            }
+
+
+            /* =====================================================
+               ESTADO DO BOTÃO MOBILE
+            ====================================================== */
+
+            function updateMobileToggleState() {
+
+                if (!mobileToggle) {
                     return;
                 }
 
-                document.body.classList.toggle("sidebar-collapsed");
-            });
+                const isOpen =
+                    document.body.classList.contains(
+                        "sidebar-mobile-open"
+                    );
 
-            if (mobileToggle) {
-                mobileToggle.addEventListener("click", function () {
-                    document.body.classList.toggle("sidebar-mobile-open");
-                });
+                mobileToggle.setAttribute(
+                    "aria-expanded",
+                    isOpen ? "true" : "false"
+                );
+
+                mobileToggle.setAttribute(
+                    "aria-label",
+                    isOpen
+                        ? "Fechar menu"
+                        : "Abrir menu"
+                );
+
             }
+
+
+            /* =====================================================
+               COMPORTAMENTO DA MARCA
+            ====================================================== */
 
             if (brand) {
+
                 brand.addEventListener("click", function (event) {
-                    if (!window.matchMedia("(max-width: 800px)").matches && document.body.classList.contains("sidebar-collapsed")) {
+
+                    const isMobile =
+                        window.matchMedia("(max-width: 800px)").matches;
+
+                    const isCollapsed =
+                        document.body.classList.contains(
+                            "sidebar-collapsed"
+                        );
+
+
+                    if (
+                        !isMobile &&
+                        isCollapsed
+                    ) {
+
                         event.preventDefault();
-                        document.body.classList.remove("sidebar-collapsed");
+
+                        document.body.classList.remove(
+                            "sidebar-collapsed"
+                        );
+
                     }
+
                 });
+
             }
 
-            document.querySelectorAll(".menu-item").forEach(function (item) {
-                item.addEventListener("click", function () {
-                    if (window.matchMedia("(max-width: 800px)").matches) {
-                        document.body.classList.remove("sidebar-mobile-open");
-                    }
+
+            /* =====================================================
+               LINKS DO MENU
+            ====================================================== */
+
+            document
+                .querySelectorAll(".menu-item")
+                .forEach(function (item) {
+
+                    item.addEventListener("click", function () {
+
+                        const isMobile =
+                            window.matchMedia(
+                                "(max-width: 800px)"
+                            ).matches;
+
+
+                        if (isMobile) {
+
+                            document.body.classList.remove(
+                                "sidebar-mobile-open"
+                            );
+
+                            updateMobileToggleState();
+
+                        }
+
+                    });
+
                 });
+
+
+            /* =====================================================
+               FECHAR SIDEBAR MOBILE AO CLICAR FORA
+            ====================================================== */
+
+            document.addEventListener("click", function (event) {
+
+                const isMobile =
+                    window.matchMedia(
+                        "(max-width: 800px)"
+                    ).matches;
+
+
+                if (!isMobile) {
+                    return;
+                }
+
+
+                const isOpen =
+                    document.body.classList.contains(
+                        "sidebar-mobile-open"
+                    );
+
+
+                if (!isOpen) {
+                    return;
+                }
+
+
+                const clickedInsideSidebar =
+                    sidebar.contains(event.target);
+
+                const clickedToggle =
+                    mobileToggle &&
+                    mobileToggle.contains(event.target);
+
+
+                if (
+                    !clickedInsideSidebar &&
+                    !clickedToggle
+                ) {
+
+                    document.body.classList.remove(
+                        "sidebar-mobile-open"
+                    );
+
+                    updateMobileToggleState();
+
+                }
+
+            });
+
+
+            /* =====================================================
+               ESC FECHA SIDEBAR MOBILE
+            ====================================================== */
+
+            document.addEventListener("keydown", function (event) {
+
+                if (event.key !== "Escape") {
+                    return;
+                }
+
+
+                if (
+                    document.body.classList.contains(
+                        "sidebar-mobile-open"
+                    )
+                ) {
+
+                    document.body.classList.remove(
+                        "sidebar-mobile-open"
+                    );
+
+                    updateMobileToggleState();
+
+                }
+
+            });
+
+
+            /* =====================================================
+               RESET DO ESTADO MOBILE AO VOLTAR PARA DESKTOP
+            ====================================================== */
+
+            window.addEventListener("resize", function () {
+
+                const isMobile =
+                    window.matchMedia(
+                        "(max-width: 800px)"
+                    ).matches;
+
+
+                if (!isMobile) {
+
+                    document.body.classList.remove(
+                        "sidebar-mobile-open"
+                    );
+
+                    updateMobileToggleState();
+
+                }
+
             });
 
         });
 
     </script>
+
+
+    <!-- =========================================================
+         SCRIPTS ESPECÍFICOS DA PÁGINA
+    ========================================================== -->
 
     {% block page_scripts %}{% endblock %}
 

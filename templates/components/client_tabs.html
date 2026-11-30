@@ -1,0 +1,32 @@
+{# Abas das telas de um cliente. Espera `client` e `client_tab`. #}
+
+<nav class="client-tabs" aria-label="Seções do cliente">
+
+    <a
+        href="{{ url_for('editar_cliente', client_id=client.id) }}"
+        class="client-tab {% if client_tab == 'dados' %}active{% endif %}"
+        {% if client_tab == 'dados' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-card-text"></i>
+        Dados
+    </a>
+
+    <a
+        href="{{ url_for('cliente_log', client_id=client.id) }}"
+        class="client-tab {% if client_tab == 'log' %}active{% endif %}"
+        {% if client_tab == 'log' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-journal-text"></i>
+        Log de otimizações
+    </a>
+
+    <a
+        href="{{ url_for('relatorio_cliente', client_id=client.id) }}"
+        class="client-tab {% if client_tab == 'relatorio' %}active{% endif %}"
+        {% if client_tab == 'relatorio' %}aria-current="page"{% endif %}
+    >
+        <i class="bi bi-bar-chart"></i>
+        Relatório
+    </a>
+
+</nav>

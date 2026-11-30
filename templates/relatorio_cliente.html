@@ -6,10 +6,280 @@
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/relatorio_cliente.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="client-report-page">
+
+{# ============================================================
+   BLOCOS DO RELATÓRIO (um macro por tipo)
+   ============================================================ #}
+
+{% macro block_header(block, subtitle=None) %}
+<div class="client-report-section-header">
+    <div>
+        <h2>{{ block.title }}</h2>
+        {% if subtitle %}<p>{{ subtitle }}</p>{% endif %}
+    </div>
+    <span class="section-period">{{ period_label }}</span>
+</div>
+{% endmacro %}
+
+
+{% macro cards_block(block) %}
+{% if block.title %}{{ block_header(block) }}{% endif %}
+
+<div class="report-kpi-grid {{ 'report-kpi-grid-main' if block.size == 'large' else 'report-kpi-grid-secondary' }} report-cards-{{ block.cards|length }}">
+    {% for card in block.cards %}
+
+        {% set change_html %}
+            {% if card.variation is not none %}
+                <small class="{{ card.tone }}" title="Período anterior: {{ card.previous_display }}">
+                    {% if card.direction %}<i class="bi bi-arrow-{{ card.direction }}"></i>{% endif %}
+                    {{ card.variation_display }} vs. período anterior
+                </small>
+            {% endif %}
+        {% endset %}
+
+        <div
+            class="{{ 'report-kpi-card' if block.size == 'large' else 'mini-kpi' }} report-metric-card {% if card.edited %}is-edited{% endif %}"
+            data-metric="{{ card.key }}"
+        >
+            {% if block.size == "large" %}
+                <div class="report-kpi-icon"><i class="bi {{ card.icon }}"></i></div>
+            {% endif %}
+
+            <div class="report-kpi-content">
+                <span>{{ card.label }}</span>
+                <strong data-metric-display>{{ card.display }}</strong>
+
+                {% if block.size == "large" %}{{ change_html }}{% endif %}
+
+                {# Modo de ajuste: vazio = valor da Meta. #}
+                <label class="report-adjust-field" hidden>
+                    <span class="visually-hidden">Valor de {{ card.label }}</span>
+                    <input
+                        type="text"
+                        inputmode="decimal"
+                        class="report-adjust-input"
+                        data-adjust-metric="{{ card.key }}"
+                        value="{{ card.input_value if card.edited else '' }}"
+                        placeholder="Meta: {{ card.meta_display }}"
+                        autocomplete="off"
+                    >
+                </label>
+
+                {% if card.edited %}
+                    <em class="report-edited-tag" title="Valor alterado à mão. Na Meta: {{ card.meta_display }}">
+                        <i class="bi bi-pencil-fill"></i> ajustado
+                    </em>
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endmacro %}
+
+
+{% macro chart_block(block) %}
+{{ block_header(block, block.view.datasets|map(attribute="label")|join(" x ") ~ " · " ~ dimension_names[block.dimension]) }}
+
+<div class="chart-card {% if block.dimension == 'day' %}chart-card-large{% endif %}">
+
+    {% if block.show_log %}
+    <div class="log-chips" data-log-chips>
+        <span class="log-chips-title">
+            <i class="bi bi-journal-text"></i>
+            Mudanças na conta
+        </span>
+
+        {% if marker_categories %}
+            {% for category in log_categories %}
+                {% if category.key in marker_categories %}
+                <button
+                    type="button"
+                    class="log-chip"
+                    data-category="{{ category.key }}"
+                    aria-pressed="true"
+                    title="Mostrar ou esconder os marcadores de {{ category.label }}"
+                >
+                    <span class="log-chip-icon" style="background: {{ category.color }}">
+                        <i class="bi {{ category.icon }}" data-log-glyph="{{ category.key }}"></i>
+                    </span>
+                    {{ category.label }}
+                </button>
+                {% endif %}
+            {% endfor %}
+        {% else %}
+            <span class="log-chips-empty">Nenhuma mudança registrada neste período.</span>
+        {% endif %}
+
+        <a href="{{ url_for('cliente_log', client_id=client.id) }}" class="log-chips-link">Abrir o log</a>
+    </div>
+    {% endif %}
+
+    {% if block.view.labels %}
+        <div class="chart-wrap {% if block.dimension == 'day' %}chart-wrap-large{% endif %}">
+            <canvas data-report-chart role="img" aria-label="{{ block.title }}"></canvas>
+            <script type="application/json" data-chart-data>{{ block.view|tojson }}</script>
+        </div>
+    {% else %}
+        <div class="empty-report">Sem dados para este gráfico no período.</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro table_block(block) %}
+{{ block_header(block, dimension_names[block.dimension]) }}
+
+<div class="report-table-card">
+    {% if block.view.rows %}
+    <div class="report-table-scroll">
+        <table class="report-table">
+            <thead>
+                <tr>
+                    <th>{{ block.view.dimension_label }}</th>
+                    {% for column in block.view.columns %}
+                        <th>{{ column.label }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for row in block.view.rows %}
+                <tr>
+                    <td>
+                        <div class="table-primary">{{ row.label }}</div>
+                        {% if row.sublabel %}<div class="table-secondary">{{ row.sublabel }}</div>{% endif %}
+                    </td>
+                    {% for cell in row.cells %}
+                        <td>{{ cell }}</td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <div class="empty-report">Nada encontrado no período.</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro ads_block(block) %}
+{{ block_header(block, "Criativos que receberam investimento") }}
+
+<div class="report-ads-grid">
+    {% for ad in block.ads %}
+    <article class="report-ad-card">
+        <div class="report-ad-media">
+            {% if ad.thumbnail_url %}
+                {# A miniatura da Meta expira depois de alguns dias. #}
+                <img src="{{ ad.thumbnail_url }}" alt="{{ ad.name }}" loading="lazy" data-ad-thumb>
+            {% else %}
+                <div class="report-ad-placeholder"><i class="bi bi-image"></i></div>
+            {% endif %}
+        </div>
+
+        <div class="report-ad-body">
+            <span class="ad-label">ANÚNCIO</span>
+            <h3>{{ ad.name }}</h3>
+            <p>{{ ad.adset_name or "Conjunto não informado" }}</p>
+
+            <div class="ad-stats">
+                {% for stat in ad.stats %}
+                <div>
+                    <span>{{ stat.label }}</span>
+                    <strong>{{ stat.display }}</strong>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </article>
+    {% else %}
+        <div class="empty-report">Nenhum anúncio encontrado no período.</div>
+    {% endfor %}
+</div>
+{% endmacro %}
+
+
+{% macro video_block(block) %}
+{{ block_header(block, "Visualizações acumuladas em cada etapa do vídeo") }}
+
+<div class="video-retention-card">
+    {% for stage in block.stages %}
+    <div class="video-stage">
+        <div class="video-stage-label">
+            <span>{{ stage.label }}</span>
+            <strong>{{ stage.display }}</strong>
+        </div>
+        <div class="video-stage-track">
+            <span style="width: {{ stage.width }}%"></span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endmacro %}
+
+
+{% macro text_block(block) %}
+{{ block_header(block) }}
+
+<div class="report-text-card {% if block.edited %}is-edited{% endif %}">
+    <p class="report-text-body" data-text-display>{{ block.body }}</p>
+
+    <label class="report-adjust-field report-adjust-text" hidden>
+        <span class="visually-hidden">Texto de {{ block.title }}</span>
+        <textarea
+            class="form-control"
+            rows="4"
+            maxlength="4000"
+            data-adjust-text="{{ block.id }}"
+            data-original="{{ block.body }}"
+        >{{ block.body }}</textarea>
+    </label>
+</div>
+{% endmacro %}
+
+
+{# Categorias do log presentes no período (chips do gráfico por dia). #}
+{% set marker_categories = [] %}
+{% for marker in optimization_markers %}
+    {% for item in marker["items"] %}
+        {% if item.category not in marker_categories %}
+            {% set _ = marker_categories.append(item.category) %}
+        {% endif %}
+    {% endfor %}
+{% endfor %}
+
+{% set dimension_names = {
+    "day": "Por dia", "campaign": "Por campanha", "ad": "Por anúncio",
+    "age": "Por faixa etária", "gender": "Por gênero", "platform": "Por plataforma"
+} %}
+
+
+<div
+    class="client-report-page"
+    id="clientReport"
+    data-since="{{ since }}"
+    data-until="{{ until }}"
+    data-stale="{{ 'true' if stale else 'false' }}"
+    data-has-snapshot="{{ 'true' if snapshot else 'false' }}"
+    data-can-fetch="{{ 'true' if meta_status == 'ok' else 'false' }}"
+    data-refresh-url="{{ url_for('atualizar_relatorio_cliente', client_id=client.id) }}"
+    data-adjust-url="{{ url_for('salvar_ajustes_relatorio', client_id=client.id) }}"
+    data-pdf-name="Relatório {{ client.name }} {{ period_label|replace('/', '-') }}"
+>
+
+    <!-- CABEÇALHO DA IMPRESSÃO / PDF -->
+    <div class="report-print-header" aria-hidden="true">
+        <img src="{{ url_for('static', filename='css/ProspecteLogoPreta.png') }}" alt="">
+        <div>
+            <strong>Relatório de desempenho</strong>
+            <span>{{ period_label }}</span>
+        </div>
+    </div>
 
     <!-- CABEÇALHO -->
     <div class="client-report-topbar">
@@ -40,6 +310,8 @@
             <strong>{{ client.responsible_name or "Não definido" }}</strong>
         </div>
     </div>
+
+    {% include "components/client_tabs.html" %}
 
     <!-- FILTROS -->
     <section class="client-report-filter-panel">
@@ -81,13 +353,104 @@
         </div>
     </section>
 
+    {% if message %}
+        <div class="report-alert report-alert-info" role="status">
+            <i class="bi bi-info-circle"></i>
+            <div><span>{{ message }}</span></div>
+        </div>
+    {% endif %}
+
+    <!-- BARRA: SITUAÇÃO DOS DADOS E AÇÕES -->
+    <div class="report-toolbar">
+
+        <span class="report-sync-status" id="reportSyncStatus" role="status">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+            {% if not snapshot %}
+                Relatório ainda não gerado para este período
+            {% elif age_minutes < 1 %}
+                Dados da Meta atualizados agora
+            {% elif age_minutes < 60 %}
+                Dados da Meta atualizados há {{ age_minutes }} min
+            {% else %}
+                Dados da Meta de {{ generated_at.strftime("%d/%m às %H:%M") }}
+            {% endif %}
+            {% if account_errors %}
+                · {{ account_errors }} conta{{ "s" if account_errors != 1 }} sem dados na última busca
+            {% endif %}
+        </span>
+
+        <div class="report-actions">
+            {% if meta_status == "ok" %}
+            <button type="button" class="report-action" id="reportRefresh">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                Atualizar agora
+            </button>
+            {% endif %}
+
+            <a href="{{ url_for('modelo_relatorio_cliente', client_id=client.id, since=since, until=until) }}" class="report-action">
+                <i class="bi bi-layout-text-window" aria-hidden="true"></i>
+                Personalizar
+            </a>
+
+            {% if snapshot %}
+            <button type="button" class="report-action" id="reportAdjust" aria-pressed="false">
+                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                Ajustar valores
+            </button>
+
+            <button type="button" class="report-action report-action-primary" id="reportPdf">
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                Baixar PDF
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- MODO DE AJUSTE -->
+    <div class="report-adjust-bar" id="reportAdjustBar" hidden>
+        <div>
+            <strong><i class="bi bi-pencil-square"></i> Ajustando valores deste período</strong>
+            <span>
+                Digite o valor que deve sair no relatório. Campo vazio volta ao número da Meta.
+                Custos e taxas que dependem do valor alterado são recalculados ao salvar.
+            </span>
+        </div>
+        <div class="report-adjust-actions">
+            <button type="button" class="report-action" id="reportAdjustCancel">Cancelar</button>
+            <button type="button" class="report-action report-action-primary" id="reportAdjustSave">
+                <i class="bi bi-check-lg"></i>
+                Salvar ajustes
+            </button>
+        </div>
+    </div>
+
+    {% if edited_count and snapshot %}
+        <p class="report-edited-note">
+            <i class="bi bi-pencil-fill"></i>
+            {{ edited_count }} valor{{ "es" if edited_count != 1 }} deste período
+            {{ "foram ajustados" if edited_count != 1 else "foi ajustado" }} à mão.
+            O aviso não sai no PDF.
+        </p>
+    {% endif %}
+
+    <div class="report-alert report-alert-error" id="reportError" role="alert" hidden>
+        <i class="bi bi-exclamation-circle"></i>
+        <div>
+            <strong>Não foi possível atualizar</strong>
+            <span></span>
+        </div>
+    </div>
+
     <!-- STATUS META -->
     {% if meta_status == "not_connected" %}
         <div class="report-alert report-alert-warning">
             <i class="bi bi-link-45deg"></i>
             <div>
                 <strong>Meta Ads não conectada</strong>
-                <span>Conecte a conta deste cliente para visualizar os dados.</span>
+                <span>
+                    Conecte a conta deste cliente para buscar os dados.
+                    {% if snapshot %}Mostrando o último relatório salvo.{% endif %}
+                </span>
             </div>
         </div>
     {% elif meta_status == "no_account" %}
@@ -95,569 +458,70 @@
             <i class="bi bi-megaphone"></i>
             <div>
                 <strong>Nenhuma conta de anúncio selecionada</strong>
-                <span>Selecione uma conta Meta Ads para gerar o relatório.</span>
-            </div>
-        </div>
-    {% elif meta_status == "error" %}
-        <div class="report-alert report-alert-error">
-            <i class="bi bi-exclamation-circle"></i>
-            <div>
-                <strong>Erro ao carregar dados</strong>
-                <span>{{ meta_error or "Não foi possível carregar os dados da Meta." }}</span>
+                <span>
+                    Selecione uma conta Meta Ads para gerar o relatório.
+                    {% if snapshot %}Mostrando o último relatório salvo.{% endif %}
+                </span>
             </div>
         </div>
     {% endif %}
 
-    {% if meta_status == "connected" %}
+    {% if not snapshot and meta_status == "ok" %}
 
-    <!-- RESUMO EXECUTIVO -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Resultado do período</h2>
-                <p>Visão executiva dos principais indicadores da mídia paga.</p>
-            </div>
-            <span class="section-period">{{ period_label }}</span>
-        </div>
+        <!-- PRIMEIRA VEZ NESTE PERÍODO: a página busca na Meta e recarrega -->
+        <section class="client-report-section report-loading" id="reportLoading">
+            <div class="report-loading-spinner" aria-hidden="true"></div>
+            <h2>Gerando o relatório</h2>
+            <p>
+                Buscando os dados da Meta para {{ period_label }}. Na primeira vez leva alguns segundos;
+                depois o relatório fica salvo e abre na hora.
+            </p>
+        </section>
 
-        <div class="report-kpi-grid report-kpi-grid-main">
+    {% endif %}
 
-            <div class="report-kpi-card">
-                <div class="report-kpi-icon"><i class="bi bi-wallet2"></i></div>
-                <div class="report-kpi-content">
-                    <span>Investimento</span>
-                    <strong>R$ {{ "%.2f"|format(metrics.get("spend", 0))|replace(".", ",") }}</strong>
-                    {% set c = comparison.get("spend", {}) %}
-                    {% if c.get("percentage") is not none %}
-                        <small class="{{ 'positive' if c.get('percentage', 0) <= 0 else 'negative' }}">
-                            <i class="bi bi-{{ 'arrow-down' if c.get('percentage', 0) <= 0 else 'arrow-up' }}"></i>
-                            {{ "%.1f"|format(c.get("percentage", 0)|abs)|replace(".", ",") }}% vs. período anterior
-                        </small>
-                    {% endif %}
-                </div>
-            </div>
+    {% if snapshot %}
 
-            <div class="report-kpi-card">
-                <div class="report-kpi-icon"><i class="bi bi-chat-dots"></i></div>
-                <div class="report-kpi-content">
-                    <span>Conversas</span>
-                    <strong>{{ "{:,}".format(metrics.get("conversations", 0)|int).replace(",", ".") }}</strong>
-                    {% set c = comparison.get("conversations", {}) %}
-                    {% if c.get("percentage") is not none %}
-                        <small class="{{ 'positive' if c.get('percentage', 0) >= 0 else 'negative' }}">
-                            <i class="bi bi-{{ 'arrow-up' if c.get('percentage', 0) >= 0 else 'arrow-down' }}"></i>
-                            {{ "%.1f"|format(c.get("percentage", 0)|abs)|replace(".", ",") }}% vs. período anterior
-                        </small>
-                    {% endif %}
-                </div>
-            </div>
+        {% for block in blocks %}
+            <section class="client-report-section report-block report-block-{{ block.type }}" id="bloco-{{ block.id }}">
 
-            <div class="report-kpi-card">
-                <div class="report-kpi-icon"><i class="bi bi-cash-coin"></i></div>
-                <div class="report-kpi-content">
-                    <span>Custo por conversa</span>
-                    <strong>R$ {{ "%.2f"|format(metrics.get("cost_per_conversation", 0))|replace(".", ",") }}</strong>
-                    {% set c = comparison.get("cost_per_conversation", {}) %}
-                    {% if c.get("percentage") is not none %}
-                        <small class="{{ 'positive' if c.get('percentage', 0) <= 0 else 'negative' }}">
-                            <i class="bi bi-{{ 'arrow-down' if c.get('percentage', 0) <= 0 else 'arrow-up' }}"></i>
-                            {{ "%.1f"|format(c.get("percentage", 0)|abs)|replace(".", ",") }}% vs. período anterior
-                        </small>
-                    {% endif %}
-                </div>
-            </div>
+                <a
+                    href="{{ url_for('modelo_relatorio_cliente', client_id=client.id, since=since, until=until, _anchor='bloco-' ~ block.id) }}"
+                    class="report-block-edit"
+                    title="Personalizar este bloco"
+                    aria-label="Personalizar o bloco {{ block.title or 'de cartões' }}"
+                >
+                    <i class="bi bi-sliders"></i>
+                </a>
 
-            <div class="report-kpi-card">
-                <div class="report-kpi-icon"><i class="bi bi-eye"></i></div>
-                <div class="report-kpi-content">
-                    <span>Impressões</span>
-                    <strong>{{ "{:,}".format(metrics.get("impressions", 0)|int).replace(",", ".") }}</strong>
-                    {% set c = comparison.get("impressions", {}) %}
-                    {% if c.get("percentage") is not none %}
-                        <small class="{{ 'positive' if c.get('percentage', 0) >= 0 else 'negative' }}">
-                            <i class="bi bi-{{ 'arrow-up' if c.get('percentage', 0) >= 0 else 'arrow-down' }}"></i>
-                            {{ "%.1f"|format(c.get("percentage", 0)|abs)|replace(".", ",") }}% vs. período anterior
-                        </small>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+                {% if block.type == "cards" %}{{ cards_block(block) }}
+                {% elif block.type == "chart" %}{{ chart_block(block) }}
+                {% elif block.type == "table" %}{{ table_block(block) }}
+                {% elif block.type == "ads" %}{{ ads_block(block) }}
+                {% elif block.type == "video" %}{{ video_block(block) }}
+                {% elif block.type == "text" %}{{ text_block(block) }}
+                {% endif %}
 
-        <div class="report-kpi-grid report-kpi-grid-secondary">
-            <div class="mini-kpi">
-                <span>Alcance</span>
-                <strong>{{ "{:,}".format(metrics.get("reach", 0)|int).replace(",", ".") }}</strong>
-            </div>
-            <div class="mini-kpi">
-                <span>Cliques</span>
-                <strong>{{ "{:,}".format(metrics.get("clicks", 0)|int).replace(",", ".") }}</strong>
-            </div>
-            <div class="mini-kpi">
-                <span>CTR</span>
-                <strong>{{ "%.2f"|format(metrics.get("ctr", 0))|replace(".", ",") }}%</strong>
-            </div>
-            <div class="mini-kpi">
-                <span>CPM</span>
-                <strong>R$ {{ "%.2f"|format(metrics.get("cpm", 0))|replace(".", ",") }}</strong>
-            </div>
-            <div class="mini-kpi">
-                <span>Frequência</span>
-                <strong>{{ "%.2f"|format(metrics.get("frequency", 0))|replace(".", ",") }}</strong>
-            </div>
-            <div class="mini-kpi">
-                <span>Compartilhamentos</span>
-                <strong>{{ "{:,}".format(metrics.get("shares", 0)|int).replace(",", ".") }}</strong>
-            </div>
-        </div>
-    </section>
+            </section>
+        {% endfor %}
 
-    <!-- EVOLUÇÃO -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Evolução dos resultados</h2>
-                <p>Acompanhe diariamente investimento e conversas geradas.</p>
-            </div>
-        </div>
-
-        <div class="chart-card chart-card-large">
-            <div class="chart-toolbar">
-                <div>
-                    <strong>Investimento x Conversas</strong>
-                    <span>Desempenho diário no período selecionado</span>
-                </div>
-            </div>
-            <div class="chart-wrap chart-wrap-large">
-                <canvas id="dailyChart"></canvas>
-            </div>
-        </div>
-    </section>
-
-    <!-- CAMPANHAS -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Campanhas</h2>
-                <p>Principais campanhas ordenadas por resultado.</p>
-            </div>
-        </div>
-
-        <div class="report-table-card">
-            {% if campaigns %}
-            <div class="report-table-scroll">
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th>Campanha</th>
-                            <th>Investimento</th>
-                            <th>Impressões</th>
-                            <th>Cliques</th>
-                            <th>Conversas</th>
-                            <th>Custo/conversa</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    {% for campaign in campaigns %}
-                        <tr>
-                            <td>
-                                <div class="table-primary">{{ campaign.get("name", "Sem nome") }}</div>
-                                {% if campaign.get("campaign_id") or campaign.get("id") %}
-                                    <div class="table-secondary">{{ campaign.get("campaign_id") or campaign.get("id") }}</div>
-                                {% endif %}
-                            </td>
-                            <td>R$ {{ "%.2f"|format(campaign.get("spend", 0))|replace(".", ",") }}</td>
-                            <td>{{ "{:,}".format(campaign.get("impressions", 0)|int).replace(",", ".") }}</td>
-                            <td>{{ "{:,}".format(campaign.get("clicks", 0)|int).replace(",", ".") }}</td>
-                            <td><strong>{{ campaign.get("conversations", 0)|int }}</strong></td>
-                            <td>R$ {{ "%.2f"|format(campaign.get("cost_per_conversation", 0))|replace(".", ",") }}</td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-                <div class="empty-report">Nenhuma campanha encontrada no período.</div>
-            {% endif %}
-        </div>
-    </section>
-
-    <!-- ANÚNCIOS -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Anúncios</h2>
-                <p>Desempenho dos criativos que receberam investimento.</p>
-            </div>
-        </div>
-
-        <div class="report-ads-grid">
-            {% if ads %}
-                {% for ad in ads %}
-                <article class="report-ad-card">
-                    <div class="report-ad-media">
-                        {% if ad.get("thumbnail_url") or ad.get("image_url") %}
-                            <img src="{{ ad.get('thumbnail_url') or ad.get('image_url') }}"
-                                 alt="{{ ad.get('name', 'Criativo') }}"
-                                 loading="lazy">
-                        {% else %}
-                            <div class="report-ad-placeholder">
-                                <i class="bi bi-image"></i>
-                            </div>
-                        {% endif %}
-                    </div>
-
-                    <div class="report-ad-body">
-                        <span class="ad-label">ANÚNCIO</span>
-                        <h3>{{ ad.get("name", "Sem nome") }}</h3>
-                        <p>{{ ad.get("adset_name", "Conjunto não informado") }}</p>
-
-                        <div class="ad-stats">
-                            <div>
-                                <span>Investimento</span>
-                                <strong>R$ {{ "%.2f"|format(ad.get("spend", 0))|replace(".", ",") }}</strong>
-                            </div>
-                            <div>
-                                <span>Conversas</span>
-                                <strong>{{ ad.get("conversations", 0)|int }}</strong>
-                            </div>
-                            <div>
-                                <span>Custo/conversa</span>
-                                <strong>R$ {{ "%.2f"|format(ad.get("cost_per_conversation", 0))|replace(".", ",") }}</strong>
-                            </div>
-                        </div>
-                    </div>
-                </article>
-                {% endfor %}
-            {% else %}
-                <div class="empty-report">Nenhum anúncio encontrado no período.</div>
-            {% endif %}
-        </div>
-    </section>
-
-    <!-- DEMOGRAFIA E PLATAFORMAS -->
-    <section class="report-two-column">
-        <div class="client-report-section report-half-section">
-            <div class="client-report-section-header">
-                <div>
-                    <h2>Perfil do público</h2>
-                    <p>Distribuição das conversas por faixa etária.</p>
-                </div>
-            </div>
-
-            <div class="chart-card">
-                <div class="chart-wrap">
-                    <canvas id="ageChart"></canvas>
-                </div>
-            </div>
-        </div>
-
-        <div class="client-report-section report-half-section">
-            <div class="client-report-section-header">
-                <div>
-                    <h2>Gênero</h2>
-                    <p>Distribuição das conversas por gênero.</p>
-                </div>
-            </div>
-
-            <div class="chart-card">
-                <div class="chart-wrap">
-                    <canvas id="genderChart"></canvas>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Plataformas</h2>
-                <p>Origem das conversas entre Instagram e Facebook.</p>
-            </div>
-        </div>
-
-        {% set instagram = platforms.get("instagram", 0) %}
-        {% set facebook = platforms.get("facebook", 0) %}
-        {% set platform_total = instagram + facebook %}
-
-        <div class="platform-card">
-            <div class="platform-item">
-                <div class="platform-icon instagram"><i class="bi bi-instagram"></i></div>
-                <div class="platform-info">
-                    <div>
-                        <strong>Instagram</strong>
-                        <span>{{ instagram|int }} conversas</span>
-                    </div>
-                    <div class="platform-value">
-                        {{ "%.1f"|format((instagram / platform_total * 100) if platform_total else 0)|replace(".", ",") }}%
-                    </div>
-                </div>
-                <div class="platform-bar">
-                    <span style="width: {{ ((instagram / platform_total * 100) if platform_total else 0)|round(2) }}%"></span>
-                </div>
-            </div>
-
-            <div class="platform-item">
-                <div class="platform-icon facebook"><i class="bi bi-facebook"></i></div>
-                <div class="platform-info">
-                    <div>
-                        <strong>Facebook</strong>
-                        <span>{{ facebook|int }} conversas</span>
-                    </div>
-                    <div class="platform-value">
-                        {{ "%.1f"|format((facebook / platform_total * 100) if platform_total else 0)|replace(".", ",") }}%
-                    </div>
-                </div>
-                <div class="platform-bar">
-                    <span style="width: {{ ((facebook / platform_total * 100) if platform_total else 0)|round(2) }}%"></span>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- VÍDEOS -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Retenção de vídeos</h2>
-                <p>Visualizações acumuladas em cada etapa do vídeo.</p>
-            </div>
-        </div>
-
-        {% set v3 = video.get("video_3s", 0) %}
-        {% set v25 = video.get("video_25", 0) %}
-        {% set v50 = video.get("video_50", 0) %}
-        {% set v75 = video.get("video_75", 0) %}
-        {% set v95 = video.get("video_95", 0) %}
-        {% set video_max = [v3, v25, v50, v75, v95]|max %}
-
-        <div class="video-retention-card">
-            {% for label, value in [("3 segundos", v3), ("25%", v25), ("50%", v50), ("75%", v75), ("95%", v95)] %}
-            <div class="video-stage">
-                <div class="video-stage-label">
-                    <span>{{ label }}</span>
-                    <strong>{{ "{:,}".format(value|int).replace(",", ".") }}</strong>
-                </div>
-                <div class="video-stage-track">
-                    <span style="width: {{ ((value / video_max * 100) if video_max else 0)|round(2) }}%"></span>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </section>
-
-    <!-- ANÁLISE -->
-    <section class="client-report-section">
-        <div class="client-report-section-header">
-            <div>
-                <h2>Análise do período</h2>
-                <p>Espaço para registrar os principais aprendizados e próximos passos.</p>
-            </div>
-        </div>
-
-        <div class="analysis-grid">
-            <div class="analysis-card">
-                <div class="analysis-card-icon"><i class="bi bi-graph-up-arrow"></i></div>
-                <div>
-                    <h3>Principais resultados</h3>
-                    <p>
-                        No período de <strong>{{ since }}</strong> a <strong>{{ until }}</strong>,
-                        foram investidos <strong>R$ {{ "%.2f"|format(metrics.get("spend", 0))|replace(".", ",") }}</strong>,
-                        gerando <strong>{{ metrics.get("conversations", 0)|int }}</strong> conversas.
-                    </p>
-                </div>
-            </div>
-
-            <div class="analysis-card">
-                <div class="analysis-card-icon"><i class="bi bi-lightbulb"></i></div>
-                <div>
-                    <h3>Leitura estratégica</h3>
-                    <p>
-                        Use este espaço para registrar quais campanhas, anúncios, públicos ou mensagens
-                        apresentaram melhor desempenho e quais pontos devem ser otimizados no próximo ciclo.
-                    </p>
-                </div>
-            </div>
-
-            <div class="analysis-card">
-                <div class="analysis-card-icon"><i class="bi bi-check2-circle"></i></div>
-                <div>
-                    <h3>Próximos passos</h3>
-                    <p>
-                        Recomenda-se revisar os criativos com menor eficiência, manter os conjuntos
-                        com melhor custo por resultado e testar novas variações de comunicação.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
+        <p class="report-print-footer">
+            Relatório gerado por Prospecte OS · Dados da Meta Ads de {{ generated_at.strftime("%d/%m/%Y às %H:%M") }}
+        </p>
 
     {% endif %}
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+
+{% block page_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
 <script>
-document.addEventListener("DOMContentLoaded", function () {
-    const sinceInput = document.getElementById("since");
-    const untilInput = document.getElementById("until");
-    const buttons = document.querySelectorAll(".quick-period-button");
-
-    function formatDate(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
-    }
-
-    if (sinceInput && untilInput) {
-        buttons.forEach(function (button) {
-            button.addEventListener("click", function () {
-                const period = button.dataset.period;
-                const today = new Date();
-                let since;
-                let until;
-
-                if (period === "current-month") {
-                    since = new Date(today.getFullYear(), today.getMonth(), 1);
-                    until = today;
-                } else if (period === "previous-month") {
-                    since = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-                    until = new Date(today.getFullYear(), today.getMonth(), 0);
-                } else if (period === "15-days") {
-                    since = new Date(today);
-                    since.setDate(today.getDate() - 14);
-                    until = today;
-                }
-
-                sinceInput.value = formatDate(since);
-                untilInput.value = formatDate(until);
-                sinceInput.closest("form").submit();
-            });
-        });
-    }
-
-    const reportDaily = {{ daily|default([])|tojson }};
-    const reportDemographics = {{ demographics|default({"age": [], "gender": []})|tojson }};
-
-    function numberBR(value) {
-        return new Intl.NumberFormat("pt-BR").format(Number(value || 0));
-    }
-
-    function createChart(id, config) {
-        const element = document.getElementById(id);
-        if (!element || typeof Chart === "undefined") return null;
-        return new Chart(element.getContext("2d"), config);
-    }
-
-    const dailyLabels = reportDaily.map(item => {
-        const parts = String(item.date || "").split("-");
-        return parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.date;
-    });
-
-    createChart("dailyChart", {
-        type: "line",
-        data: {
-            labels: dailyLabels,
-            datasets: [
-                {
-                    label: "Investimento",
-                    data: reportDaily.map(item => Number(item.spend || 0)),
-                    borderWidth: 2,
-                    tension: 0.35,
-                    yAxisID: "money"
-                },
-                {
-                    label: "Conversas",
-                    data: reportDaily.map(item => Number(item.conversations || 0)),
-                    borderWidth: 2,
-                    tension: 0.35,
-                    yAxisID: "results"
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: "index", intersect: false },
-            plugins: {
-                legend: { position: "top" },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            const value = context.raw || 0;
-                            return context.dataset.label === "Investimento"
-                                ? ` ${context.dataset.label}: R$ ${Number(value).toFixed(2).replace(".", ",")}`
-                                : ` ${context.dataset.label}: ${numberBR(value)}`;
-                        }
-                    }
-                }
-            },
-            scales: {
-                money: {
-                    type: "linear",
-                    position: "left",
-                    beginAtZero: true,
-                    ticks: {
-                        callback: value => `R$ ${Number(value).toFixed(0)}`
-                    }
-                },
-                results: {
-                    type: "linear",
-                    position: "right",
-                    beginAtZero: true,
-                    grid: { drawOnChartArea: false }
-                }
-            }
-        }
-    });
-
-    const ageItems = Array.isArray(reportDemographics.age) ? reportDemographics.age : [];
-    const genderItems = Array.isArray(reportDemographics.gender) ? reportDemographics.gender : [];
-
-    createChart("ageChart", {
-        type: "bar",
-        data: {
-            labels: ageItems.map(item => item.label),
-            datasets: [{
-                label: "Conversas",
-                data: ageItems.map(item => Number(item.value || 0)),
-                borderWidth: 0,
-                borderRadius: 7
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: { precision: 0 }
-                }
-            }
-        }
-    });
-
-    createChart("genderChart", {
-        type: "doughnut",
-        data: {
-            labels: genderItems.map(item => item.label),
-            datasets: [{
-                data: genderItems.map(item => Number(item.value || 0)),
-                borderWidth: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: "66%",
-            plugins: {
-                legend: {
-                    position: "bottom"
-                }
-            }
-        }
-    });
-});
+    window.REPORT_MARKERS = {{ optimization_markers|tojson }};
+    window.REPORT_LOG_CATEGORIES = {{ log_categories|tojson }};
 </script>
+
+<script src="{{ url_for('static', filename='js/client_report.js') }}"></script>
 {% endblock %}

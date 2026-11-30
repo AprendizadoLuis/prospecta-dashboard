@@ -1,0 +1,643 @@
+{% extends "base.html" %}
+
+{% block title %}Notificações | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/tasks.css') }}"
+>
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/notificacoes.css') }}"
+>
+{% endblock %}
+
+{% block content %}
+
+<div
+    class="tasks-page notifications-page"
+    id="notificationsPage"
+    data-stale="{{ 'true' if is_stale else 'false' }}"
+    data-total="{{ notifications|length }}"
+    data-inbox-unread="{{ inbox_unread }}"
+>
+
+    <!-- CABEÇALHO -->
+    <div class="tasks-header">
+
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+
+            <h1>Notificações</h1>
+
+            <p>
+                Aprovações das suas tarefas e o que precisa de atenção nos clientes de que você é o gestor responsável.
+            </p>
+        </div>
+
+        <span class="notifications-sync" id="notificationsSync">
+            <i class="bi bi-arrow-repeat"></i>
+            {% if synced_at %}
+                Dados da Meta de {{ synced_at.strftime("%d/%m/%Y às %H:%M") }}
+            {% else %}
+                Dados da Meta ainda não sincronizados
+            {% endif %}
+        </span>
+
+    </div>
+
+
+    <!-- AVISOS -->
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% endif %}
+
+
+    {# Um aviso de tarefa. Fora dos arquivados, ganha o botão Arquivar;
+       nos arquivados, o Desarquivar. O botão fica fora do link. #}
+    {% macro inbox_item(item) %}
+    <li class="inbox-row" data-inbox-row data-read="{{ '1' if item.is_read else '' }}">
+        <a
+            href="{{ url_for('abrir_aviso_tarefa', notification_id=item.id) }}"
+            class="inbox-item inbox-{{ item.tone }} {% if not item.is_read %}is-unread{% endif %}"
+        >
+            <span class="inbox-icon" aria-hidden="true">
+                <i class="bi {{ item.icon }}"></i>
+            </span>
+
+            <span class="inbox-body">
+                <strong>{{ item.text }}</strong>
+                <span class="inbox-task">
+                    {{ item.task_title or "Tarefa excluída" }}{% if item.client_name %} · {{ item.client_name }}{% endif %}
+                </span>
+                {% if item.detail %}
+                    <span class="inbox-detail">"{{ item.detail }}"</span>
+                {% endif %}
+            </span>
+
+            <span class="inbox-time">
+                {% if not item.is_read %}<span class="visually-hidden">Não lida.</span>{% endif %}
+                {{ item.created_at.strftime("%d/%m %H:%M") }}
+            </span>
+        </a>
+
+        {% if item.is_archived %}
+        <form method="POST" action="{{ url_for('desarquivar_aviso', notification_id=item.id) }}">
+            <button
+                type="submit"
+                class="inbox-archive-button"
+                title="Voltar para a lista"
+                aria-label="Desarquivar: {{ item.text }}"
+            >
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            </button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('arquivar_avisos') }}" data-archive-form>
+            <input type="hidden" name="notification_id" value="{{ item.id }}">
+            <button
+                type="submit"
+                class="inbox-archive-button"
+                title="Arquivar"
+                aria-label="Arquivar: {{ item.text }}"
+            >
+                <i class="bi bi-archive" aria-hidden="true"></i>
+            </button>
+        </form>
+        {% endif %}
+    </li>
+    {% endmacro %}
+
+
+    <!-- TAREFAS: aprovações -->
+    {% if inbox %}
+
+    <section class="inbox" aria-labelledby="inboxTitle" id="inboxSection">
+
+        <div class="inbox-header">
+            <h2 id="inboxTitle">
+                Tarefas
+                {% if inbox_unread %}
+                    <span class="inbox-count">{{ inbox_unread }} nova{{ "s" if inbox_unread != 1 }}</span>
+                {% endif %}
+            </h2>
+
+            <div class="inbox-header-actions">
+                {% if inbox_unread %}
+                <form method="POST" action="{{ url_for('marcar_avisos_lidos') }}">
+                    <button type="submit" class="btn btn-light btn-sm">
+                        <i class="bi bi-check2-all"></i>
+                        Marcar todas como lidas
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if inbox_read %}
+                <form method="POST" action="{{ url_for('arquivar_avisos') }}">
+                    <input type="hidden" name="scope" value="read">
+                    <button type="submit" class="btn btn-light btn-sm">
+                        <i class="bi bi-archive"></i>
+                        Arquivar lidas
+                    </button>
+                </form>
+                {% endif %}
+
+                <form
+                    method="POST"
+                    action="{{ url_for('arquivar_avisos') }}"
+                    onsubmit="return confirm('Arquivar todos os avisos de tarefa, inclusive os não lidos?');"
+                >
+                    <input type="hidden" name="scope" value="all">
+                    <button type="submit" class="btn btn-light btn-sm">
+                        <i class="bi bi-archive-fill"></i>
+                        Arquivar todas
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <ul class="inbox-list" id="inboxList">
+            {% for item in inbox %}{{ inbox_item(item) }}{% endfor %}
+        </ul>
+
+    </section>
+
+    {% endif %}
+
+
+    {# Arquivados: escondidos até a pessoa pedir. #}
+    {% if show_archived %}
+
+    <section class="inbox inbox-archived" aria-labelledby="archivedTitle" id="arquivadas">
+
+        <div class="inbox-header">
+            <h2 id="archivedTitle">
+                Arquivadas
+                <span class="inbox-count inbox-count-muted">{{ archived_total }}</span>
+            </h2>
+
+            <a href="{{ url_for('notificacoes') }}" class="btn btn-light btn-sm">
+                <i class="bi bi-eye-slash"></i>
+                Esconder arquivadas
+            </a>
+        </div>
+
+        {% if archived %}
+            <ul class="inbox-list">
+                {% for item in archived %}{{ inbox_item(item) }}{% endfor %}
+            </ul>
+
+            {% if archived_total > archived|length %}
+                <p class="inbox-archived-note">Mostrando as {{ archived|length }} arquivadas mais recentes.</p>
+            {% endif %}
+        {% else %}
+            <p class="inbox-archived-note">Nenhum aviso arquivado.</p>
+        {% endif %}
+
+    </section>
+
+    {% else %}
+
+    {# Fica na página mesmo sem arquivados: o script mostra o link
+       quando a pessoa arquiva o primeiro aviso. #}
+    <a
+        href="{{ url_for('notificacoes', arquivadas='1', _anchor='arquivadas') }}"
+        class="inbox-archived-link"
+        id="inboxArchivedLink"
+        {% if not archived_total %}hidden{% endif %}
+    >
+        <i class="bi bi-archive"></i>
+        <span data-archived-count="{{ archived_total }}">
+            Ver {{ archived_total }} aviso{{ "s" if archived_total != 1 }} arquivado{{ "s" if archived_total != 1 }}
+        </span>
+    </a>
+
+    {% endif %}
+
+
+    <!-- RESUMO -->
+    <div class="tasks-summary notifications-summary">
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-bell"></i></div>
+            <div>
+                <span>Total</span>
+                <strong id="countTotal">{{ notifications|length }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon notification-icon-critical"><i class="bi bi-exclamation-triangle"></i></div>
+            <div>
+                <span>Críticas</span>
+                <strong id="countCritical">{{ counts.critical }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon notification-icon-warning"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <span>Atenção</span>
+                <strong id="countWarning">{{ counts.warning }}</strong>
+            </div>
+        </div>
+
+    </div>
+
+
+    <div class="tasks-notice tasks-notice-error" id="notificationsError" role="alert" hidden>
+        <i class="bi bi-exclamation-circle"></i>
+        <span></span>
+    </div>
+
+
+    <!-- LISTA -->
+    {% if notifications %}
+
+    <div class="notifications-toolbar">
+
+        <form
+            method="POST"
+            action="{{ url_for('remover_notificacao') }}"
+            onsubmit="return confirm('Arquivar todas as notificações dos clientes?');"
+        >
+            <input type="hidden" name="all" value="1">
+
+            <button type="submit" class="btn btn-light btn-sm">
+                <i class="bi bi-archive"></i>
+                Arquivar todas
+            </button>
+        </form>
+
+    </div>
+
+    <div class="notifications-list">
+
+        {% for item in notifications %}
+
+        <article class="notification notification-{{ item.level }}" data-level="{{ item.level }}">
+
+            <span class="notification-icon" aria-hidden="true">
+                <i class="bi {{ item.icon }}"></i>
+            </span>
+
+            <div class="notification-body">
+
+                <div class="notification-top">
+
+                    <span class="notification-client">
+                        <span class="notification-avatar" aria-hidden="true">
+                            {% if item.client_avatar_url %}
+                                <img src="{{ item.client_avatar_url }}" alt="" loading="lazy">
+                            {% else %}
+                                {{ item.client_name[:2]|upper }}
+                            {% endif %}
+                        </span>
+                        {{ item.client_name }}
+                    </span>
+
+                    <span class="notification-tag">{{ item.kind_label }}</span>
+
+                </div>
+
+                <h2>{{ item.title }}</h2>
+
+                <p>{{ item.detail }}</p>
+
+            </div>
+
+            <div class="notification-actions">
+
+                {% if item.kind.startswith("pace_") %}
+                <a
+                    href="{{ url_for('pace_investimento') }}#cliente-{{ item.client_id }}"
+                    class="btn btn-light btn-sm"
+                >
+                    <i class="bi bi-speedometer2"></i>
+                    Ver pace
+                </a>
+                {% endif %}
+
+                <a
+                    href="{{ url_for('relatorio_cliente', client_id=item.client_id) }}"
+                    class="btn btn-light btn-sm"
+                >
+                    <i class="bi bi-bar-chart"></i>
+                    Relatório
+                </a>
+
+                <a
+                    href="{{ url_for('editar_cliente', client_id=item.client_id) }}"
+                    class="btn btn-light btn-sm"
+                >
+                    <i class="bi bi-person-gear"></i>
+                    Cliente
+                </a>
+
+                <form
+                    method="POST"
+                    action="{{ url_for('remover_notificacao') }}"
+                    data-dismiss-form
+                >
+                    <input type="hidden" name="ad_account_id" value="{{ item.ad_account_id }}">
+                    <input type="hidden" name="kind" value="{{ item.kind }}">
+
+                    <button
+                        type="submit"
+                        class="btn btn-light btn-sm notification-dismiss"
+                        title="Arquivar. Volta a aparecer se o problema for resolvido e acontecer de novo."
+                        aria-label="Arquivar a notificação {{ item.kind_label }} de {{ item.client_name }}"
+                    >
+                        <i class="bi bi-archive"></i>
+                        Arquivar
+                    </button>
+                </form>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% elif not error %}
+
+    <div class="tasks-empty">
+
+        <div class="tasks-empty-icon notification-icon-ok">
+            <i class="bi bi-check2-circle"></i>
+        </div>
+
+        <h3>Tudo certo por aqui</h3>
+
+        <p>
+            {% if dismissed_count %}
+                Você arquivou todas as notificações dos clientes.
+            {% else %}
+                Nenhum dos seus clientes está sem saldo ou em estado crítico.
+            {% endif %}
+        </p>
+
+    </div>
+
+    {% endif %}
+
+
+    {# Arquivadas pelo usuário: continuam valendo enquanto o problema durar. #}
+    <form
+        method="POST"
+        action="{{ url_for('restaurar_notificacoes') }}"
+        class="notifications-restore"
+        id="notificationsRestore"
+        {% if not dismissed_count %}hidden{% endif %}
+    >
+        <i class="bi bi-eye-slash"></i>
+        <span id="dismissedCount" data-count="{{ dismissed_count }}">
+            {{ dismissed_count }} arquivada{{ "s" if dismissed_count != 1 }} por você
+        </span>
+        <button type="submit" class="btn btn-link btn-sm">Mostrar de novo</button>
+    </form>
+
+
+    <p class="notifications-note">
+        <i class="bi bi-info-circle"></i>
+        "Estado crítico" é o mesmo status do Overview nos últimos {{ period_days }} dias.
+        Os alertas de pace olham a última semana fechada e são trocados toda segunda-feira.
+        A notificação some sozinha quando o problema é resolvido.
+    </p>
+
+</div>
+
+{% endblock %}
+
+
+{% block page_scripts %}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const page = document.getElementById("notificationsPage");
+
+    /* O sino do menu já pode mostrar o número certo. */
+    /* Alertas dos clientes + avisos de tarefa ainda não lidos. */
+    /* Muda quando um aviso não lido é arquivado. */
+    let inboxUnread = Number(page.dataset.inboxUnread || 0);
+
+    if (window.setNotificationBadge) {
+        window.setNotificationBadge(Number(page.dataset.total) + inboxUnread);
+    }
+
+    /* Arquivar uma notificação sem recarregar a página. */
+
+    const errorBox = document.getElementById("notificationsError");
+
+
+    /* Arquivar um aviso de tarefa sem recarregar a página. */
+
+    const archivedLink = document.getElementById("inboxArchivedLink");
+
+    document.querySelectorAll("[data-archive-form]").forEach(function (form) {
+
+        form.addEventListener("submit", function (event) {
+
+            event.preventDefault();
+
+            const row = form.closest("[data-inbox-row]");
+            const button = form.querySelector("button");
+
+            button.disabled = true;
+            errorBox.hidden = true;
+
+            fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "fetch" }
+            })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+
+                    if (!data.success) {
+                        throw new Error(data.error || "");
+                    }
+
+                    const list = row.parentElement;
+
+                    if (!row.dataset.read) {
+                        inboxUnread = Math.max(0, inboxUnread - 1);
+
+                        if (window.setNotificationBadge) {
+                            window.setNotificationBadge(
+                                Number(document.getElementById("countTotal").textContent) + inboxUnread
+                            );
+                        }
+                    }
+
+                    row.remove();
+
+                    /* Lista vazia, ou contador "novas" do título
+                       desatualizado: recarrega para a página ficar certa. */
+                    if (!list.querySelector("[data-inbox-row]") || !row.dataset.read) {
+                        window.location.reload();
+                        return;
+                    }
+
+                    if (archivedLink) {
+                        const counter = archivedLink.querySelector("[data-archived-count]");
+                        const total = Number(counter.dataset.archivedCount) + 1;
+
+                        counter.dataset.archivedCount = total;
+                        counter.textContent = "Ver " + total +
+                            (total === 1 ? " aviso arquivado" : " avisos arquivados");
+                        archivedLink.hidden = false;
+                    }
+
+                })
+                .catch(function () {
+                    button.disabled = false;
+                    errorBox.querySelector("span").textContent =
+                        "Não foi possível arquivar o aviso. Tente de novo.";
+                    errorBox.hidden = false;
+                });
+
+        });
+
+    });
+
+    function bump(id, delta) {
+        const element = document.getElementById(id);
+        const value = Number(element.textContent) + delta;
+
+        element.textContent = value;
+
+        return value;
+    }
+
+    document.querySelectorAll("[data-dismiss-form]").forEach(function (form) {
+
+        form.addEventListener("submit", function (event) {
+
+            event.preventDefault();
+
+            const card = form.closest(".notification");
+            const button = form.querySelector("button");
+
+            button.disabled = true;
+            errorBox.hidden = true;
+
+            fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "fetch" }
+            })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+
+                    if (!data.success) {
+                        throw new Error(data.error || "");
+                    }
+
+                    const total = bump("countTotal", -1);
+
+                    bump(
+                        card.dataset.level === "warning"
+                            ? "countWarning"
+                            : "countCritical",
+                        -1
+                    );
+
+                    card.remove();
+
+                    if (window.setNotificationBadge) {
+                        window.setNotificationBadge(total + inboxUnread);
+                    }
+
+                    /* Lista vazia: recarrega para mostrar o "Tudo certo". */
+                    if (total === 0) {
+                        window.location.reload();
+                        return;
+                    }
+
+                    const counter = document.getElementById("dismissedCount");
+                    const dismissed = Number(counter.dataset.count) + 1;
+
+                    counter.dataset.count = dismissed;
+                    counter.textContent =
+                        dismissed +
+                        (dismissed === 1 ? " arquivada" : " arquivadas") +
+                        " por você";
+
+                    document.getElementById("notificationsRestore").hidden = false;
+
+                })
+                .catch(function () {
+                    button.disabled = false;
+                    errorBox.querySelector("span").textContent =
+                        "Não foi possível arquivar a notificação. Tente de novo.";
+                    errorBox.hidden = false;
+                });
+
+        });
+
+    });
+
+
+    /* Dados velhos: busca na Meta em segundo plano e recarrega uma
+       vez. A trava evita ficar recarregando se a Meta estiver fora. */
+    if (page.dataset.stale !== "true") {
+        return;
+    }
+
+    const KEY = "prospecte.notifications.refreshedAt";
+    const FIVE_MINUTES = 5 * 60 * 1000;
+
+    try {
+        if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < FIVE_MINUTES) {
+            return;
+        }
+
+        sessionStorage.setItem(KEY, String(Date.now()));
+    } catch (error) {
+        return;
+    }
+
+    const sync = document.getElementById("notificationsSync");
+
+    sync.classList.add("is-syncing");
+    sync.lastChild.textContent = " Atualizando dados da Meta…";
+
+    fetch("/api/overview/refresh", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "fetch"
+        },
+        body: "{}"
+    })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+            if (data.success && data.synced > 0) {
+                window.location.reload();
+                return;
+            }
+
+            sync.classList.remove("is-syncing");
+            sync.lastChild.textContent = " Dados da Meta conferidos agora";
+        })
+        .catch(function () {
+            sync.classList.remove("is-syncing");
+            sync.lastChild.textContent = " Não foi possível atualizar agora";
+        });
+
+});
+
+</script>
+
+{% endblock %}

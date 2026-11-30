@@ -1,0 +1,152 @@
+/* ============================================================
+   PAINEL LATERAL DA TAREFA (static/js/task_drawer.js)
+   Abre a tela da tarefa num iframe à direita, sem sair da lista ou
+   do Kanban. Dentro do iframe a página ganha html.is-embedded
+   (base.html) e mostra só o conteúdo.
+   ============================================================ */
+
+.task-drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.task-drawer[hidden] {
+    display: none;
+}
+
+.task-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 26, 69, .32);
+    opacity: 0;
+    transition: opacity .2s ease;
+}
+
+.task-drawer-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(1040px, 94vw);
+    height: 100%;
+    background: var(--bg, #f5f7fb);
+    box-shadow: -18px 0 40px rgba(6, 26, 69, .18);
+    transform: translateX(100%);
+    transition: transform .22s ease;
+}
+
+.task-drawer.is-open .task-drawer-backdrop {
+    opacity: 1;
+}
+
+.task-drawer.is-open .task-drawer-panel {
+    transform: translateX(0);
+}
+
+.task-drawer-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border, #e5eaf3);
+    background: var(--surface, #fff);
+}
+
+.task-drawer-head strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text, #102044);
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-drawer-head a,
+.task-drawer-head button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--border, #e5eaf3);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text-secondary, #243352);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.task-drawer-head a:hover,
+.task-drawer-head button:hover {
+    border-color: #c9d5ea;
+    background: #f5f8fd;
+}
+
+.task-drawer-frame {
+    flex: 1 1 auto;
+    width: 100%;
+    border: 0;
+    background: var(--bg, #f5f7fb);
+}
+
+.task-drawer-loading {
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: #78839a;
+    font-size: 13px;
+    pointer-events: none;
+}
+
+body.task-drawer-open {
+    overflow: hidden;
+}
+
+@media (max-width: 640px) {
+    .task-drawer-panel {
+        width: 100vw;
+    }
+
+    .task-drawer-head .task-drawer-full span {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .task-drawer-panel,
+    .task-drawer-backdrop {
+        transition: none;
+    }
+}
+
+
+/* Dentro do painel: só o conteúdo. */
+html.is-embedded .sidebar,
+html.is-embedded .mobile-sidebar-toggle {
+    display: none !important;
+}
+
+html.is-embedded .main {
+    width: 100% !important;
+    margin-left: 0 !important;
+    padding: 18px 22px 40px !important;
+}
+
+html.is-embedded .task-form-page {
+    max-width: none;
+    padding: 0 0 20px;
+}
+
+html.is-embedded .task-form-header > .btn,
+html.is-embedded .task-form-actions > a.btn-light {
+    display: none;
+}
+
+html.is-embedded .task-form-header h1 {
+    font-size: 22px;
+}

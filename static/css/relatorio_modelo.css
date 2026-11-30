@@ -1,0 +1,321 @@
+/* ============================================================
+   EDITOR DO MODELO DO RELATÓRIO
+   Usa as variáveis de relatorio_cliente.css (.client-report-page).
+   ============================================================ */
+
+.editor-layout-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--report-surface-soft);
+    color: var(--report-muted);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.editor-layout-status.is-custom {
+    background: var(--report-primary-light);
+    color: var(--report-primary);
+}
+
+.editor-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 20px 20px;
+}
+
+.editor-preset-form label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--report-text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.editor-preset-row {
+    display: flex;
+    gap: 8px;
+}
+
+.editor-preset-row .form-select {
+    min-width: 260px;
+}
+
+.editor-reset-form {
+    margin: 0;
+}
+
+
+/* BLOCOS */
+
+.editor-blocks {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.editor-block {
+    border: 1px solid var(--report-border);
+    border-radius: var(--report-radius-lg);
+    background: var(--report-surface);
+    box-shadow: var(--report-shadow-sm);
+    transition: border-color .3s ease, box-shadow .3s ease;
+}
+
+.editor-block.is-highlighted {
+    border-color: var(--report-primary);
+    box-shadow: 0 0 0 3px rgba(9, 105, 237, .15);
+}
+
+.editor-block-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--report-border-soft);
+}
+
+.editor-block-number {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--report-navy);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.editor-block-type {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--report-text);
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.editor-block-type i {
+    color: var(--report-primary);
+}
+
+.editor-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.editor-block-tools {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 4px;
+}
+
+.editor-icon-button {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--report-muted);
+    cursor: pointer;
+}
+
+.editor-icon-button:hover:not(:disabled) {
+    border-color: var(--report-border);
+    background: var(--report-surface-soft);
+    color: var(--report-text);
+}
+
+.editor-icon-button:disabled {
+    opacity: .35;
+    cursor: default;
+}
+
+.editor-icon-button:focus-visible,
+.editor-add-metric:focus-visible {
+    outline: 2px solid var(--report-primary);
+    outline-offset: 1px;
+}
+
+.editor-block-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px 18px;
+    padding: 14px 16px 16px;
+}
+
+.editor-field {
+    min-width: 180px;
+}
+
+.editor-field-wide {
+    flex: 1 1 100%;
+}
+
+.editor-field > label,
+.editor-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--report-text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.editor-field .form-select,
+.editor-field .form-control {
+    font-size: 13px;
+}
+
+.editor-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: metric;
+}
+
+.editor-metrics li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 560px;
+    counter-increment: metric;
+}
+
+.editor-metrics li::before {
+    content: counter(metric);
+    width: 20px;
+    flex: 0 0 20px;
+    color: var(--report-soft);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.editor-metrics .form-select {
+    flex: 1 1 auto;
+}
+
+.editor-add-metric {
+    margin-top: 8px;
+    margin-left: 24px;
+    padding: 5px 10px;
+    border: 1px dashed var(--report-border-input);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--report-primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.editor-add-metric:hover {
+    border-color: var(--report-primary);
+    background: var(--report-primary-light);
+}
+
+.editor-check {
+    flex: 1 1 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--report-text-secondary);
+    font-size: 13px;
+}
+
+.editor-check .form-check-input {
+    margin: 0;
+}
+
+.editor-hint {
+    margin: 0;
+    color: var(--report-muted);
+    font-size: 13px;
+}
+
+
+/* ADICIONAR E SALVAR */
+
+.editor-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 14px 16px;
+    border: 1px dashed var(--report-border-input);
+    border-radius: var(--report-radius-lg);
+}
+
+.editor-add > span {
+    color: var(--report-text-secondary);
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.editor-add-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.editor-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+    padding: 14px 0;
+    background: linear-gradient(to top, var(--report-bg) 70%, transparent);
+}
+
+@media (max-width: 700px) {
+    .editor-block-header {
+        flex-wrap: wrap;
+    }
+
+    .editor-title {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .editor-block-tools {
+        margin-left: auto;
+    }
+
+    .editor-field {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .editor-preset-row {
+        flex-direction: column;
+    }
+
+    .editor-preset-row .form-select {
+        min-width: 0;
+    }
+}
+
+.editor-preset-row .report-action {
+    white-space: nowrap;
+}

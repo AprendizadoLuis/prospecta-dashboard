@@ -11,14 +11,12 @@
 <div class="page-container overview-page">
     <header class="overview-topbar">
         <div class="overview-heading">
-            <div class="overview-eyebrow"><span></span> Meta Ads · Gestão de performance</div>
             <h1><strong>Overview</strong> de Clientes</h1>
             <p>Acompanhe, compare e identifique rapidamente o que está melhorando nas contas conectadas.</p>
         </div>
 
         <div class="overview-period-area">
             <form class="overview-date-form" method="GET" action="/" id="dateForm">
-                <div class="overview-period-label">Período</div>
                 <div class="overview-presets" aria-label="Períodos rápidos">
                     <button type="button" class="overview-preset" data-days="3">3 dias</button>
                     <button type="button" class="overview-preset" data-days="7">7 dias</button>
@@ -32,15 +30,44 @@
                     <button type="submit">Aplicar</button>
                 </div>
             </form>
-            <div class="overview-period-context">
-                <span class="overview-live-dot"></span>
-                <div><small>Período analisado</small><strong>{{ period_label }}</strong></div>
-            </div>
         </div>
     </header>
 
+    {% include "components/overview_tabs.html" %}
+
     {% if error %}
     <div class="overview-error"><strong>Não foi possível consultar as contas da Meta.</strong><span>{{ error }}</span></div>
+    {% else %}
+    {# Os números vêm do banco. Esta barra mostra a idade deles e
+       dispara a atualização com a Meta (automática ou pelo botão). #}
+    <div
+        class="overview-sync"
+        id="overviewSync"
+        data-since="{{ since }}"
+        data-until="{{ until }}"
+        data-stale="{{ 'true' if overview_is_stale else 'false' }}"
+    >
+        <span class="overview-sync-status" id="overviewSyncStatus" role="status">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>
+            {% if overview_synced_at is none %}
+                Dados da Meta ainda não sincronizados
+            {% elif overview_age_minutes < 1 %}
+                Dados da Meta atualizados agora
+            {% elif overview_age_minutes < 60 %}
+                Dados da Meta atualizados há {{ overview_age_minutes }} min
+            {% else %}
+                Dados da Meta atualizados em {{ overview_synced_at.strftime("%d/%m às %H:%M") }}
+            {% endif %}
+            {% if overview_sync_errors %}
+                · {{ overview_sync_errors }} conta{{ "s" if overview_sync_errors != 1 }} com erro na última sincronização
+            {% endif %}
+        </span>
+
+        <button type="button" class="overview-sync-button" id="overviewSyncButton">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            Atualizar agora
+        </button>
+    </div>
     {% endif %}
 
     <section class="kpis overview-kpis">
@@ -69,7 +96,7 @@
             <div class="kpi-card-head">
                 <div class="kpi-icon">◉</div>
                 <div>
-                    <div class="kpi-label">Conversas iniciadas</div>
+                    <div class="kpi-label" title="Soma do resultado do KPI de cada cliente: conversas, compras ou leads, conforme o cadastro.">KPI</div>
                     <div class="kpi-period">Período atual</div>
                 </div>
             </div>
@@ -89,7 +116,7 @@
             <div class="kpi-card-head">
                 <div class="kpi-icon">$</div>
                 <div>
-                    <div class="kpi-label">Custo por conversa</div>
+                    <div class="kpi-label" title="Valor gasto dividido pelos resultados de KPI dos clientes selecionados.">Custo por KPI</div>
                     <div class="kpi-period">Período atual</div>
                 </div>
             </div>
@@ -147,13 +174,6 @@
 
     </section>
 
-    <div class="comparison-legend overview-legend">
-        <span class="legend-title">Leitura rápida</span>
-        <span class="legend-item"><i class="legend-dot positive"></i> Melhor desempenho</span>
-        <span class="legend-item"><i class="legend-dot negative"></i> Pior desempenho</span>
-        <span class="legend-item"><i class="legend-dot neutral"></i> Comparado ao período anterior</span>
-    </div>
-
     <section class="panel">
 
 
@@ -181,7 +201,32 @@
                 <div class="overview-selection-summary" id="selectionSummary">
                     <span class="selection-count" id="selectionCount">Todas as contas</span>
                     <button type="button" class="selection-clear" id="selectionClear">Limpar</button>
+
+                    {# Aparece só com um único cliente selecionado. #}
+                    <button
+                        type="button"
+                        class="selection-copy"
+                        id="copyReport"
+                        title="Copiar um resumo deste cliente, com as colunas visíveis, pronto para colar no WhatsApp"
+                        hidden
+                    >
+                        <i class="bi bi-clipboard" aria-hidden="true"></i>
+                        <span id="copyReportLabel">Copiar relatório</span>
+                    </button>
                 </div>
+
+                <!-- FILTRO POR GESTOR -->
+
+                <select
+                    class="overview-filter"
+                    id="gestorFilter"
+                    aria-label="Filtrar por gestor"
+                >
+                    <option value="">Todos os gestores</option>
+                    {% for gestor in gestores|default([]) %}
+                    <option value="{{ gestor.id }}">{{ gestor.name }}</option>
+                    {% endfor %}
+                </select>
 
                 <!-- BUSCA -->
 
@@ -224,6 +269,44 @@
                         <div class="columns-menu-title">
                             Escolha as métricas
                         </div>
+
+                        <input
+                            type="search"
+                            class="columns-search"
+                            id="columnsSearch"
+                            placeholder="Buscar métrica..."
+                            aria-label="Buscar métrica"
+                        >
+
+                        <div class="columns-menu-list">
+
+                        <!-- KPI DO CLIENTE -->
+
+                        <label class="column-option">
+
+                            <input
+                                type="checkbox"
+                                data-column="kpi"
+                                checked
+                            >
+
+                            KPI do cliente
+
+                        </label>
+
+                        <!-- SALDO DA CONTA -->
+
+                        <label class="column-option">
+
+                            <input
+                                type="checkbox"
+                                data-column="balance"
+                                checked
+                            >
+
+                            Saldo da conta
+
+                        </label>
 
 
 
@@ -352,6 +435,37 @@
 
 
 
+                        {# Métricas extras: o catálogo e todas as outras
+                           ações que a Meta devolveu para estas contas. #}
+                        {% for group, group_columns in extra_columns|groupby("group") %}
+
+                        <div class="columns-menu-group">
+                            {{ group }}
+                        </div>
+
+                        {% for column in group_columns %}
+
+                        <label class="column-option">
+
+                            <input
+                                type="checkbox"
+                                data-column="{{ column.key }}"
+                            >
+
+                            {{ column.label }}
+
+                        </label>
+
+                        {% endfor %}
+
+                        {% endfor %}
+
+                        <p class="columns-menu-empty" id="columnsEmpty" hidden>
+                            Nenhuma métrica encontrada.
+                        </p>
+
+                        </div>
+
                         <!-- RESET -->
 
                         <button
@@ -380,7 +494,12 @@
 
         <div class="table-wrapper">
 
-            <table id="clientTable">
+            <table
+                id="clientTable"
+                data-since="{{ since }}"
+                data-until="{{ until }}"
+                data-campaigns-endpoint="{{ url_for('api_overview_campaigns') }}"
+            >
 
 
                 <thead>
@@ -418,6 +537,36 @@
 
                         <th>
                             Status
+                        </th>
+
+
+
+                        <!-- KPI DO CLIENTE -->
+
+                        <th
+                            data-column="kpi"
+                            title="Indicador pelo qual cada cliente é avaliado. Definido no cadastro do cliente."
+                        >
+                            KPI do cliente
+                        </th>
+
+
+
+                        <!-- SALDO DA CONTA -->
+
+                        <th
+                            class="sortable"
+                            data-sort="balance"
+                            data-column="balance"
+                            title="Saldo disponível das contas pré-pagas (Pix/boleto), como está na Meta na última sincronização."
+                        >
+
+                            Saldo da conta
+
+                            <span
+                                class="sort-icon"
+                            ></span>
+
                         </th>
 
 
@@ -565,6 +714,30 @@
 
 
 
+                        <!-- MÉTRICAS EXTRAS (ocultas até serem marcadas no menu) -->
+
+                        {% for column in extra_columns %}
+
+                        <th
+                            class="sortable"
+                            data-sort="{{ column.key }}"
+                            data-column="{{ column.key }}"
+                            data-extra
+                            style="display: none"
+                        >
+
+                            {{ column.label }}
+
+                            <span
+                                class="sort-icon"
+                            ></span>
+
+                        </th>
+
+                        {% endfor %}
+
+
+
                         <!-- ALERTA -->
 
                         <th>
@@ -582,7 +755,12 @@
 
                     {% for account in accounts %}
 
-                    <tr class="client-row" data-client-id="{{ account.client_id|default(account.id) }}">
+                    <tr
+                        class="client-row"
+                        data-account-id="{{ account.id }}"
+                        data-client-id="{{ account.client_id|default(account.id) }}"
+                        data-responsible-user-id="{{ account.responsible_user_id|default('') }}"
+                    >
 
                         <td class="selection-column">
                             <label class="select-client-wrap" title="Selecionar {{ account.name }}">
@@ -602,12 +780,13 @@
                         <td
                             data-sort-field="name"
                             data-sort-value="{{ account.name }}"
+                            data-kpi-type="{{ account.kpi.type }}"
                             data-current-spend="{{ account.spend }}"
-                            data-current-conversations="{{ account.conversations }}"
+                            data-current-conversations="{{ account.kpi.results }}"
                             data-current-impressions="{{ account.impressions }}"
                             data-current-link-clicks="{{ account.link_clicks }}"
                             data-previous-spend="{{ account.previous_spend|default(0) }}"
-                            data-previous-conversations="{{ account.previous_conversations|default(0) }}"
+                            data-previous-conversations="{{ account.kpi.previous_results }}"
                             data-previous-impressions="{{ account.previous_impressions|default(0) }}"
                             data-previous-link-clicks="{{ account.previous_link_clicks|default(0) }}"
                         >
@@ -615,9 +794,13 @@
                             <div class="client">
 
 
-                                <div class="avatar">
+                                <div class="avatar" aria-hidden="true">
 
-                                    {{ account.name[:2].upper() }}
+                                    {% if account.client_avatar_url %}
+                                        <img src="{{ account.client_avatar_url }}" alt="" loading="lazy">
+                                    {% else %}
+                                        {{ account.name[:2].upper() }}
+                                    {% endif %}
 
                                 </div>
 
@@ -625,6 +808,18 @@
                                 <div>
 
                                     <div class="client-name">
+
+                                        {# Verde = gastou ontem. Amarelo = não rodou ontem.
+                                           O texto fica na dica e para leitores de tela. #}
+                                        {% set ran = account.yesterday_spend > 0 %}
+                                        <span
+                                            class="ran-dot {{ 'ran-dot-yes' if ran else 'ran-dot-no' }}"
+                                            title="{% if ran %}Rodou ontem{% else %}Não rodou ontem{% endif %}{% if overview_yesterday %} ({{ overview_yesterday.strftime('%d/%m') }}){% endif %}{% if ran %}: gastou R$ {{ '%.2f'|format(account.yesterday_spend)|replace('.', ',') }}{% else %}: nenhum gasto{% endif %}"
+                                        >
+                                            <span class="visually-hidden">
+                                                {{ "Rodou ontem." if ran else "Não rodou ontem." }}
+                                            </span>
+                                        </span>
 
                                         {{ account.name }}
 
@@ -636,6 +831,18 @@
                                         {{ account.account_id }}
 
                                     </div>
+
+                                    {# Campanhas da conta logo abaixo desta linha
+                                       (static/js/overview_campaigns.js). #}
+                                    <button
+                                        type="button"
+                                        class="campaigns-toggle"
+                                        aria-expanded="false"
+                                        title="Ver as campanhas desta conta no período"
+                                    >
+                                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                        <span data-role="label">Detalhar</span>
+                                    </button>
 
                                 </div>
 
@@ -673,6 +880,76 @@
                                 {{ account.status.label }}
 
                             </span>
+
+                        </td>
+
+
+
+                        <!-- KPI DO CLIENTE -->
+
+                        <td
+                            data-column="kpi"
+                            class="
+                                {% if account.status.class == 'critical' %}
+                                    metric-danger
+                                {% elif account.status.class == 'healthy' %}
+                                    metric-good
+                                {% endif %}
+                            "
+                        >
+
+                            <div class="kpi-cell">
+
+                                <span class="kpi-cell-label">
+                                    {{ account.kpi.label }}
+                                </span>
+
+                                <div class="metric-main">
+                                    {{ account.kpi.text }}
+                                </div>
+
+                                {% if account.kpi.reference %}
+                                <span
+                                    class="kpi-cell-reference"
+                                    title="{{ 'Meta definida no cadastro do cliente' if account.kpi.has_target else 'Média dos clientes com o mesmo KPI (o cliente não tem meta definida)' }}"
+                                >
+                                    {{ 'meta' if account.kpi.has_target else 'média' }}
+                                    {{ account.kpi.reference_text }}
+                                </span>
+                                {% endif %}
+
+                            </div>
+
+                        </td>
+
+
+
+                        <!-- SALDO DA CONTA -->
+
+                        <td
+                            data-column="balance"
+                            data-sort-field="balance"
+                            data-sort-value="{{ account.balance.sort }}"
+                            title="{{ account.balance.hint }}"
+                        >
+
+                            <div class="balance-cell balance-{{ account.balance.level }}">
+
+                                <div class="metric-main">
+                                    {% if account.balance.level == "critical" %}
+                                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                    {% elif account.balance.level == "warning" %}
+                                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                                    {% endif %}
+                                    {{ account.balance.text }}
+                                </div>
+
+                                {# No alerta o motivo aparece escrito, não só na cor. #}
+                                {% if account.balance.level in ("critical", "warning") %}
+                                    <span class="balance-hint">{{ account.balance.hint }}</span>
+                                {% endif %}
+
+                            </div>
 
                         </td>
 
@@ -716,10 +993,12 @@
                             data-sort-field="cost_per_conversation"
                             data-sort-value="{{ account.cost_per_conversation }}"
                             class="
+                                {% if account.kpi.type == 'conversations' %}
                                 {% if account.status.class == 'critical' %}
                                     metric-danger
                                 {% elif account.status.class == 'healthy' %}
                                     metric-good
+                                {% endif %}
                                 {% endif %}
                             "
                         >
@@ -755,14 +1034,20 @@
                         <td
                             data-column="reach"
                             data-sort-field="reach"
-                            data-sort-value="{{ account.reach }}"
+                            data-sort-value="{{ account.reach if account.reach is not none else 0 }}"
                         >
 
-                            {{
-                                "{:,.0f}".format(
-                                    account.reach
-                                ).replace(",", ".")
-                            }}
+                            {# Alcance não soma entre dias: vem por período e
+                               chega com a atualização em segundo plano. #}
+                            {% if account.reach is none %}
+                                <span title="O alcance deste período está sendo buscado na Meta">–</span>
+                            {% else %}
+                                {{
+                                    "{:,.0f}".format(
+                                        account.reach
+                                    ).replace(",", ".")
+                                }}
+                            {% endif %}
 
                         </td>
 
@@ -834,6 +1119,23 @@
 
 
 
+                        <!-- MÉTRICAS EXTRAS -->
+
+                        {% for column in extra_columns %}
+
+                        <td
+                            data-column="{{ column.key }}"
+                            data-sort-field="{{ column.key }}"
+                            data-sort-value="{{ account.extra[column.key].value }}"
+                            style="display: none"
+                        >
+                            {{ account.extra[column.key].text }}
+                        </td>
+
+                        {% endfor %}
+
+
+
                         <!-- ALERTA -->
 
                         <td>
@@ -898,6 +1200,93 @@
 {% endblock %}
 
 {% block page_scripts %}
+<script src="{{ url_for('static', filename='js/overview_campaigns.js') }}"></script>
+
+<script>
+/* Atualização dos dados da Meta. A tela já abriu com o que está no
+   banco; aqui só se pede a sincronização e recarrega quando termina. */
+(function () {
+    const box = document.getElementById('overviewSync');
+
+    if (!box) return;
+
+    const button = document.getElementById('overviewSyncButton');
+    const status = document.getElementById('overviewSyncStatus');
+    const originalStatus = status.innerHTML;
+    const AUTO_INTERVAL_MS = 5 * 60 * 1000;
+
+    function setStatus(text) {
+        status.textContent = text;
+    }
+
+    function refresh(force) {
+        button.disabled = true;
+        box.classList.add('is-syncing');
+        setStatus('Atualizando dados da Meta…');
+
+        fetch('/api/overview/refresh', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'fetch'
+            },
+            body: JSON.stringify({
+                since: box.dataset.since,
+                until: box.dataset.until,
+                force: force
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (!data.success) {
+                    throw new Error(data.error || 'erro');
+                }
+
+                /* Algo novo no banco: recarrega para mostrar. */
+                if (data.synced > 0 || data.skipped > 0) {
+                    window.location.reload();
+                    return;
+                }
+
+                status.innerHTML = originalStatus;
+
+                if (data.errors > 0) {
+                    setStatus('Não foi possível atualizar agora. Mostrando os últimos dados salvos.');
+                }
+            })
+            .catch(() => {
+                setStatus('Não foi possível atualizar agora. Mostrando os últimos dados salvos.');
+            })
+            .finally(() => {
+                button.disabled = false;
+                box.classList.remove('is-syncing');
+            });
+    }
+
+    button.addEventListener('click', () => refresh(true));
+
+    /* Dados com mais de 1 hora (ou alcance faltando): atualiza sozinho,
+       no máximo uma vez a cada 5 minutos por período, para uma falha
+       da Meta não virar um ciclo de recarregamentos. */
+    if (box.dataset.stale === 'true') {
+        const key = `overviewRefresh:${box.dataset.since}:${box.dataset.until}`;
+        let last = 0;
+
+        try {
+            last = Number(sessionStorage.getItem(key)) || 0;
+        } catch (error) { /* armazenamento indisponível */ }
+
+        if (Date.now() - last > AUTO_INTERVAL_MS) {
+            try {
+                sessionStorage.setItem(key, String(Date.now()));
+            } catch (error) { /* armazenamento indisponível */ }
+
+            refresh(false);
+        }
+    }
+})();
+</script>
+
 <script>
 (function () {
     const sinceInput = document.getElementById('since');
@@ -934,7 +1323,14 @@
 
     const tbody = table.querySelector('tbody');
     const search = document.getElementById('search');
-    const originalRows = Array.from(tbody.querySelectorAll('tr'));
+    /* Só as linhas das contas: as das campanhas ("Detalhar") andam junto
+       com a conta delas (static/js/overview_campaigns.js). */
+    const originalRows = Array.from(tbody.querySelectorAll('tr.client-row'));
+
+    function appendRow(row) {
+        tbody.appendChild(row);
+        OverviewCampaigns.place(row);
+    }
     let currentSort = null;
     let currentDirection = null;
 
@@ -960,7 +1356,7 @@
             else {
                 currentSort = null;
                 currentDirection = null;
-                originalRows.forEach(row => tbody.appendChild(row));
+                originalRows.forEach(appendRow);
                 updateSortIcons();
                 return;
             }
@@ -969,7 +1365,7 @@
             currentDirection = 'desc';
         }
 
-        const rows = Array.from(tbody.querySelectorAll('tr'));
+        const rows = originalRows.slice();
         rows.sort((a, b) => {
             const va = rowValue(a, column), vb = rowValue(b, column);
             if (typeof va === 'string' && typeof vb === 'string') {
@@ -979,7 +1375,7 @@
             }
             return currentDirection === 'asc' ? va - vb : vb - va;
         });
-        rows.forEach(row => tbody.appendChild(row));
+        rows.forEach(appendRow);
         updateSortIcons();
     }
 
@@ -987,13 +1383,36 @@
         th => th.addEventListener('click', () => sortTable(th.dataset.sort))
     );
 
-    if (search) {
-        search.addEventListener('input', function () {
-            const filter = this.value.toLowerCase().trim();
-            tbody.querySelectorAll('tr').forEach(row => {
-                row.style.display = row.textContent.toLowerCase().includes(filter) ? '' : 'none';
-            });
+    const gestorFilter = document.getElementById('gestorFilter');
+
+    function applyOverviewFilters() {
+        const gestorId = gestorFilter ? gestorFilter.value : '';
+        const searchText = search ? search.value.toLowerCase().trim() : '';
+
+        originalRows.forEach(row => {
+            const rowGestorId = row.dataset.responsibleUserId || '';
+            const matchesGestor = !gestorId || rowGestorId === gestorId;
+            const matchesSearch = !searchText || row.textContent.toLowerCase().includes(searchText);
+            const visible = matchesGestor && matchesSearch;
+
+            row.style.display = visible ? '' : 'none';
+            OverviewCampaigns.setVisible(row, visible);
+
+            const checkbox = row.querySelector('.client-selector');
+            if (checkbox) {
+                checkbox.checked = visible;
+            }
         });
+
+        calculateSelection();
+    }
+
+    if (gestorFilter) {
+        gestorFilter.addEventListener('change', applyOverviewFilters);
+    }
+
+    if (search) {
+        search.addEventListener('input', applyOverviewFilters);
     }
 
     /* ============================================================
@@ -1072,6 +1491,10 @@
         let currentImpressions = 0;
         let currentLinkClicks = 0;
 
+        /* Gasto que entra no custo por KPI. */
+        let currentConversationSpend = 0;
+        let previousConversationSpend = 0;
+
         let previousSpend = 0;
         let previousConversations = 0;
         let previousImpressions = 0;
@@ -1090,10 +1513,15 @@
             previousConversations += number(dataCell.dataset.previousConversations);
             previousImpressions += number(dataCell.dataset.previousImpressions);
             previousLinkClicks += number(dataCell.dataset.previousLinkClicks);
+
+            /* Todo cliente entra no custo por KPI, cada um com o
+               resultado do KPI dele (mesma regra do servidor). */
+            currentConversationSpend += number(dataCell.dataset.currentSpend);
+            previousConversationSpend += number(dataCell.dataset.previousSpend);
         });
 
         const currentCost = currentConversations > 0
-            ? currentSpend / currentConversations
+            ? currentConversationSpend / currentConversations
             : 0;
         const currentCtr = currentImpressions > 0
             ? (currentLinkClicks / currentImpressions) * 100
@@ -1103,7 +1531,7 @@
             : 0;
 
         const previousCost = previousConversations > 0
-            ? previousSpend / previousConversations
+            ? previousConversationSpend / previousConversations
             : 0;
         const previousCtr = previousImpressions > 0
             ? (previousLinkClicks / previousImpressions) * 100
@@ -1182,6 +1610,9 @@
             const row = check.closest('tr');
             if (row) row.classList.toggle('client-selected', check.checked);
         });
+
+        const copyButton = document.getElementById('copyReport');
+        if (copyButton) copyButton.hidden = selectedCount !== 1;
     }
 
     clientSelectors.forEach(check => {
@@ -1216,13 +1647,19 @@
     const columnsMenu = document.getElementById('columnsMenu');
     const checks = document.querySelectorAll('.column-option input');
 
-    function updateColumns() {
+    /* Só dentro da tabela: o menu de colunas também tem data-column e
+       não pode sumir junto com a coluna. */
+    function applyColumns(root) {
         checks.forEach(check => {
             const visible = check.checked;
-            document.querySelectorAll(`[data-column="${check.dataset.column}"]`).forEach(
+            root.querySelectorAll(`[data-column="${check.dataset.column}"]`).forEach(
                 el => el.style.display = visible ? '' : 'none'
             );
         });
+    }
+
+    function updateColumns() {
+        applyColumns(table);
 
         localStorage.setItem(
             'prospecta_dashboard_columns',
@@ -1272,13 +1709,245 @@
         reset.addEventListener('click', () => {
             localStorage.removeItem('prospecta_dashboard_columns');
             checks.forEach(c => {
-                c.checked = ['spend','conversations','cost_per_conversation','ctr','cpm'].includes(c.dataset.column);
+                c.checked = ['kpi','balance','spend','conversations','cost_per_conversation','ctr','cpm'].includes(c.dataset.column);
             });
             updateColumns();
         });
     }
 
     loadColumns();
+
+    /* ============================================================
+       DETALHAR (campanhas de cada conta)
+       ============================================================ */
+
+    OverviewCampaigns.setup({
+        table: table,
+        /* As colunas extras que a tabela tem, na ordem dela. */
+        columns: () => Array.from(table.querySelectorAll('thead th[data-extra]')).map(th => th.dataset.column),
+        onInsert: rows => rows.forEach(applyColumns)
+    });
+
+    /* ============================================================
+       RELATÓRIO PARA WHATSAPP
+       Um cliente selecionado -> mensagem com as colunas visíveis.
+       ============================================================ */
+
+    /* Emoji que lembra o que é cada coluna. */
+    const REPORT_EMOJI = {
+        kpi: '🎯', balance: '💳', spend: '💰',
+        conversations: '💬', cost_per_conversation: '💵',
+        impressions: '👀', reach: '📣', link_clicks: '🖱️', ctr: '📈', cpm: '📊',
+        purchases: '🛒', purchase_value: '💵', roas: '🚀', cost_per_purchase: '🏷️',
+        average_ticket: '🎟️', initiate_checkout: '🧾', cost_per_checkout: '🧾',
+        add_to_cart: '🛍️', cost_per_add_to_cart: '🛍️', view_content: '👁️',
+        leads: '🧲', cost_per_lead: '🧲', complete_registration: '📝', cost_per_registration: '📝',
+        clicks: '🖱️', cpc: '🖱️', ctr_all: '📈', cpc_link: '🖱️',
+        landing_page_views: '🌐', cost_per_landing_page_view: '🌐', frequency: '🔁',
+        post_engagement: '❤️', page_engagement: '👍', video_views: '▶️'
+    };
+
+    /* As colunas fixas aparecem na tabela com ponto decimal; no
+       relatório os valores saem no formato brasileiro. */
+    const REPORT_FORMAT = {
+        spend: money,
+        conversations: integer,
+        cost_per_conversation: money,
+        impressions: integer,
+        link_clicks: integer,
+        ctr: value => `${decimal(value)}%`,
+        cpm: money
+    };
+
+    /* Colunas que não entram: são avaliação interna da agência. */
+    const REPORT_SKIP = ['name', 'status', 'alert'];
+
+    function cleanText(element) {
+        return element ? element.textContent.replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function parseDate(value) {
+        const parts = value.split('-').map(Number);
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+
+    function shortDate(date, withYear) {
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        return withYear ? `${day}/${month}/${date.getFullYear()}` : `${day}/${month}`;
+    }
+
+    function periodText() {
+        const start = parseDate(sinceInput.value);
+        const end = parseDate(untilInput.value);
+        const days = Math.round((end - start) / 86400000) + 1;
+        const range = `${shortDate(start, false)} a ${shortDate(end, true)}`;
+
+        const today = new Date();
+        const endsToday = shortDate(end, true) === shortDate(today, true);
+
+        if (endsToday && days > 1) return `últimos ${days} dias (${range})`;
+        if (days === 1) return shortDate(end, true);
+        return range;
+    }
+
+    function columnVisible(key, header) {
+        /* "Valor gasto" não tem como ser escondida na tabela; vale a
+           marcação dela no menu de colunas. */
+        const option = document.querySelector(`.column-option input[data-column="${key}"]`);
+        if (option) return option.checked;
+        return header.style.display !== 'none';
+    }
+
+    function buildReport(row) {
+        const lines = [];
+
+        table.querySelectorAll('thead th').forEach(header => {
+            const key = header.dataset.column || header.dataset.sort;
+
+            if (!key || REPORT_SKIP.includes(key) || !columnVisible(key, header)) return;
+
+            const emoji = REPORT_EMOJI[key] || '🔹';
+
+            if (key === 'kpi') {
+                const cell = row.querySelector('td[data-column="kpi"]');
+                const label = cleanText(cell.querySelector('.kpi-cell-label'));
+                const value = cleanText(cell.querySelector('.metric-main'));
+                if (label && value) lines.push(`${emoji} *${label}:* ${value}`);
+                return;
+            }
+
+            if (key === 'balance') {
+                const cell = row.querySelector('td[data-column="balance"]');
+                /* Só contas pré-pagas têm saldo para mostrar. */
+                if (number(cell.dataset.sortValue) >= 0) {
+                    lines.push(`${emoji} *Saldo da conta:* ${cleanText(cell.querySelector('.metric-main'))}`);
+                }
+                return;
+            }
+
+            const cell = row.querySelector(`[data-sort-field="${key}"]`);
+            if (!cell) return;
+
+            const value = REPORT_FORMAT[key]
+                ? REPORT_FORMAT[key](number(cell.dataset.sortValue))
+                : cleanText(cell);
+
+            /* Alcance (ou frequência) ainda sendo buscado na Meta. */
+            if (!value || value === '–') return;
+
+            lines.push(`${emoji} *${cleanText(header)}:* ${value}`);
+        });
+
+        /* O nome vem do dado da célula: o texto visível inclui o aviso
+           "rodou ontem" da bolinha, que não faz parte do nome. */
+        const name = row.querySelector('[data-sort-field="name"]').dataset.sortValue;
+
+        /* O KPI do cliente pode ser uma coluna que também está visível
+           (ex.: "Custo por conversa"): fica só a primeira ocorrência. */
+        const seen = new Set();
+
+        const unique = lines.filter(line => {
+            const label = line.slice(line.indexOf('*'), line.indexOf(':*'));
+            if (seen.has(label)) return false;
+            seen.add(label);
+            return true;
+        });
+
+        return [
+            `📊 *Relatório de desempenho - ${name}*`,
+            `🗓️ Período: ${periodText()}`,
+            '',
+            ...unique
+        ].join('\n');
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+
+        /* Navegador sem a API de área de transferência. */
+        return new Promise((resolve, reject) => {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+
+            try {
+                document.execCommand('copy') ? resolve() : reject(new Error('copy'));
+            } catch (error) {
+                reject(error);
+            } finally {
+                area.remove();
+            }
+        });
+    }
+
+    const copyReport = document.getElementById('copyReport');
+    const copyReportLabel = document.getElementById('copyReportLabel');
+
+    if (copyReport) {
+        copyReport.addEventListener('click', () => {
+            const selected = clientSelectors.filter(check => check.checked);
+            if (selected.length !== 1) return;
+
+            const report = buildReport(selected[0].closest('tr'));
+
+            copyText(report)
+                .then(() => {
+                    copyReportLabel.textContent = 'Copiado!';
+                    copyReport.classList.add('is-copied');
+                })
+                .catch(() => {
+                    /* Sem permissão para copiar: mostra o texto para copiar à mão. */
+                    window.prompt('Copie o relatório:', report);
+                })
+                .finally(() => {
+                    setTimeout(() => {
+                        copyReportLabel.textContent = 'Copiar relatório';
+                        copyReport.classList.remove('is-copied');
+                    }, 2000);
+                });
+        });
+    }
+
+    /* Busca dentro do menu de colunas. Esconde também o título de um
+       grupo quando nenhuma métrica dele combina com a busca. */
+    const columnsSearch = document.getElementById('columnsSearch');
+    const columnsEmpty = document.getElementById('columnsEmpty');
+
+    if (columnsSearch && columnsMenu) {
+        const options = Array.from(columnsMenu.querySelectorAll('.column-option'));
+        const groups = Array.from(columnsMenu.querySelectorAll('.columns-menu-group'));
+
+        columnsSearch.addEventListener('input', () => {
+            const term = columnsSearch.value.toLowerCase().trim();
+            let found = 0;
+
+            options.forEach(option => {
+                const match = !term || option.textContent.toLowerCase().includes(term);
+                option.hidden = !match;
+                if (match) found += 1;
+            });
+
+            groups.forEach(group => {
+                let next = group.nextElementSibling;
+                let anyVisible = false;
+
+                while (next && next.classList.contains('column-option')) {
+                    if (!next.hidden) anyVisible = true;
+                    next = next.nextElementSibling;
+                }
+
+                group.hidden = !anyVisible;
+            });
+
+            if (columnsEmpty) columnsEmpty.hidden = found > 0;
+        });
+    }
 })();
 </script>
 {% endblock %}

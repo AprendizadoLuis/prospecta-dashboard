@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Editar pedido" if is_edit else "Novo pedido" }} | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tickets.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page ticket-form-page">
+
+    <a
+        href="{{ url_for('ver_ticket', ticket_id=ticket.id) if is_edit else url_for('tickets') }}"
+        class="ticket-back"
+    >
+        <i class="bi bi-arrow-left"></i>
+        {{ "Voltar ao pedido" if is_edit else "Voltar aos tickets" }}
+    </a>
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">TICKETS</span>
+            <h1>{{ "Editar pedido #" ~ ticket.number if is_edit else "Novo pedido" }}</h1>
+            <p>Quanto mais detalhes, mais rápido o pedido sai da fila.</p>
+        </div>
+    </div>
+
+    <form method="POST" class="ticket-card ticket-form" novalidate data-ticket-form>
+
+        {% if error %}
+            <div class="tasks-notice tasks-notice-error" role="alert">
+                <i class="bi bi-exclamation-circle"></i>
+                {{ error }}
+            </div>
+        {% endif %}
+
+        <fieldset class="mb-4">
+            <legend class="form-label">Tipo do pedido</legend>
+
+            <div class="ticket-kind-options">
+                {% for key, kind in kinds.items() %}
+                <label class="ticket-kind-option">
+                    <input
+                        type="radio"
+                        name="kind"
+                        value="{{ key }}"
+                        required
+                        {% if form.kind == key %}checked{% endif %}
+                    >
+                    <span>
+                        <i class="bi {{ kind.icon }}" aria-hidden="true"></i>
+                        {{ kind.label }}
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+
+        {# Onde fica a tela: em destaque, para quem for ajustar ir direto
+           ao lugar certo. Os níveis vêm de services/screen_map.py e são
+           montados por static/js/ticket_form.js. #}
+        <fieldset
+            class="ticket-screen mb-4"
+            id="ticketScreen"
+            data-screen-key="{{ form.screen_key or '' }}"
+            data-screen-note="{{ form.screen_note or '' }}"
+            data-other="{{ screen_other }}"
+            data-other-label="{{ screen_other_label }}"
+            aria-describedby="ticketScreenHelp"
+        >
+            <legend class="ticket-screen-title">
+                <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                Onde fica a tela?
+                <span class="ticket-screen-badge">Ajuda muito</span>
+            </legend>
+            <p class="ticket-screen-help" id="ticketScreenHelp">
+                Escolha o menu e vá descendo até a tela exata. Quem for ajustar vai direto ao lugar certo.
+            </p>
+
+            <div class="ticket-screen-levels" data-screen-levels></div>
+
+            <div class="ticket-screen-other" data-screen-other hidden>
+                <label for="ticketScreenNote" class="form-label">Conte onde fica (ou o que você vê na tela)</label>
+                <input
+                    type="text"
+                    id="ticketScreenNote"
+                    class="form-control"
+                    maxlength="{{ screen_note_max }}"
+                    placeholder="Ex.: o pop-up que aparece ao salvar o cliente"
+                    data-screen-note-input
+                >
+            </div>
+
+            <p class="ticket-screen-path" data-screen-path hidden>
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                <span data-screen-path-text></span>
+            </p>
+
+            <input type="hidden" name="screen_key" value="{{ form.screen_key or '' }}" data-screen-key-input>
+            <input type="hidden" name="screen_note" value="{{ form.screen_note or '' }}" data-screen-note-hidden>
+
+            <noscript>
+                <p class="ticket-screen-help">Ative o JavaScript para escolher a tela, ou descreva onde fica na descrição.</p>
+            </noscript>
+        </fieldset>
+
+        <div class="mb-4">
+            <label for="ticketTitle" class="form-label">Título</label>
+            <input
+                type="text"
+                id="ticketTitle"
+                name="title"
+                class="form-control"
+                maxlength="150"
+                required
+                value="{{ form.title or '' }}"
+                placeholder="Ex.: Relatório do cliente não carrega o gráfico diário"
+            >
+        </div>
+
+        <div class="mb-4">
+            <label for="ticketDescription" class="form-label">Descrição</label>
+            <textarea
+                id="ticketDescription"
+                name="description"
+                class="form-control"
+                rows="8"
+                maxlength="5000"
+                required
+                placeholder="O que aconteceu (ou o que você precisa), em qual tela, e o que você esperava. Se for um bug, conte os passos para repetir."
+            >{{ form.description or '' }}</textarea>
+        </div>
+
+        {# Anexos: cada arquivo sobe assim que entra (ticket_form.js) e o
+           formulário leva só os ids. #}
+        <div
+            class="mb-4 ticket-attachments-field"
+            id="ticketAttachments"
+            data-upload-url="{{ url_for('enviar_anexo_ticket') }}"
+            data-delete-url="{{ url_for('excluir_anexo_ticket', attachment_id='00000000-0000-0000-0000-000000000000') }}"
+            data-max-files="{{ attachment_max }}"
+            data-max-mb="{{ attachment_max_mb }}"
+        >
+            <span class="form-label" id="ticketAttachmentsLabel">
+                Prints e anexos <span class="text-muted">(opcional)</span>
+            </span>
+
+            <div
+                class="ticket-dropzone"
+                data-dropzone
+                tabindex="0"
+                role="button"
+                aria-labelledby="ticketAttachmentsLabel"
+                aria-describedby="ticketAttachmentsHelp"
+            >
+                <i class="bi bi-images" aria-hidden="true"></i>
+                <div>
+                    <strong>Arraste os prints aqui, cole com Ctrl+V</strong>
+                    <span>ou <span class="ticket-dropzone-link">escolha os arquivos</span></span>
+                </div>
+                <input
+                    type="file"
+                    class="visually-hidden"
+                    multiple
+                    accept="{{ attachment_accept }}"
+                    tabindex="-1"
+                    data-file-input
+                >
+            </div>
+            <small class="text-muted" id="ticketAttachmentsHelp">
+                Imagens (PNG, JPG, GIF, WebP) ou PDF, até {{ attachment_max_mb }} MB cada, no máximo {{ attachment_max }} arquivos. Prints maiores são reduzidos automaticamente.
+            </small>
+
+            <div class="ticket-attachments-error" role="alert" data-attachments-error hidden></div>
+
+            <ul class="ticket-attachment-grid ticket-attachment-grid-edit" data-attachment-list aria-label="Anexos do pedido"></ul>
+
+            <script type="application/json" data-initial-attachments>{{ attachments|tojson }}</script>
+        </div>
+
+        <div class="mb-2 ticket-urgency-field">
+            <label for="ticketUrgency" class="form-label">Urgência para você</label>
+            <select id="ticketUrgency" name="urgency" class="form-select">
+                {% for key, label in urgencies.items() %}
+                <option value="{{ key }}" {% if form.urgency == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <small class="text-muted">A ordem final da fila é definida pelo administrador.</small>
+        </div>
+
+        <div class="ticket-form-actions">
+            <a
+                href="{{ url_for('ver_ticket', ticket_id=ticket.id) if is_edit else url_for('tickets') }}"
+                class="btn btn-light"
+            >Cancelar</a>
+
+            <button type="submit" class="btn btn-primary" data-submit>
+                <i class="bi bi-send"></i>
+                {{ "Salvar" if is_edit else "Enviar pedido" }}
+            </button>
+        </div>
+
+    </form>
+
+</div>
+
+<script type="application/json" id="screenTree">{{ screen_tree|tojson }}</script>
+
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/ticket_form.js') }}"></script>
+{% endblock %}

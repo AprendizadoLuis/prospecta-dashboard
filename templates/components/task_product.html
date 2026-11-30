@@ -1,0 +1,39 @@
+{# Produto da tarefa (tráfego, social...). Define o responsável pela conta.
+   static/js/task_product.js separa os produtos contratados pelo cliente
+   e, na criação, já marca o padrão do tipo de usuário de quem cria. #}
+
+{% macro product_field(task, prefix, products, auto=False) %}
+{% set current = task.product_id if task else None %}
+
+<label for="{{ prefix }}Product" class="form-label">Produto</label>
+<select
+    id="{{ prefix }}Product"
+    name="product_id"
+    class="form-select"
+    data-product-select
+    {% if auto %}data-product-auto{% endif %}
+>
+    <option value="">Sem produto</option>
+    {% for product in products %}
+        <option value="{{ product.id }}" {% if current == product.id %}selected{% endif %}>{{ product.name }}</option>
+    {% endfor %}
+    {# Produto desativado que a tarefa já tinha continua aparecendo. #}
+    {% if current and current not in products|map(attribute='id')|list %}
+        <option value="{{ current }}" selected>{{ task.product_name }}</option>
+    {% endif %}
+</select>
+<div class="form-text">
+    Diz de quem é a conta nesta tarefa: tráfego fica com o gestor do cliente; social, com o responsável pelo social.
+</div>
+{% endmacro %}
+
+
+{# Etiqueta da lista: só para o que não é tráfego, que é o padrão. #}
+{% macro product_badge(task) %}
+{% if task.product_name and not task.product_uses_client_manager %}
+    <span class="task-planning task-planning-product" title="Produto: {{ task.product_name }}{% if task.account_responsible_name %} · conta de {{ task.account_responsible_name }}{% endif %}">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        {{ task.product_name }}
+    </span>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,27 @@
+{# Tarefa que outra pessoa criou para quem está vendo: destaque na
+   linha e no cartão do Kanban, e o selo "Adicionada por". Quem cria
+   para si mesmo não vê destaque. Ao trocar os responsáveis pela lista,
+   tasks_list.js refaz a conta (syncAddedBy).
+
+   tasks.html importa "with context": os macros leem current_user_id. #}
+{% macro added_for_me(task) -%}
+{{ 'is-added-for-me' if task.created_by and task.created_by != current_user_id and current_user_id in task.assignee_ids else '' }}
+{%- endmacro %}
+
+{% macro added_by_badge(task) -%}
+{% if task.created_by and task.created_by != current_user_id %}
+<span
+    class="task-added-by-line"
+    data-added-by
+    {% if current_user_id not in task.assignee_ids %}hidden{% endif %}
+>
+    <span class="task-added-by" title="{{ task.created_by_name }} criou esta tarefa para você">
+        <span class="task-avatar" aria-hidden="true">
+            {%- if task.created_by_avatar_url %}<img src="{{ task.created_by_avatar_url }}" alt="" loading="lazy">{% else %}{{ (task.created_by_name or "?")[0]|upper }}{% endif -%}
+        </span>
+        {# Primeiro nome: cabe no cartão do Kanban. O completo fica no title. #}
+        <span class="task-added-by-text">Adicionada por <strong>{{ (task.created_by_name or "").split(" ")[0] }}</strong></span>
+    </span>
+</span>
+{% endif %}
+{%- endmacro %}

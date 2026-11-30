@@ -1,30 +1,40 @@
 import os
-import time
 
-import requests
 from dotenv import load_dotenv
 
 from services.auth_service import get_db_connection
+from services.product_service import replace_client_products
 
 
-# Garante que as variáveis do .env estejam carregadas antes
-# de ler SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.
 load_dotenv()
 
 
 CLIENT_STATUSES = {"draft", "active", "paused", "archived"}
 
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-AVATAR_BUCKET = "client-avatars"
 
-ALLOWED_AVATAR_TYPES = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
-
-MAX_AVATAR_SIZE = 5 * 1024 * 1024
+CLIENT_COLUMNS = """
+    c.id,
+    c.name,
+    c.legal_name,
+    c.document,
+    c.contact_name,
+    c.contact_email,
+    c.contact_phone,
+    c.website,
+    c.segment,
+    c.notes,
+    c.status,
+    c.is_active,
+    c.meta_connection_status,
+    c.meta_last_synced_at,
+    c.responsible_user_id,
+    u.name AS responsible_name,
+    c.avatar_url,
+    c.kpi_type,
+    c.kpi_target,
+    c.meta_monthly_budget,
+    c.google_monthly_budget
+"""
 
 
 def _serialize_client(row):
@@ -49,125 +59,11 @@ def _serialize_client(row):
         "responsible_user_id": str(row[14]) if row[14] else None,
         "responsible_name": row[15],
         "avatar_url": row[16],
+        "kpi_type": row[17],
+        "kpi_target": row[18],
+        "meta_monthly_budget": row[19],
+        "google_monthly_budget": row[20],
     }
-
-
-CLIENT_COLUMNS = """
-    c.id,
-    c.name,
-    c.legal_name,
-    c.document,
-    c.contact_name,
-    c.contact_email,
-    c.contact_phone,
-    c.website,
-    c.segment,
-    c.notes,
-    c.status,
-    c.is_active,
-    c.meta_connection_status,
-    c.meta_last_synced_at,
-    c.responsible_user_id,
-    u.name AS responsible_name,
-    c.avatar_url
-"""
-
-
-def _validate_avatar(avatar_file):
-    if not avatar_file:
-        return None
-
-    content_type = (avatar_file.content_type or "").lower()
-
-    if content_type not in ALLOWED_AVATAR_TYPES:
-        raise ValueError(
-            "A foto deve estar em JPG, PNG ou WEBP."
-        )
-
-    avatar_file.stream.seek(0)
-    content = avatar_file.stream.read()
-    avatar_file.stream.seek(0)
-
-    if len(content) > MAX_AVATAR_SIZE:
-        raise ValueError(
-            "A foto deve ter no máximo 5 MB."
-        )
-
-    if not content:
-        raise ValueError(
-            "O arquivo da foto está vazio."
-        )
-
-    return ALLOWED_AVATAR_TYPES[content_type]
-
-
-def _upload_avatar(client_id, avatar_file):
-    """
-    Envia a foto para o bucket client-avatars e retorna a URL pública.
-    """
-
-    # Relembra as variáveis do ambiente no momento do upload.
-    # Isso evita problemas caso o módulo tenha sido importado antes do .env.
-    load_dotenv()
-
-    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-
-    if not supabase_url:
-        raise RuntimeError(
-            "SUPABASE_URL não configurada no arquivo .env."
-        )
-
-    if not service_role_key:
-        raise RuntimeError(
-            "SUPABASE_SERVICE_ROLE_KEY não configurada no arquivo .env."
-        )
-
-    extension = _validate_avatar(avatar_file)
-
-    avatar_file.stream.seek(0)
-    file_content = avatar_file.stream.read()
-    avatar_file.stream.seek(0)
-
-    file_path = f"clients/{client_id}/avatar{extension}"
-
-    upload_url = (
-        f"{supabase_url}/storage/v1/object/"
-        f"{AVATAR_BUCKET}/{file_path}"
-    )
-
-    headers = {
-        "Authorization": f"Bearer {service_role_key}",
-        "apikey": service_role_key,
-        "Content-Type": avatar_file.content_type,
-        "x-upsert": "true",
-    }
-
-    response = requests.post(
-        upload_url,
-        headers=headers,
-        data=file_content,
-        timeout=30,
-    )
-
-    if response.status_code not in {200, 201}:
-        raise RuntimeError(
-            "Erro ao enviar foto para o Supabase: "
-            f"{response.status_code} - {response.text}"
-        )
-
-    # A query string impede que o navegador mantenha a versão anterior
-    # da mesma imagem em cache depois de uma nova atualização.
-    cache_buster = int(time.time())
-
-    public_url = (
-        f"{supabase_url}/storage/v1/object/public/"
-        f"{AVATAR_BUCKET}/{file_path}?v={cache_buster}"
-    )
-
-    print(f"FOTO ENVIADA AO SUPABASE: {public_url}")
-
-    return public_url
 
 
 def list_clients():
@@ -189,7 +85,6 @@ def list_clients():
                     c.name
                 """
             )
-
             rows = cur.fetchall()
 
     return [_serialize_client(row) for row in rows]
@@ -212,7 +107,18 @@ def get_client(client_id):
             return _serialize_client(cur.fetchone())
 
 
-def save_client(data, client_id=None, avatar_file=None):
+def save_client(data, client_id=None, products=None):
+    """
+    Salva apenas os dados pequenos do cliente.
+
+    A foto NÃO é recebida aqui. O navegador envia a imagem diretamente
+    ao Supabase Storage e envia somente a URL pública neste formulário.
+    Isso evita o limite de payload da Vercel.
+
+    products: (selecionados, ids dos produtos ativos), de
+    product_service.parse_client_products. Gravados na mesma transação.
+    """
+
     values = (
         data["name"],
         data["legal_name"],
@@ -225,13 +131,17 @@ def save_client(data, client_id=None, avatar_file=None):
         data["notes"],
         data["status"],
         data.get("responsible_user_id") or None,
+        data.get("avatar_url") or None,
+        data.get("kpi_type") or "conversations",
+        data.get("kpi_target") or None,
+        data.get("meta_monthly_budget"),
+        data.get("google_monthly_budget"),
     )
 
     with get_db_connection() as conn:
         with conn.cursor() as cur:
 
             if client_id:
-
                 cur.execute(
                     """
                     UPDATE clients
@@ -246,7 +156,12 @@ def save_client(data, client_id=None, avatar_file=None):
                         segment = %s,
                         notes = %s,
                         status = %s,
-                        responsible_user_id = %s
+                        responsible_user_id = %s,
+                        avatar_url = %s,
+                        kpi_type = %s,
+                        kpi_target = %s,
+                        meta_monthly_budget = %s,
+                        google_monthly_budget = %s
                     WHERE id = %s
                     RETURNING id
                     """,
@@ -254,7 +169,6 @@ def save_client(data, client_id=None, avatar_file=None):
                 )
 
             else:
-
                 cur.execute(
                     """
                     INSERT INTO clients (
@@ -268,11 +182,16 @@ def save_client(data, client_id=None, avatar_file=None):
                         segment,
                         notes,
                         status,
-                        responsible_user_id
+                        responsible_user_id,
+                        avatar_url,
+                        kpi_type,
+                        kpi_target,
+                        meta_monthly_budget,
+                        google_monthly_budget
                     )
                     VALUES (
-                        %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     RETURNING id
                     """,
@@ -281,52 +200,39 @@ def save_client(data, client_id=None, avatar_file=None):
 
             row = cur.fetchone()
 
+            if row and products is not None:
+                selected, active_ids = products
+                replace_client_products(cur, row[0], selected, active_ids)
+
         conn.commit()
 
-    saved_client_id = str(row[0]) if row else None
+    return str(row[0]) if row else None
 
-    if not saved_client_id:
-        return None
 
-    # Faz o upload somente se uma nova foto foi enviada.
-    if avatar_file and avatar_file.filename:
-        print(
-            f"INICIANDO UPLOAD DA FOTO DO CLIENTE: "
-            f"{saved_client_id} - {avatar_file.filename}"
-        )
+def count_tasks_by_client():
+    """{client_id: quantidade de tarefas}, arquivadas incluídas."""
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT client_id, count(*) FROM tasks GROUP BY client_id"
+            )
+            rows = cur.fetchall()
 
-        avatar_url = _upload_avatar(
-            saved_client_id,
-            avatar_file
-        )
-
-        with get_db_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE clients
-                    SET avatar_url = %s
-                    WHERE id = %s
-                    """,
-                    (
-                        avatar_url,
-                        saved_client_id,
-                    ),
-                )
-
-            conn.commit()
-
-        print(
-            f"AVATAR_URL SALVA NO BANCO PARA {saved_client_id}: "
-            f"{avatar_url}"
-        )
-
-    return saved_client_id
+    return {str(client_id): total for client_id, total in rows}
 
 
 def delete_client(client_id):
+    """
+    Remove o cliente e tudo o que é dele, tarefas inclusive.
+
+    A chave tasks -> clients é RESTRICT no banco, para nenhuma tarefa
+    sumir sem querer; por isso as tarefas são apagadas aqui, de forma
+    explícita, na mesma transação. Comentários, subtarefas, pessoas e
+    avisos das tarefas vão junto (ON DELETE CASCADE).
+    """
     with get_db_connection() as conn:
         with conn.cursor() as cur:
+            cur.execute("DELETE FROM tasks WHERE client_id = %s", (client_id,))
 
             cur.execute(
                 """

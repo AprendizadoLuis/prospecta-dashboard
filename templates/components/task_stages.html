@@ -1,0 +1,263 @@
+{# Etapas de uma tarefa de board (services/flow_service.py).
+
+   stage_actions: concluir a etapa atual, devolver (aprovação) ou
+   reabrir (fim). Fica fora do formulário principal (forms não se
+   aninham).
+
+   stage_editor: as etapas dentro do formulário de edição. Planejada é
+   só leitura; responsável e prazo atual mudam enquanto a etapa não foi
+   concluída; etapas futuras podem sair, e etapas do board depois da
+   atual podem entrar. #}
+
+
+{% macro stage_badge(kind) -%}
+{% if kind == "approval" %}
+    <span class="stage-kind stage-kind-approval" title="Aprova ou devolve"><i class="bi bi-patch-check" aria-hidden="true"></i> Aprovação</span>
+{% elif kind == "final" %}
+    <span class="stage-kind stage-kind-final"><i class="bi bi-flag" aria-hidden="true"></i> Fim</span>
+{% endif %}
+{%- endmacro %}
+
+
+{% macro stage_actions(task, flow, back_url, max_reason) %}
+{% set current = flow.current %}
+<section class="task-stage-actions" aria-labelledby="stageActionsTitle">
+
+    <div class="task-stage-actions-text">
+        <span class="task-stage-actions-eyebrow">{{ flow.board.name if flow.board else "Board" }}</span>
+        <h2 id="stageActionsTitle">
+            {% if current.kind == "final" %}
+                {{ current.name }}
+            {% else %}
+                Etapa atual: {{ current.name }}
+            {% endif %}
+        </h2>
+        <p>
+            {% if current.kind == "final" %}
+                Concluída{% if task.completed_at %} em {{ task.completed_at.strftime("%d/%m/%Y") }}{% endif %}.
+                {% if task.planned_due_date %}Data planejada: {{ task.planned_due_date.strftime("%d/%m/%Y") }}.{% endif %}
+            {% else %}
+                Com <strong>{{ current.responsible_name or "ninguém" }}</strong>,
+                prazo {{ current.due_date.strftime("%d/%m/%Y") if current.due_date else "sem data" }}.
+                {% if task.planned_due_date %}Entrega planejada da tarefa: {{ task.planned_due_date.strftime("%d/%m/%Y") }}.{% endif %}
+            {% endif %}
+        </p>
+        {% if task.delivery_state in ("on_time", "late", "overdue") or task.reschedule_count %}
+        <p class="task-stage-delivery task-delivery-{{ task.delivery_state or 'none' }}">
+            {% if task.delivery_state in ("on_time", "late", "overdue") %}
+                <span class="task-delivery-state">{{ task.delivery_label }}{% if task.delivery_state != "on_time" %}: {{ task.delivery_text }}{% endif %}</span>
+            {% endif %}
+            {% if task.reschedule_count %}
+                <span>Prazo remarcado {{ task.reschedule_count }} vez{{ "es" if task.reschedule_count != 1 }} (veja o histórico).</span>
+            {% endif %}
+        </p>
+        {% endif %}
+    </div>
+
+    {% if flow.can_advance or current.kind == "final" %}
+    <div class="task-stage-actions-buttons">
+
+        {% if current.kind == "final" %}
+            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='reabrir') }}">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <button type="submit" class="btn btn-light">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    Reabrir
+                </button>
+            </form>
+        {% else %}
+            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='avancar') }}">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    {{ "Aprovar" if current.kind == "approval" else "Concluir etapa" }}
+                </button>
+            </form>
+
+            {% if current.kind == "approval" %}
+            <details class="task-approval-reject">
+                <summary class="btn btn-light">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    Devolver
+                </summary>
+                <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='devolver') }}">
+                    <input type="hidden" name="next" value="{{ back_url }}">
+                    <label for="stageReturnReason" class="form-label">O que precisa ser ajustado? *</label>
+                    <textarea id="stageReturnReason" name="reason" class="form-control" rows="3" maxlength="{{ max_reason }}" required></textarea>
+                    <button type="submit" class="btn btn-warning">Devolver para ajustes</button>
+                </form>
+            </details>
+            {% endif %}
+        {% endif %}
+
+    </div>
+    {% endif %}
+
+</section>
+{% endmacro %}
+
+
+{% macro user_select(name, users, selected, stage_name, disabled=False) -%}
+<select name="{{ name }}" class="form-select form-select-sm" aria-label="Responsável pela etapa {{ stage_name }}" {% if disabled %}disabled{% endif %}>
+    <option value="">Escolha…</option>
+    {% for user in users|sort(attribute="name") %}
+        <option value="{{ user.id }}" {% if user.id|string == (selected or "")|string %}selected{% endif %}>{{ user.name }}</option>
+    {% endfor %}
+</select>
+{%- endmacro %}
+
+
+{% macro stage_editor(task, flow) %}
+<fieldset class="task-stages" aria-labelledby="taskStagesLabel">
+
+    <legend class="form-label" id="taskStagesLabel">Etapas</legend>
+
+    <ol class="task-stage-list">
+        {% for stage in flow.stages %}
+        {% set done = stage.completed_at is not none and not stage.is_current %}
+        {% set future = stage.position > flow.current.position %}
+        {% set editable = flow.can_manage and stage.kind != "final" and stage.completed_at is none %}
+        <li class="task-stage {{ 'is-done' if done }} {{ 'is-current' if stage.is_current }} {{ 'is-final' if stage.kind == 'final' }}">
+
+            <span class="task-stage-marker" aria-hidden="true">
+                {% if done or (stage.kind == "final" and stage.is_current) %}<i class="bi bi-check-lg"></i>{% else %}{{ loop.index }}{% endif %}
+            </span>
+
+            <div class="task-stage-main">
+                <div class="task-stage-name">
+                    {{ stage.name }}
+                    {{ stage_badge(stage.kind) }}
+                    {% if stage.is_current and stage.kind != "final" %}<span class="stage-now">Agora</span>{% endif %}
+                    {% if stage.return_count %}<span class="stage-returns" title="Devolvida {{ stage.return_count }} vez(es)"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> {{ stage.return_count }}</span>{% endif %}
+                </div>
+
+                {% if stage.kind != "final" %}
+                <div class="task-stage-fields">
+
+                    <label class="task-stage-field">
+                        <span>Responsável</span>
+                        {% if editable %}
+                            {{ user_select("stage_" ~ stage.id ~ "_responsible", flow.users, stage.responsible_id, stage.name) }}
+                        {% else %}
+                            <strong>{{ stage.responsible_name or "—" }}</strong>
+                        {% endif %}
+                    </label>
+
+                    <span class="task-stage-field">
+                        <span>Planejada</span>
+                        <strong>{{ stage.planned_date.strftime("%d/%m/%Y") if stage.planned_date else "—" }}</strong>
+                    </span>
+
+                    <label class="task-stage-field">
+                        <span>Prazo atual</span>
+                        {% if editable %}
+                            <input type="date" name="stage_{{ stage.id }}_due" class="form-control form-control-sm" value="{{ stage.due_date.isoformat() if stage.due_date else '' }}" required>
+                        {% else %}
+                            <strong>{{ stage.due_date.strftime("%d/%m/%Y") if stage.due_date else "—" }}</strong>
+                        {% endif %}
+                    </label>
+
+                    <span class="task-stage-field">
+                        <span>Realizada</span>
+                        {% if stage.completed_at %}
+                            {% set late = stage.planned_date and stage.completed_at.date() > stage.planned_date %}
+                            <strong class="{{ 'is-late' if late else 'is-on-time' }}" title="{{ ((stage.completed_at.date() - stage.planned_date).days ~ ' dia(s) de atraso') if late else 'No prazo' }}">
+                                {{ stage.completed_at.strftime("%d/%m/%Y") }}
+                                {% if late %}<small>+{{ (stage.completed_at.date() - stage.planned_date).days }}d</small>{% endif %}
+                            </strong>
+                        {% else %}
+                            <strong>—</strong>
+                        {% endif %}
+                    </span>
+
+                    {% if flow.can_manage and future and stage.kind != "final" %}
+                    <label class="task-stage-remove">
+                        <input type="checkbox" name="remove_stage" value="{{ stage.id }}">
+                        Tirar etapa
+                    </label>
+                    {% endif %}
+
+                </div>
+                {% endif %}
+            </div>
+
+        </li>
+        {% endfor %}
+    </ol>
+
+    {% if flow.addable %}
+    <details class="task-stage-add">
+        <summary>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            Incluir etapa
+        </summary>
+
+        <p class="form-text">Etapas do board que a tarefa ainda não tem, depois da etapa atual.</p>
+
+        {% for stage in flow.addable %}
+        <div class="task-stage-add-row">
+            <label class="task-stage-add-check">
+                <input type="checkbox" name="add_{{ stage.id }}_include" value="1">
+                {{ stage.name }} {{ stage_badge(stage.kind) }}
+            </label>
+            {{ user_select("add_" ~ stage.id ~ "_responsible", flow.users, none, stage.name) }}
+            <input type="date" name="add_{{ stage.id }}_date" class="form-control form-control-sm" aria-label="Data de entrega da etapa {{ stage.name }}">
+        </div>
+        {% endfor %}
+    </details>
+    {% endif %}
+
+    {% if not flow.can_manage %}
+        <div class="form-text">Só admin, coordenador, quem criou e o responsável pela etapa atual mudam as etapas.</div>
+    {% endif %}
+
+</fieldset>
+{% endmacro %}
+
+
+{# Etapas de uma recorrência: incluir, responsável e duração em dias
+   úteis desde a etapa anterior. As datas de cada ocorrência são
+   calculadas para trás a partir do prazo dela (a última etapa termina
+   no dia da ocorrência). #}
+{% macro recurrence_stage_editor(rec_flow, users) %}
+<fieldset class="task-stages" aria-labelledby="recStagesLabel">
+    <legend class="form-label" id="recStagesLabel">Etapas · {{ rec_flow.board.name }}</legend>
+
+    <ol class="task-stage-list">
+        {% for stage in rec_flow.board.stages %}
+        {% set chosen = rec_flow.chosen.get(stage.id) %}
+        <li class="task-stage {{ 'is-final' if stage.kind == 'final' }}">
+            <span class="task-stage-marker" aria-hidden="true">{{ loop.index }}</span>
+            <div class="task-stage-main">
+                <div class="task-stage-name">
+                    {% if stage.kind != "final" and not loop.first %}
+                        <label class="task-stage-add-check">
+                            <input type="checkbox" name="rstage_{{ stage.id }}_include" value="1" {% if chosen %}checked{% endif %}>
+                            {{ stage.name }}
+                        </label>
+                    {% else %}
+                        {{ stage.name }}
+                        {% if loop.first %}<input type="hidden" name="rstage_{{ stage.id }}_include" value="1">{% endif %}
+                    {% endif %}
+                    {{ stage_badge(stage.kind) }}
+                </div>
+
+                {% if stage.kind != "final" %}
+                <div class="task-stage-fields">
+                    <label class="task-stage-field">
+                        <span>Responsável</span>
+                        {{ user_select("rstage_" ~ stage.id ~ "_responsible", users, chosen.responsible_id if chosen else none, stage.name) }}
+                    </label>
+                    <label class="task-stage-field">
+                        <span>Dias úteis após a anterior</span>
+                        <input type="number" name="rstage_{{ stage.id }}_days" class="form-control form-control-sm" min="0" max="365" value="{{ chosen.days if chosen else stage.default_days }}">
+                    </label>
+                </div>
+                {% endif %}
+            </div>
+        </li>
+        {% endfor %}
+    </ol>
+    <div class="form-text">A última etapa marcada termina no dia de cada ocorrência; as anteriores vêm antes, com estes intervalos.</div>
+</fieldset>
+{% endmacro %}

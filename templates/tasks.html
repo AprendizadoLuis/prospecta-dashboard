@@ -1,4 +1,18 @@
 {% extends "base.html" %}
+{% from "components/task_planning.html" import planning_badge, planning_fields %}
+{% from "components/task_approval.html" import approval_badge, approval_fields %}
+{# with context: os macros comparam com o current_user_id da página. #}
+{% from "components/task_added_by.html" import added_for_me, added_by_badge with context %}
+{% from "components/task_product.html" import product_badge, product_field %}
+{% from "components/task_assignees.html" import assignee_cell, assignee_field %}
+{% from "components/task_block.html" import block_badge %}
+{% from "components/task_subtasks.html" import subtasks_chip %}
+{% from "components/task_dates.html" import upcoming_badge, delivery_line with context %}
+
+{# Quem pode mexer nas pessoas de uma tarefa (mesma regra de routes/tasks.py). #}
+{% macro can_edit_people(task) -%}
+{{ "1" if can_manage_team or task.created_by == current_user_id or current_user_id in task.assignee_ids else "" }}
+{%- endmacro %}
 
 {% block title %}Tarefas | Prospecte OS{% endblock %}
 
@@ -7,40 +21,145 @@
     rel="stylesheet"
     href="{{ url_for('static', filename='css/tasks.css') }}"
 >
-
-<style>
-    .task-status-form {
-        display: inline-flex;
-        margin: 0;
-    }
-
-    .task-check-button {
-        border: 0;
-        background: transparent;
-        padding: 0;
-        margin: 0;
-        cursor: pointer;
-        line-height: 1;
-    }
-
-    .task-check-button:focus-visible {
-        outline: 2px solid #1769ff;
-        outline-offset: 4px;
-        border-radius: 50%;
-    }
-
-    .task-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-</style>
-
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/tasks_list.css') }}"
+>
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/task_calendar.css') }}"
+>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rich_text.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/task_drawer.css') }}">
 {% endblock %}
 
 {% block content %}
 
-<div class="tasks-page">
+{# Atributos usados pelos filtros, pela busca e pela mudança de status.
+   A linha da lista e o cartão do Kanban usam os mesmos. #}
+{% macro task_data(task) -%}
+    data-task-id="{{ task.id }}"
+    data-client-id="{{ task.client_id }}"
+    data-status="{{ task.status }}"
+    data-priority="{{ task.priority }}"
+    data-planning="{{ task.planning or 'none' }}"
+    data-assigned-to="{{ task.assigned_to }}"
+    data-assignees=" {{ task.assignee_ids|join(' ') }} "
+    data-account-id="{{ task.account_responsible_id or '' }}"
+    data-due-alert="{{ task.due_alert or '' }}"
+    data-due-sort="{{ task.due_date.isoformat() if task.due_date else '9999' }}"
+    data-search="{{ (task.title ~ ' ' ~ (task.description|plain_text) ~ ' ' ~ task.task_type_label ~ ' ' ~ task.assignee_names ~ ' ' ~ task.client_name ~ ' ' ~ task.unplanned_reason_label ~ ' ' ~ (task.unplanned_note or ''))|lower }}"
+    data-href="{{ url_for('editar_tarefa', task_id=task.id) }}"
+    data-people="{{ task.assignees|tojson|forceescape }}"
+    data-title="{{ task.title }}"
+    data-client-name="{{ task.client_name }}"
+    data-assignee-name="{{ task.assignee_names }}"
+    data-due-iso="{{ task.due_date.isoformat() if task.due_date else '' }}"
+    data-recurring="{{ '1' if task.recurrence_id else '' }}"
+    data-approval="{{ '1' if task.requires_approval else '' }}"
+    data-approver="{{ task.approver_id or '' }}"
+    data-created-by="{{ task.created_by or '' }}"
+    data-board-id="{{ task.board_id or '' }}"
+    data-stage="{{ task.stage_board_stage_id or '' }}"
+    data-stage-kind="{{ task.stage_kind or '' }}"
+    data-stage-name="{{ task.stage_name or '' }}"
+    data-stage-people="{{ task.stage_people or ' ' }}"
+    data-upcoming="{{ task.upcoming_people or ' ' }}"
+    data-delivery="{{ task.delivery_state or '' }}"
+    data-rescheduled="{{ '1' if task.reschedule_count else '' }}"
+    data-planned="{{ task.stage_planned_date.isoformat() if task.planned_differs else '' }}"
+    data-blocked="{{ task.blocked_reason or '' }}"
+    {% if task.blocked_note %}data-blocked-note="{{ task.blocked_note }}"{% endif %}
+    {% if task.subtasks %}data-search-subtasks="{{ task.subtasks|map(attribute='title')|join(' ')|lower }}"{% endif %}
+{%- endmacro %}
+
+{# Lápis ao lado do título: renomeia sem abrir a tarefa
+   (tasks_list.js, "TÍTULO SEM ABRIR A TAREFA"). #}
+{% macro title_edit_button() -%}
+<button type="button" class="task-title-edit" data-title-edit title="Renomear" aria-label="Renomear a tarefa">
+    <i class="bi bi-pencil" aria-hidden="true"></i>
+</button>
+{%- endmacro %}
+
+{# Prazo clicável: abre o campo de data sem entrar na tarefa
+   (static/js/tasks_list.js, "PRAZO SEM ABRIR A TAREFA"). #}
+{% macro due_button(task, long=True) -%}
+<button
+    type="button"
+    class="task-due-date task-due-edit"
+    data-due-edit
+    data-due-format="{{ 'long' if long else 'short' }}"
+    data-due-input="{{ task.due_date_input }}"
+    title="Alterar o prazo"
+    aria-label="Alterar o prazo de {{ task.title }}"
+>
+    <i class="bi bi-calendar3" aria-hidden="true"></i>
+    <span data-due-text>{{ task.due_date.strftime("%d/%m/%Y" if long else "%d/%m") if task.due_date else "Sem prazo" }}</span>
+    <i class="bi bi-pencil task-due-pencil" aria-hidden="true"></i>
+</button>
+{%- endmacro %}
+
+{# Status clicável. O menu é preenchido ao abrir (tasks_list.js, a partir
+   do <template id="taskMenuStatus">): uma cópia só na página. #}
+{% macro status_button(task) -%}
+<span class="dropdown">
+    <button
+        type="button"
+        class="task-tag task-tag-button task-tag-status-{{ task.status }}"
+        data-status-tag
+        data-bs-toggle="dropdown"
+        aria-expanded="false"
+        title="{{ 'Etapa atual' if task.stage_name else 'Mudar o status' }}"
+    >
+        <span data-status-label>{{ task.stage_name or task.status_label }}</span>
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu task-menu" data-menu="status"></ul>
+</span>
+{%- endmacro %}
+
+{# Prioridade clicável (menu do <template id="taskMenuPriority">). #}
+{% macro priority_button(task) -%}
+<span class="dropdown">
+    <button
+        type="button"
+        class="task-tag task-tag-button task-tag-priority-{{ task.priority }}"
+        data-priority-tag
+        data-bs-toggle="dropdown"
+        aria-expanded="false"
+        title="Mudar a prioridade"
+    >
+        <span data-priority-label>{{ task.priority_label }}</span>
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu task-menu" data-menu="priority"></ul>
+</span>
+{%- endmacro %}
+
+{# Menu de ações da tarefa (lista e Kanban), do <template id="taskMenuActions">. #}
+{% macro task_menu(task) %}
+<ul class="dropdown-menu dropdown-menu-end task-menu" data-menu="actions"></ul>
+{% endmacro %}
+
+<div
+    class="tasks-page"
+    id="tasksPage"
+    data-current-user="{{ current_user_id or '' }}"
+    data-archived="{{ 'true' if show_archived else 'false' }}"
+    data-url-edit="{{ url_for('editar_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-delete="{{ url_for('excluir_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-status="{{ url_for('alterar_status_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-priority="{{ url_for('alterar_prioridade_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-people="{{ url_for('alterar_responsaveis_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-due="{{ url_for('alterar_prazo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-block="{{ url_for('alterar_impedimento_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-title="{{ url_for('alterar_titulo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-subtasks="{{ url_for('alterar_subtarefas_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-stage="{{ url_for('acao_etapa_tarefa', task_id='00000000-0000-0000-0000-000000000000', action='__ACTION__') }}"
+    data-max-title-length="{{ max_title_length }}"
+    data-max-subtask-length="{{ max_subtask_title_length }}"
+>
 
     <!-- CABEÇALHO -->
     <div class="tasks-header">
@@ -51,397 +170,54 @@
             <h1>Tarefas</h1>
 
             <p>
-                Organize e acompanhe as atividades da equipe e dos clientes.
+                {% if show_archived %}
+                    Tarefas arquivadas: concluídas há mais de 7 dias.
+                {% else %}
+                    Organize e acompanhe as tarefas de todos os clientes.
+                {% endif %}
             </p>
         </div>
 
-        <button
-            type="button"
-            class="btn btn-primary tasks-new-button"
-            data-bs-toggle="modal"
-            data-bs-target="#newTaskModal"
-        >
-            <i class="bi bi-plus-lg"></i>
-            Nova tarefa
-        </button>
-
-    </div>
-
-
-    <!-- RESUMO -->
-    <div class="tasks-summary">
-
-        <div class="task-summary-card">
-
-            <div class="task-summary-icon">
-                <i class="bi bi-list-task"></i>
-            </div>
-
-            <div>
-                <span>Total</span>
-                <strong>{{ tasks|length }}</strong>
-            </div>
-
-        </div>
-
-
-        <div class="task-summary-card">
-
-            <div class="task-summary-icon">
-                <i class="bi bi-hourglass-split"></i>
-            </div>
-
-            <div>
-                <span>Pendentes</span>
-
-                <strong>
-                    {{ tasks|selectattr("status", "equalto", "pending")|list|length }}
-                </strong>
-            </div>
-
-        </div>
-
-
-        <div class="task-summary-card">
-
-            <div class="task-summary-icon">
-                <i class="bi bi-arrow-repeat"></i>
-            </div>
-
-            <div>
-                <span>Em andamento</span>
-
-                <strong>
-                    {{ tasks|selectattr("status", "equalto", "in_progress")|list|length }}
-                </strong>
-            </div>
-
-        </div>
-
-
-        <div class="task-summary-card">
-
-            <div class="task-summary-icon">
-                <i class="bi bi-check-circle"></i>
-            </div>
-
-            <div>
-                <span>Concluídas</span>
-
-                <strong>
-                    {{ tasks|selectattr("status", "equalto", "completed")|list|length }}
-                </strong>
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- FILTROS -->
-    <div class="tasks-filters">
-
-        <div class="tasks-filter-group">
-
-            <label for="taskClientFilter">
-                Cliente
-            </label>
-
-            <select
-                id="taskClientFilter"
-                class="form-select"
-            >
-                <option value="">Todos os clientes</option>
-
-                {% for client in clients %}
-                    <option value="{{ client.id }}">
-                        {{ client.name }}
-                    </option>
-                {% endfor %}
-
-            </select>
-
-        </div>
-
-
-        <div class="tasks-filter-group">
-
-            <label for="taskStatusFilter">
-                Status
-            </label>
-
-            <select
-                id="taskStatusFilter"
-                class="form-select"
-            >
-                <option value="">Todos</option>
-                <option value="pending">Pendente</option>
-                <option value="in_progress">Em andamento</option>
-                <option value="completed">Concluída</option>
-                <option value="cancelled">Cancelada</option>
-            </select>
-
-        </div>
-
-
-        <div class="tasks-filter-group">
-
-            <label for="taskPriorityFilter">
-                Prioridade
-            </label>
-
-            <select
-                id="taskPriorityFilter"
-                class="form-select"
-            >
-                <option value="">Todas</option>
-                <option value="urgent">Urgente</option>
-                <option value="high">Alta</option>
-                <option value="medium">Média</option>
-                <option value="low">Baixa</option>
-            </select>
-
-        </div>
-
-
-        {% if session.get("user_role") == "admin" %}
-
-        <div class="tasks-filter-group">
-
-            <label for="taskUserFilter">
-                Responsável
-            </label>
-
-            <select
-                id="taskUserFilter"
-                class="form-select"
-            >
-                <option value="">Todos</option>
-
-                {% for user in users %}
-                    <option value="{{ user.id }}">
-                        {{ user.name }}
-                    </option>
-                {% endfor %}
-
-            </select>
-
-        </div>
-
-        {% endif %}
-
-    </div>
-
-
-    <!-- LISTA -->
-    <div class="tasks-list">
-
-        {% if tasks %}
-
-            {% for task in tasks %}
-
-            <article
-                class="task-card"
-                data-client-id="{{ task.client_id }}"
-                data-status="{{ task.status }}"
-                data-priority="{{ task.priority }}"
-                data-assigned-to="{{ task.assigned_to }}"
-            >
-
-                <div class="task-main">
-
-                    <div class="task-check">
-
-                        {% if task.status == "completed" %}
-
-                            <form
-                                method="POST"
-                                action="{{ url_for('alterar_status_tarefa', task_id=task.id) }}"
-                                class="task-status-form"
-                            >
-                                <input type="hidden" name="status" value="pending">
-
-                                <button
-                                    type="submit"
-                                    class="task-check-button task-completed-icon"
-                                    title="Reabrir tarefa"
-                                    aria-label="Reabrir tarefa"
-                                >
-                                    <i class="bi bi-check-circle-fill"></i>
-                                </button>
-                            </form>
-
-                        {% else %}
-
-                            <form
-                                method="POST"
-                                action="{{ url_for('concluir_tarefa', task_id=task.id) }}"
-                                class="task-status-form"
-                            >
-                                <button
-                                    type="submit"
-                                    class="task-check-button task-pending-icon"
-                                    title="Concluir tarefa"
-                                    aria-label="Concluir tarefa"
-                                >
-                                    <i class="bi bi-circle"></i>
-                                </button>
-                            </form>
-
-                        {% endif %}
-
-                    </div>
-
-
-                    <div class="task-content">
-
-                        <div class="task-title-row">
-
-                            <h3>
-                                {{ task.title }}
-                            </h3>
-
-                            {% if task.visibility == "private" %}
-                                <span
-                                    class="task-private-badge"
-                                    title="Tarefa privada"
-                                >
-                                    <i class="bi bi-lock-fill"></i>
-                                </span>
-                            {% endif %}
-
-                        </div>
-
-
-                        {% if task.description %}
-
-                            <p class="task-description">
-                                {{ task.description }}
-                            </p>
-
-                        {% endif %}
-
-
-                        <div class="task-meta">
-
-                            <span>
-                                <i class="bi bi-building"></i>
-
-                                {{ task.client_name }}
-                            </span>
-
-                            <span>
-                                <i class="bi bi-person"></i>
-
-                                {{ task.assigned_to_name }}
-                            </span>
-
-                            {% if task.due_date %}
-
-                                <span>
-                                    <i class="bi bi-calendar3"></i>
-
-                                    {{ task.due_date }}
-                                </span>
-
-                            {% endif %}
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <div class="task-side">
-
-                    <span
-                        class="task-priority task-priority-{{ task.priority }}"
-                    >
-                        {% if task.priority == "urgent" %}
-                            Urgente
-                        {% elif task.priority == "high" %}
-                            Alta
-                        {% elif task.priority == "medium" %}
-                            Média
-                        {% else %}
-                            Baixa
-                        {% endif %}
-                    </span>
-
-
-                    <span
-                        class="task-status task-status-{{ task.status }}"
-                    >
-                        {% if task.status == "pending" %}
-                            Pendente
-                        {% elif task.status == "in_progress" %}
-                            Em andamento
-                        {% elif task.status == "completed" %}
-                            Concluída
-                        {% else %}
-                            Cancelada
-                        {% endif %}
-                    </span>
-
-
-                    <div class="task-actions">
-
-                        <a
-                            href="{{ url_for('editar_tarefa', task_id=task.id) }}"
-                            class="btn btn-sm btn-light"
-                            title="Editar tarefa"
-                            aria-label="Editar tarefa"
-                        >
-                            <i class="bi bi-pencil"></i>
-                        </a>
-
-                        <form
-                            method="POST"
-                            action="{{ url_for('excluir_tarefa', task_id=task.id) }}"
-                            class="d-inline"
-                            onsubmit="return confirm('Tem certeza que deseja excluir esta tarefa? Esta ação não poderá ser desfeita.');"
-                        >
-                            <button
-                                type="submit"
-                                class="btn btn-sm btn-light text-danger"
-                                title="Excluir tarefa"
-                                aria-label="Excluir tarefa"
-                            >
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </form>
-
-                    </div>
-
-                </div>
-
-            </article>
-
-            {% endfor %}
+        {% if show_archived %}
+
+            <a href="{{ url_for('tarefas') }}" class="btn btn-light tasks-back-button">
+                <i class="bi bi-arrow-left"></i>
+                Voltar para as tarefas
+            </a>
 
         {% else %}
 
-            <div class="tasks-empty">
+            <div class="tasks-header-actions">
 
-                <div class="tasks-empty-icon">
-                    <i class="bi bi-check2-square"></i>
+                {# Lista e Kanban mostram as mesmas tarefas, com os mesmos filtros. #}
+                <div class="tasks-view-toggle" role="group" aria-label="Visualização das tarefas">
+                    <button type="button" class="tasks-view-option" data-view="list" aria-pressed="true">
+                        <i class="bi bi-list-ul" aria-hidden="true"></i>
+                        Lista
+                    </button>
+                    <button type="button" class="tasks-view-option" data-view="kanban" aria-pressed="false">
+                        <i class="bi bi-kanban" aria-hidden="true"></i>
+                        Kanban
+                    </button>
+                    <button type="button" class="tasks-view-option" data-view="calendar" aria-pressed="false">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        Calendário
+                    </button>
                 </div>
 
-                <h3>Nenhuma tarefa encontrada</h3>
-
-                <p>
-                    Crie sua primeira tarefa para começar a organizar a operação.
-                </p>
+                <a href="{{ url_for('iniciar_modelo_tarefa') }}" class="btn btn-light tasks-model-button" title="Criar um conjunto de tarefas a partir de um modelo (ex.: onboarding)">
+                    <i class="bi bi-collection"></i>
+                    Usar modelo
+                </a>
 
                 <button
                     type="button"
-                    class="btn btn-primary"
+                    class="btn btn-primary tasks-new-button"
                     data-bs-toggle="modal"
                     data-bs-target="#newTaskModal"
                 >
                     <i class="bi bi-plus-lg"></i>
-                    Criar primeira tarefa
+                    Nova tarefa
                 </button>
 
             </div>
@@ -450,6 +226,972 @@
 
     </div>
 
+    {% include "components/task_tabs.html" %}
+
+
+    <!-- AVISOS -->
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    {# Erro de uma ação feita na própria lista (sem recarregar). #}
+    <div class="tasks-notice tasks-notice-error" id="tasksActionError" role="alert" hidden>
+        <i class="bi bi-exclamation-circle"></i>
+        <span></span>
+    </div>
+
+
+    {# Tarefa de otimização concluída: atalho para o log. Vem pronto do
+       servidor ou é preenchido pelo navegador ao concluir na lista. #}
+    <div
+        class="tasks-notice tasks-log-prompt"
+        id="logPrompt"
+        role="status"
+        {% if not log_prompt %}hidden{% endif %}
+    >
+        <span>
+            <i class="bi bi-journal-plus"></i>
+            <strong>Registrar no log de otimizações?</strong>
+            <span id="logPromptText">
+                {% if log_prompt %}
+                    A tarefa "{{ log_prompt.title }}" de {{ log_prompt.client_name }} foi concluída.
+                {% endif %}
+            </span>
+        </span>
+
+        <span class="tasks-log-prompt-actions">
+            <a
+                href="{% if log_prompt %}{{ url_for('cliente_log', client_id=log_prompt.client_id, tarefa=log_prompt.id) }}{% else %}#{% endif %}"
+                class="btn btn-sm btn-primary"
+                id="logPromptLink"
+            >
+                Registrar
+            </a>
+            <button type="button" class="btn btn-sm btn-light" id="logPromptDismiss">
+                Agora não
+            </button>
+        </span>
+    </div>
+
+
+    <!-- PERÍODO, BUSCA E FILTROS (static/js/tasks_list.js) -->
+    <div class="tasks-toolbar">
+
+        {# Período pelo prazo, como no Overview. Com o período incluindo
+           hoje, as atrasadas que continuam abertas também aparecem. #}
+        <div class="tasks-period" role="group" aria-label="Período pelo prazo">
+            <div class="tasks-period-presets">
+                <button type="button" class="tasks-period-preset" data-period="overdue">⏰ Atrasadas</button>
+                <button type="button" class="tasks-period-preset" data-period="today">📍 Hoje</button>
+                <button type="button" class="tasks-period-preset" data-period="week">📅 Esta semana</button>
+                <button type="button" class="tasks-period-preset" data-period="month">🗓️ Este mês</button>
+                <button type="button" class="tasks-period-preset is-active" data-period="all">♾️ Todas</button>
+            </div>
+            <div class="tasks-period-range">
+                <input type="date" id="taskPeriodSince" aria-label="Prazo a partir de">
+                <span>até</span>
+                <input type="date" id="taskPeriodUntil" aria-label="Prazo até">
+            </div>
+        </div>
+
+        <div class="tasks-toolbar-actions">
+
+            <div class="tasks-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    id="taskSearch"
+                    class="form-control"
+                    placeholder="Buscar tarefa..."
+                    aria-label="Buscar tarefa"
+                    autocomplete="off"
+                >
+            </div>
+
+            {# Board: Lista e Calendário aceitam "Todos"; o Kanban mostra um
+               board por vez (sem escolha, o padrão). #}
+            {% if boards %}
+            <select id="taskBoardFilter" class="form-select tasks-board-select" aria-label="Board">
+                <option value="">Todos os boards</option>
+                {% for board in boards if not board.is_archived %}
+                    <option value="{{ board.id }}" {% if board.is_default %}data-default{% endif %}>{{ board.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            {% if current_user_id %}
+            <button type="button" class="tasks-toolbar-button" id="taskMine" aria-pressed="false" title="Só as tarefas que você executa">
+                🙋 Minhas tarefas
+            </button>
+            {% endif %}
+
+            <button
+                type="button"
+                class="tasks-toolbar-button"
+                id="taskFiltersToggle"
+                aria-expanded="false"
+                aria-controls="taskFiltersPanel"
+            >
+                ⚙️ Filtros
+                <span class="tasks-filter-count" id="taskFilterCount" hidden></span>
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="tasks-filters" id="taskFiltersPanel" hidden>
+
+        <div class="tasks-filter-group">
+            <span class="tasks-filter-label" id="taskPeopleLabel" title="Só as tarefas que as pessoas escolhidas executam, em qualquer cliente.">👥 Responsáveis</span>
+            <div class="dropdown assignee-picker" id="taskPeopleFilter">
+                <button
+                    type="button"
+                    class="form-select assignee-picker-toggle"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    aria-expanded="false"
+                    aria-labelledby="taskPeopleLabel taskPeopleSummary"
+                >
+                    <span id="taskPeopleSummary">Todos</span>
+                </button>
+                <div class="dropdown-menu assignee-picker-menu">
+                    {% for user in users|sort(attribute="name") %}
+                        {% if user.id|string == current_user_id %}
+                        <label class="assignee-option">
+                            <input type="checkbox" value="{{ user.id }}" data-name="{{ user.name }}">
+                            <span>{{ user.name }} <small>(você)</small></span>
+                        </label>
+                        {% endif %}
+                    {% endfor %}
+                    {% for user in users|sort(attribute="name") %}
+                        {% if user.id|string != current_user_id %}
+                        <label class="assignee-option">
+                            <input type="checkbox" value="{{ user.id }}" data-name="{{ user.name }}">
+                            <span>{{ user.name }}</span>
+                        </label>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskClientFilter">🏢 Cliente</label>
+            <select id="taskClientFilter" class="form-select">
+                <option value="">Todos os clientes</option>
+                {% for client in clients %}
+                    <option value="{{ client.id }}" data-people="{{ client_people.get(client.id, ' ') }}">
+                        {{ client.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskStatusFilter">📌 Status</label>
+            <select id="taskStatusFilter" class="form-select">
+                <option value="">Todos</option>
+                <option value="not_completed">Todos menos concluídas</option>
+                {% for value, label in task_statuses.items() %}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+                <option value="cancelled">Cancelada</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskPriorityFilter">🔥 Prioridade</label>
+            <select id="taskPriorityFilter" class="form-select">
+                <option value="">Todas</option>
+                <option value="urgent">Urgente</option>
+                <option value="high">Alta</option>
+                <option value="medium">Média</option>
+                <option value="low">Baixa</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskPlanningFilter">🗂️ Planejamento</label>
+            <select id="taskPlanningFilter" class="form-select">
+                <option value="">Todas</option>
+                {% for value, label in task_planning.items() %}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+                <option value="none">Não informado</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskBlockedFilter">🚧 Impedimento</label>
+            <select id="taskBlockedFilter" class="form-select">
+                <option value="">Todas</option>
+                <option value="blocked">Só as impedidas</option>
+                <option value="clear">Sem impedimento</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskDeliveryFilter" title="Data planejada (fixa, da criação) comparada com a data em que a tarefa foi finalizada.">📅 Entrega</label>
+            <select id="taskDeliveryFilter" class="form-select">
+                <option value="">Todas</option>
+                <option value="on_time">Entregues no prazo</option>
+                <option value="late">Entregues com atraso</option>
+                <option value="overdue">Abertas e atrasadas (planejado)</option>
+                <option value="rescheduled">Com prazo remarcado</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskCreatorFilter" title="Quem criou a tarefa. Com &quot;Minhas tarefas&quot;, mostra as que outra pessoa adicionou para você.">✋ Criada por</label>
+            <select id="taskCreatorFilter" class="form-select">
+                <option value="">Todas</option>
+                <option value="others">Criadas por outros</option>
+                <option value="mine">Criadas por mim</option>
+            </select>
+        </div>
+
+        <div class="tasks-filter-group">
+            <label for="taskManagerFilter" title="Gestor de tráfego nas tarefas de tráfego; responsável pelo social nas de social. Mostra as tarefas da conta, seja quem for que executa.">💼 Conta de</label>
+            <select id="taskManagerFilter" class="form-select">
+                <option value="">Todos</option>
+                {% for gestor in gestores %}
+                    <option value="{{ gestor.id }}" {% if selected_gestor == gestor.id|string %}selected{% endif %}>
+                        {{ gestor.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="tasks-filter-actions">
+            <button type="button" class="btn btn-light btn-sm" id="taskFiltersClear">
+                Limpar filtros
+            </button>
+        </div>
+
+    </div>
+
+
+    <!-- RESUMO: acompanha os filtros -->
+    <div class="tasks-summary tasks-summary-5">
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-list-task"></i></div>
+            <div>
+                <span>Total</span>
+                <strong id="kpiTotal">{{ tasks|length }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <span>A fazer</span>
+                <strong id="kpiPending">{{ tasks|selectattr("status", "equalto", "pending")|list|length }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon"><i class="bi bi-arrow-repeat"></i></div>
+            <div>
+                <span>Em andamento</span>
+                <strong id="kpiInProgress">{{ tasks|selectattr("status", "equalto", "in_progress")|list|length }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon task-summary-icon-done"><i class="bi bi-check-circle"></i></div>
+            <div>
+                <span>Concluídas</span>
+                <strong id="kpiCompleted">{{ tasks|selectattr("status", "equalto", "completed")|list|length }}</strong>
+            </div>
+        </div>
+
+        <div class="task-summary-card">
+            <div class="task-summary-icon task-summary-icon-unplanned"><i class="bi bi-lightning-charge"></i></div>
+            <div>
+                <span>Surgiram na semana</span>
+                <strong id="kpiUnplanned">{{ tasks|selectattr("planning", "equalto", "unplanned")|list|length }}</strong>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- GRUPOS POR CLIENTE -->
+    <div class="task-groups" id="taskGroups">
+
+        {% for group in task_groups %}
+
+        <section
+            class="task-group"
+            data-client-id="{{ group.client_id }}"
+        >
+
+            <header class="task-group-header">
+
+                <span class="task-group-avatar" aria-hidden="true">
+                    {% if group.client_avatar_url %}
+                        <img src="{{ group.client_avatar_url }}" alt="" loading="lazy">
+                    {% else %}
+                        {{ group.client_name[:2]|upper }}
+                    {% endif %}
+                </span>
+
+                <h2>{{ group.client_name }}</h2>
+
+                <span class="task-group-count" data-group-count></span>
+
+                <span class="task-group-overdue" data-group-overdue hidden></span>
+
+                <button
+                    type="button"
+                    class="task-group-all"
+                    data-show-all
+                    aria-expanded="false"
+                    hidden
+                >
+                    <span>Ver todas</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+
+                {% if not show_archived %}
+                <button
+                    type="button"
+                    class="task-group-add"
+                    data-bs-toggle="modal"
+                    data-bs-target="#newTaskModal"
+                    data-new-task-client="{{ group.client_id }}"
+                    aria-label="Nova tarefa para {{ group.client_name }}"
+                >
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    Tarefa
+                </button>
+                {% endif %}
+
+                <button
+                    type="button"
+                    class="task-group-toggle"
+                    aria-expanded="true"
+                    aria-controls="group-{{ group.client_id }}"
+                    aria-label="Recolher ou expandir as tarefas de {{ group.client_name }}"
+                >
+                    <i class="bi bi-chevron-up" aria-hidden="true"></i>
+                </button>
+
+            </header>
+
+            <div class="task-group-body" id="group-{{ group.client_id }}">
+
+                <div class="task-row task-row-head" aria-hidden="true">
+                    <span></span>
+                    <span>Tarefa</span>
+                    <span>Responsáveis</span>
+                    <span>Prazo</span>
+                    <span>Prioridade</span>
+                    <span>Status</span>
+                    <span></span>
+                </div>
+
+                {% for task in group.tasks %}
+
+                <div
+                    class="task-row task-item {% if task.status == 'completed' %}is-completed{% endif %} {{ added_for_me(task) }}"
+                    {{ task_data(task) }}
+                >
+
+                    <!-- CONCLUIR / REABRIR -->
+                    <span class="task-cell-check">
+                        <input
+                            type="checkbox"
+                            class="task-check"
+                            {% if task.status == "completed" %}checked{% endif %}
+                            {% if task.status == "cancelled" %}disabled{% endif %}
+                            title="{{ 'Reabrir tarefa' if task.status == 'completed' else 'Concluir tarefa' }}"
+                            aria-label="Tarefa concluída: {{ task.title }}"
+                        >
+                    </span>
+
+                    <!-- TAREFA -->
+                    <span class="task-cell-title">
+
+                        {{ added_by_badge(task) }}
+
+                        <span class="task-title-line">
+                            <a href="{{ url_for('editar_tarefa', task_id=task.id) }}" class="task-title-link" title="{{ task.title }}" data-title-text>{{ task.title }}</a>
+                            {{ title_edit_button() }}
+                        </span>
+
+                        {# Começo da descrição, para entender a tarefa sem abrir. #}
+                        {% if task.description %}
+                            {% set preview = task.description|plain_text %}
+                            {% if preview %}<span class="task-description-preview" title="{{ preview|truncate(400) }}">{{ preview|truncate(200) }}</span>{% endif %}
+                        {% endif %}
+
+                        {{ subtasks_chip(task) }}
+
+                        {% if task.comment_count %}
+                            <a
+                                href="{{ url_for('editar_tarefa', task_id=task.id, _anchor='comentarios') }}"
+                                class="task-comments"
+                                title="{{ task.comment_count }} comentário{{ 's' if task.comment_count != 1 }}"
+                            >
+                                <i class="bi bi-chat" aria-hidden="true"></i>
+                                {{ task.comment_count }}
+                                <span class="visually-hidden">comentário{{ "s" if task.comment_count != 1 }}</span>
+                            </a>
+                        {% endif %}
+
+                        {% if task.visibility == "private" %}
+                            <i class="bi bi-lock-fill task-private" title="Tarefa privada" aria-label="Tarefa privada"></i>
+                        {% endif %}
+
+                        {{ upcoming_badge(task) }}
+                        {{ block_badge(task) }}
+                        {{ planning_badge(task) }}
+                        {{ approval_badge(task) }}
+                        {{ product_badge(task) }}
+
+                    </span>
+
+                    <!-- RESPONSÁVEIS -->
+                    {{ assignee_cell(task, editable=can_edit_people(task)) }}
+
+                    <!-- PRAZO -->
+                    <span class="task-cell-due" data-due-box>
+                        {{ due_button(task) }}
+
+                        {# Só tarefa aberta alerta: concluída nunca aparece como atrasada. #}
+                        {% if task.due_alert %}
+                            <span class="task-due-note task-due-note-{{ task.due_alert }}" data-due-note>
+                                {{ task.due_alert_text }}
+                            </span>
+                        {% endif %}
+
+                        {{ delivery_line(task) }}
+                    </span>
+
+                    <!-- PRIORIDADE -->
+                    <span class="task-cell-priority">
+                        {{ priority_button(task) }}
+                    </span>
+
+                    <!-- STATUS -->
+                    <span class="task-cell-status">
+                        {{ status_button(task) }}
+                    </span>
+
+                    <!-- AÇÕES -->
+                    <span class="task-cell-menu dropdown">
+
+                        <button
+                            type="button"
+                            class="task-menu-button"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            aria-label="Ações da tarefa {{ task.title }}"
+                        >
+                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                        </button>
+
+                        {{ task_menu(task) }}
+
+                    </span>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+        </section>
+
+        {% endfor %}
+
+    </div>
+
+    <!-- KANBAN: um board por vez (seletor de board); uma coluna por
+         etapa. Arrastar para a próxima coluna conclui a etapa. -->
+    <div class="kanban-board" id="taskBoard" hidden>
+
+        {% for item in board_columns %}
+        <div class="kanban-board-set" data-board-kanban="{{ item.board.id }}" {% if not loop.first %}hidden{% endif %}>
+
+        {% for column in item.columns %}
+        {% set stage = column.stage %}
+        {% set dot = "completed" if stage.kind == "final" else ("awaiting_approval" if stage.kind == "approval" else ("pending" if loop.first else "in_progress")) %}
+
+        <section
+            class="kanban-column"
+            data-kanban-column="{{ stage.id }}"
+            data-stage-kind="{{ stage.kind }}"
+            data-column-index="{{ loop.index0 }}"
+            aria-labelledby="kanban-title-{{ stage.id }}"
+        >
+
+            <header class="kanban-column-header">
+                <span class="task-menu-dot task-tag-status-{{ dot }}" aria-hidden="true"></span>
+                <h2 id="kanban-title-{{ stage.id }}">{{ stage.name }}</h2>
+                <span class="kanban-column-count" data-column-count>{{ column.tasks|length }}</span>
+            </header>
+
+            <div class="kanban-cards" data-kanban-cards>
+
+                {% for task in column.tasks %}
+
+                {% set my_approval = task.status == "awaiting_approval" and task.approver_id and task.approver_id == current_user_id %}
+
+                <article
+                    class="kanban-card {% if task.status == 'completed' %}is-completed{% endif %} {% if my_approval %}is-my-approval{% endif %} {{ added_for_me(task) }}"
+                    draggable="true"
+                    {{ task_data(task) }}
+                >
+
+                    <div class="kanban-card-top">
+
+                        <span class="kanban-card-client">
+                            <span class="task-group-avatar kanban-client-avatar" aria-hidden="true">
+                                {% if task.client_avatar_url %}
+                                    <img src="{{ task.client_avatar_url }}" alt="" loading="lazy">
+                                {% else %}
+                                    {{ task.client_name[:2]|upper }}
+                                {% endif %}
+                            </span>
+                            <span class="kanban-client-name">{{ task.client_name }}</span>
+                        </span>
+
+                        {# strategy fixed: o menu não é cortado pela rolagem da coluna. #}
+                        <span class="dropdown">
+                            <button
+                                type="button"
+                                class="task-menu-button"
+                                data-bs-toggle="dropdown"
+                                data-bs-popper-config='{"strategy": "fixed"}'
+                                aria-expanded="false"
+                                aria-label="Ações da tarefa {{ task.title }}"
+                            >
+                                <i class="bi bi-three-dots" aria-hidden="true"></i>
+                            </button>
+
+                            {{ task_menu(task) }}
+                        </span>
+
+                    </div>
+
+                    {{ added_by_badge(task) }}
+
+                    <div class="task-title-line kanban-card-title-line">
+                        <a href="{{ url_for('editar_tarefa', task_id=task.id) }}" class="kanban-card-title" draggable="false" data-title-text>{{ task.title }}</a>
+                        {{ title_edit_button() }}
+                    </div>
+
+                    <div class="kanban-card-tags">
+
+                        {{ priority_button(task) }}
+
+                        {{ subtasks_chip(task) }}
+
+                        {{ upcoming_badge(task) }}
+                        {{ block_badge(task) }}
+                        {{ planning_badge(task) }}
+                        {{ approval_badge(task) }}
+                        {{ product_badge(task) }}
+
+                        {% if task.comment_count %}
+                            <a
+                                href="{{ url_for('editar_tarefa', task_id=task.id, _anchor='comentarios') }}"
+                                class="task-comments"
+                                draggable="false"
+                                title="{{ task.comment_count }} comentário{{ 's' if task.comment_count != 1 }}"
+                            >
+                                <i class="bi bi-chat" aria-hidden="true"></i>
+                                {{ task.comment_count }}
+                                <span class="visually-hidden">comentário{{ "s" if task.comment_count != 1 }}</span>
+                            </a>
+                        {% endif %}
+
+                        {% if task.visibility == "private" %}
+                            <i class="bi bi-lock-fill task-private" title="Tarefa privada" aria-label="Tarefa privada"></i>
+                        {% endif %}
+
+                    </div>
+
+                    <div class="kanban-card-footer">
+
+                        {{ assignee_cell(task, editable=can_edit_people(task)) }}
+
+                        <span class="kanban-card-due" data-due-box>
+                            {{ due_button(task, long=False) }}
+
+                            {% if task.due_alert %}
+                                <span class="task-due-note task-due-note-{{ task.due_alert }}" data-due-note>
+                                    {{ task.due_alert_text }}
+                                </span>
+                            {% endif %}
+
+                            {{ delivery_line(task, long=False) }}
+                        </span>
+
+                    </div>
+
+                    {# Quem aprova responde direto no cartão. Arrastar para
+                       "Concluída" também aprova (resolve_status). #}
+                    {% if my_approval %}
+                    <div class="kanban-approval" data-kanban-approval>
+
+                        <span class="kanban-approval-label">
+                            <i class="bi bi-patch-question" aria-hidden="true"></i>
+                            Aguardando a sua aprovação
+                        </span>
+
+                        <div class="kanban-approval-actions">
+                            <form method="POST" action="{{ url_for('aprovar_tarefa', task_id=task.id) }}">
+                                <input type="hidden" name="next" value="{{ url_for('tarefas') }}">
+                                <button type="submit" class="btn btn-sm btn-success" draggable="false">
+                                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                    Aprovar
+                                </button>
+                            </form>
+
+                            <details class="kanban-approval-reject">
+                                <summary class="btn btn-sm btn-light" draggable="false">
+                                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                    Devolver
+                                </summary>
+                                <form method="POST" action="{{ url_for('devolver_tarefa', task_id=task.id) }}">
+                                    <input type="hidden" name="next" value="{{ url_for('tarefas') }}">
+                                    <label for="kanban-reason-{{ task.id }}" class="form-label">O que precisa ser ajustado? *</label>
+                                    <textarea
+                                        id="kanban-reason-{{ task.id }}"
+                                        name="reason"
+                                        class="form-control"
+                                        rows="3"
+                                        maxlength="{{ max_rejection_length }}"
+                                        required
+                                        draggable="false"
+                                    ></textarea>
+                                    <button type="submit" class="btn btn-sm btn-warning" draggable="false">Devolver para ajustes</button>
+                                </form>
+                            </details>
+                        </div>
+
+                    </div>
+                    {% endif %}
+
+                </article>
+
+                {% endfor %}
+
+                <p class="kanban-empty" data-column-empty>Nenhuma tarefa</p>
+
+            </div>
+
+        </section>
+
+        {% endfor %}
+
+        </div>
+        {% endfor %}
+
+    </div>
+
+
+    <!-- CALENDÁRIO: as mesmas tarefas e filtros, pelo prazo.
+         Montado por static/js/task_calendar.js. -->
+    <section
+        class="task-calendar"
+        id="taskCalendar"
+        data-projected-url="{{ url_for('api_tarefas_previstas') }}"
+        aria-label="Calendário de tarefas"
+        hidden
+    >
+
+        <div class="task-calendar-toolbar">
+
+            <div class="task-calendar-nav">
+                <button type="button" class="btn btn-light btn-sm" data-cal-today>Hoje</button>
+                <button type="button" class="btn btn-light btn-sm task-calendar-arrow" data-cal-prev aria-label="Anterior">
+                    <i class="bi bi-chevron-left"></i>
+                </button>
+                <button type="button" class="btn btn-light btn-sm task-calendar-arrow" data-cal-next aria-label="Próximo">
+                    <i class="bi bi-chevron-right"></i>
+                </button>
+                <h2 class="task-calendar-title" data-cal-title aria-live="polite"></h2>
+            </div>
+
+            <div class="tasks-view-toggle task-calendar-mode" role="group" aria-label="Período do calendário">
+                <button type="button" class="tasks-view-option" data-cal-mode="month" aria-pressed="true">Mês</button>
+                <button type="button" class="tasks-view-option" data-cal-mode="week" aria-pressed="false">Semana</button>
+            </div>
+
+        </div>
+
+        <div class="task-calendar-legend">
+            <span><i class="task-calendar-swatch cal-status-pending"></i>A fazer</span>
+            <span><i class="task-calendar-swatch cal-status-in_progress"></i>Em andamento</span>
+            <span><i class="task-calendar-swatch cal-status-waiting_client"></i>Aguardando cliente</span>
+            <span><i class="task-calendar-swatch cal-status-in_review"></i>Em revisão</span>
+            <span><i class="task-calendar-swatch cal-status-awaiting_approval"></i>Aguardando aprovação</span>
+            <span><i class="task-calendar-swatch cal-status-completed"></i>Concluída</span>
+            <span><i class="task-calendar-swatch is-projected"></i>Prevista (recorrente)</span>
+            <span class="task-calendar-note" data-cal-note hidden></span>
+        </div>
+
+        <div class="task-calendar-body" data-cal-body></div>
+
+    </section>
+
+
+    <!-- ESTADOS VAZIOS -->
+
+    <div class="tasks-empty" id="tasksNoResults" hidden>
+
+        <div class="tasks-empty-icon">
+            <i class="bi bi-search"></i>
+        </div>
+
+        <h3>Nenhuma tarefa encontrada</h3>
+
+        <p>Ajuste os filtros ou a busca para ver outras tarefas.</p>
+
+        <button type="button" class="btn btn-primary" id="clearFilters">
+            Limpar filtros
+        </button>
+
+    </div>
+
+    {% if not tasks and not error %}
+
+    <div class="tasks-empty">
+
+        <div class="tasks-empty-icon">
+            <i class="bi bi-check2-square"></i>
+        </div>
+
+        {% if show_archived %}
+
+            <h3>Nenhuma tarefa arquivada</h3>
+            <p>As tarefas saem da lista 7 dias depois de concluídas e aparecem aqui.</p>
+
+        {% else %}
+
+            <h3>Nenhuma tarefa por aqui</h3>
+            <p>Crie a primeira tarefa para começar a organizar a operação.</p>
+
+            <button
+                type="button"
+                class="btn btn-primary"
+                data-bs-toggle="modal"
+                data-bs-target="#newTaskModal"
+            >
+                <i class="bi bi-plus-lg"></i>
+                Criar primeira tarefa
+            </button>
+
+        {% endif %}
+
+    </div>
+
+    {% endif %}
+
+
+    {# As concluídas ficam na lista por 7 dias e depois são arquivadas. #}
+    {% if not show_archived and archived_count %}
+    <p class="tasks-archive-link">
+        <i class="bi bi-archive"></i>
+        Tarefas concluídas há mais de 7 dias são arquivadas automaticamente.
+        <a href="{{ url_for('tarefas', arquivadas=1) }}">
+            Ver {{ archived_count }} arquivada{{ "s" if archived_count != 1 }}
+        </a>
+    </p>
+    {% endif %}
+
+</div>
+
+
+
+{# ============================================================
+   MENUS DAS TAREFAS: uma cópia de cada, preenchida ao abrir
+   (tasks_list.js, "MENUS"). __ID__ vira o id da tarefa.
+   ============================================================ #}
+
+<template id="taskMenuStatus">
+    {% for value, label in task_statuses.items() %}
+    <li {% if value == "awaiting_approval" %}data-needs-approval{% endif %}>
+        <button type="button" class="dropdown-item" data-set-status="{{ value }}">
+            <span class="task-menu-dot task-tag-status-{{ value }}"></span>
+            {{ label }}
+        </button>
+    </li>
+    {% endfor %}
+</template>
+
+{# Tarefa de um board: no lugar do status, as ações da etapa atual. #}
+<template id="taskMenuStage">
+    <li data-only-stage-kind="work">
+        <button type="button" class="dropdown-item" data-stage-action="advance">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            Concluir etapa
+        </button>
+    </li>
+    <li data-only-stage-kind="approval">
+        <button type="button" class="dropdown-item" data-stage-action="advance">
+            <i class="bi bi-patch-check" aria-hidden="true"></i>
+            Aprovar
+        </button>
+    </li>
+    <li data-only-stage-kind="approval">
+        <button type="button" class="dropdown-item" data-stage-action="return">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            Devolver para ajustes…
+        </button>
+    </li>
+    <li data-only-stage-kind="final">
+        <button type="button" class="dropdown-item" data-stage-action="reopen">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            Reabrir
+        </button>
+    </li>
+</template>
+
+<template id="taskMenuPriority">
+    {% for value, label in task_priorities.items()|reverse %}
+    <li>
+        <button type="button" class="dropdown-item" data-set-priority="{{ value }}">
+            <span class="task-menu-dot task-tag-priority-{{ value }}"></span>
+            {{ label }}
+        </button>
+    </li>
+    {% endfor %}
+</template>
+
+<template id="taskMenuActions">
+    <li>
+        <a class="dropdown-item" href="__EDIT__">
+            <i class="bi bi-pencil"></i>
+            Editar
+        </a>
+    </li>
+    <li>
+        <button type="button" class="dropdown-item" data-title-open>
+            <i class="bi bi-input-cursor-text"></i>
+            Renomear
+        </button>
+    </li>
+    <li>
+        <button type="button" class="dropdown-item" data-subtasks-open>
+            <i class="bi bi-check2-square"></i>
+            Subtarefas
+        </button>
+    </li>
+    <li>
+        <a class="dropdown-item" href="__EDIT__#comentarios">
+            <i class="bi bi-chat-left-text"></i>
+            Comentários e histórico
+        </a>
+    </li>
+    <li data-only-status="awaiting_approval">
+        <a class="dropdown-item" href="__EDIT__">
+            <i class="bi bi-patch-question"></i>
+            Ver aprovação
+        </a>
+    </li>
+    <li><hr class="dropdown-divider"></li>
+    <li data-only-unblocked>
+        <button type="button" class="dropdown-item" data-block-open>
+            🚧 Marcar impedimento
+        </button>
+    </li>
+    <li data-only-blocked>
+        <button type="button" class="dropdown-item" data-block-open>
+            ✏️ Editar impedimento
+        </button>
+    </li>
+    <li data-only-blocked>
+        <button type="button" class="dropdown-item" data-block-clear>
+            ✅ Tirar impedimento
+        </button>
+    </li>
+    <li data-not-cancelled><hr class="dropdown-divider"></li>
+    <li data-not-cancelled><h6 class="dropdown-header">Mudar status</h6></li>
+    {% for value, label in task_statuses.items() %}
+    <li data-not-cancelled {% if value == "awaiting_approval" %}data-needs-approval{% endif %}>
+        <button type="button" class="dropdown-item" data-set-status="{{ value }}">
+            <span class="task-menu-dot task-tag-status-{{ value }}"></span>
+            {{ label }}
+        </button>
+    </li>
+    {% endfor %}
+    <li><hr class="dropdown-divider"></li>
+    <li>
+        <form
+            method="POST"
+            action="__DELETE__"
+            onsubmit="return confirm('Tem certeza que deseja excluir esta tarefa? Esta ação não poderá ser desfeita.');"
+        >
+            <button type="submit" class="dropdown-item text-danger">
+                <i class="bi bi-trash"></i>
+                Excluir
+            </button>
+        </form>
+    </li>
+</template>
+
+<!-- ============================================================
+     MODAL: IMPEDIMENTO (um só, aberto pelo menu de qualquer tarefa)
+     ============================================================ -->
+
+<div class="modal fade" id="blockModal" tabindex="-1" aria-labelledby="blockModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="blockForm">
+                <div class="modal-header">
+                    <div>
+                        <span class="page-eyebrow">IMPEDIMENTO</span>
+                        <h2 class="modal-title" id="blockModalLabel">🚧 O que está travando a tarefa?</h2>
+                        <p class="task-block-modal-task" id="blockModalTask"></p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="blockReason" class="form-label">Motivo *</label>
+                    <select id="blockReason" name="blocked_reason" class="form-select" required>
+                        <option value="">Selecione o motivo</option>
+                        {% for value, label in block_reasons.items() %}
+                            <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label for="blockNote" class="form-label mt-3">O que está faltando</label>
+                    <textarea
+                        id="blockNote"
+                        name="blocked_note"
+                        class="form-control"
+                        rows="3"
+                        maxlength="{{ max_block_note_length }}"
+                        placeholder="Ex.: Aguardando o cliente pagar o boleto da ferramenta"
+                    ></textarea>
+                    <div class="form-text">Obrigatório quando o motivo for "Outro".</div>
+
+                    <div class="tasks-notice tasks-notice-error mt-3" id="blockError" role="alert" hidden></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger">
+                        🚧 Marcar impedimento
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 
@@ -460,6 +1202,7 @@
 <div
     class="modal fade"
     id="newTaskModal"
+    data-current-user="{{ current_user_id or '' }}"
     tabindex="-1"
     aria-labelledby="newTaskModalLabel"
     aria-hidden="true"
@@ -469,22 +1212,14 @@
 
         <div class="modal-content">
 
-            <form
-                method="POST"
-                action="{{ url_for('criar_tarefa') }}"
-            >
+            <form method="POST" action="{{ url_for('criar_tarefa') }}">
 
                 <div class="modal-header">
 
                     <div>
-                        <span class="page-eyebrow">
-                            NOVA ATIVIDADE
-                        </span>
+                        <span class="page-eyebrow">NOVA ATIVIDADE</span>
 
-                        <h2
-                            class="modal-title"
-                            id="newTaskModalLabel"
-                        >
+                        <h2 class="modal-title" id="newTaskModalLabel">
                             Criar tarefa
                         </h2>
                     </div>
@@ -503,17 +1238,8 @@
 
                     <div class="row g-3">
 
-                        <!-- TÍTULO -->
-
                         <div class="col-12">
-
-                            <label
-                                for="taskTitle"
-                                class="form-label"
-                            >
-                                Título *
-                            </label>
-
+                            <label for="taskTitle" class="form-label">Título *</label>
                             <input
                                 type="text"
                                 id="taskTitle"
@@ -522,191 +1248,149 @@
                                 placeholder="Ex.: Criar campanha para cliente"
                                 required
                             >
-
                         </div>
 
-
-                        <!-- CLIENTE -->
-
                         <div class="col-md-6">
-
-                            <label
-                                for="taskClient"
-                                class="form-label"
-                            >
-                                Cliente *
-                            </label>
-
-                            <select
-                                id="taskClient"
-                                name="client_id"
-                                class="form-select"
-                                required
-                            >
-
-                                <option value="">
-                                    Selecione o cliente
-                                </option>
-
+                            <label for="taskClient" class="form-label">Cliente *</label>
+                            <select id="taskClient" name="client_id" class="form-select" required>
+                                <option value="">Selecione o cliente</option>
                                 {% for client in clients %}
-
-                                    <option value="{{ client.id }}">
-                                        {{ client.name }}
-                                    </option>
-
+                                    <option value="{{ client.id }}">{{ client.name }}</option>
                                 {% endfor %}
-
                             </select>
+                        </div>
 
+                        <div class="col-md-6">
+                            <label for="newTaskBoard" class="form-label">Board *</label>
+                            <select id="newTaskBoard" name="board_id" class="form-select" required data-planner-board>
+                                {% for board in boards if not board.is_archived %}
+                                    <option value="{{ board.id }}" {% if board.is_default %}selected{% endif %}>{{ board.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text">Vem escolhido pelo produto; dá para trocar.</div>
+                        </div>
+
+                        <div class="col-12">
+                            {{ product_field(none, "new", products, auto=true) }}
+                        </div>
+
+                        {# Etapas: responsável e data de entrega de cada uma
+                           (static/js/task_stage_planner.js). #}
+                        <div class="col-12">
+                            <div
+                                class="stage-planner"
+                                data-stage-planner
+                                data-plan-url="{{ url_for('api_plano_tarefa') }}"
+                            >
+                                <div class="stage-planner-head">
+                                    <span class="form-label" id="newStagesLabel">Etapas *</span>
+                                    <label class="stage-planner-start">
+                                        Início
+                                        <input type="date" class="form-control form-control-sm" data-planner-start>
+                                    </label>
+                                </div>
+                                <ol class="stage-planner-list" data-planner-list aria-labelledby="newStagesLabel"></ol>
+                                <div class="form-text">
+                                    Responsável e data de entrega são obrigatórios em cada etapa. As datas vêm em dias úteis a partir do início e ficam fixas ao salvar (é a data planejada).
+                                </div>
+                                <div class="form-text stage-planner-error" data-planner-error hidden></div>
+                            </div>
+                            <input type="hidden" name="due_date" data-planner-due>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="taskType" class="form-label">Tipo *</label>
+                            <select id="taskType" name="task_type" class="form-select" required>
+                                <option value="">Selecione o tipo</option>
+                                {% for value, label in task_types.items() %}
+                                    <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
 
 
-                        <!-- RESPONSÁVEL -->
-
                         <div class="col-md-6">
+                            <label for="taskPriority" class="form-label">Prioridade</label>
+                            <select id="taskPriority" name="priority" class="form-select">
+                                <option value="low">Baixa</option>
+                                <option value="medium" selected>Média</option>
+                                <option value="high">Alta</option>
+                                <option value="urgent">Urgente</option>
+                            </select>
+                        </div>
 
-                            <label
-                                for="taskAssignedTo"
-                                class="form-label"
-                            >
-                                Responsável *
+                        <div class="col-12" data-repeat-group>
+                            <label for="taskFrequency" class="form-label">Repetir</label>
+                            <div class="task-repeat">
+                                <select id="taskFrequency" name="frequency" class="form-select" data-repeat-select>
+                                    <option value="">Não repete</option>
+                                    {% for value, label in frequencies.items() %}
+                                        <option value="{{ value }}">{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="task-repeat-summary" data-repeat-summary></span>
+                            </div>
+                            <div class="form-text" data-repeat-hint hidden>
+                                A data da última etapa é a da primeira ocorrência e define o dia das próximas; as etapas mantêm os intervalos.
+                                Cada ocorrência aparece na lista uma semana antes, já como planejada.
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+
+                            <label for="taskEstimatedHours" class="form-label">
+                                Estimativa (horas) *
                             </label>
 
-                            <select
-                                id="taskAssignedTo"
-                                name="assigned_to"
-                                class="form-select"
-                                required
-                            >
-                                <option value="">
-                                    Selecione o responsável
-                                </option>
+                            <div class="task-estimate" data-estimate-group>
 
-                                {% for user in users %}
-                                    <option value="{{ user.id }}">
-                                        {{ user.name }}
-                                    </option>
+                                <input
+                                    type="number"
+                                    id="taskEstimatedHours"
+                                    name="estimated_hours"
+                                    class="form-control"
+                                    min="0.25"
+                                    max="999"
+                                    step="0.25"
+                                    placeholder="Ex.: 2"
+                                    required
+                                >
+
+                                {% for hours in estimate_shortcuts %}
+                                    <button
+                                        type="button"
+                                        class="task-estimate-shortcut"
+                                        data-estimate-value="{{ hours }}"
+                                    >
+                                        {{ hours|replace(".", ",") }} h
+                                    </button>
                                 {% endfor %}
-                            </select>
+
+                            </div>
 
                             <div class="form-text">
-                                Selecione qualquer usuário como responsável.
+                                Quanto tempo de trabalho a tarefa deve levar.
+                                É o que alimenta a carga de cada gestor.
                             </div>
 
                         </div>
 
-
-                        <!-- PRAZO -->
-
-                        <div class="col-md-4">
-
-                            <label
-                                for="taskDueDate"
-                                class="form-label"
-                            >
-                                Prazo
-                            </label>
-
-                            <input
-                                type="datetime-local"
-                                id="taskDueDate"
-                                name="due_date"
-                                class="form-control"
-                            >
-
+                        <div class="col-12" data-planning-wrap>
+                            {{ planning_fields(none, "new", task_planning, unplanned_reasons, max_unplanned_note_length) }}
                         </div>
 
-
-                        <!-- PRIORIDADE -->
-
-                        <div class="col-md-4">
-
-                            <label
-                                for="taskPriority"
-                                class="form-label"
-                            >
-                                Prioridade
-                            </label>
-
-                            <select
-                                id="taskPriority"
-                                name="priority"
-                                class="form-select"
-                            >
-
-                                <option value="low">
-                                    Baixa
-                                </option>
-
-                                <option
-                                    value="medium"
-                                    selected
-                                >
-                                    Média
-                                </option>
-
-                                <option value="high">
-                                    Alta
-                                </option>
-
-                                <option value="urgent">
-                                    Urgente
-                                </option>
-
-                            </select>
-
-                        </div>
-
-
-                        <!-- VISIBILIDADE -->
-
-                        <div class="col-md-4">
-
-                            <label
-                                for="taskVisibility"
-                                class="form-label"
-                            >
-                                Visibilidade
-                            </label>
-
-                            <select
-                                id="taskVisibility"
-                                name="visibility"
-                                class="form-select"
-                            >
-
-                                <option value="public">
-                                    Pública
-                                </option>
-
-                                <option value="private">
-                                    Privada
-                                </option>
-
-                            </select>
-
-                        </div>
-
-
-                        <!-- DESCRIÇÃO -->
 
                         <div class="col-12">
-
-                            <label
-                                for="taskDescription"
-                                class="form-label"
-                            >
-                                Descrição
-                            </label>
-
+                            <label for="taskDescription" class="form-label">Descrição</label>
                             <textarea
                                 id="taskDescription"
                                 name="description"
                                 class="form-control"
                                 rows="5"
-                                placeholder="Descreva o que precisa ser feito..."
+                                placeholder="Descreva o que precisa ser feito... Cole links e imagens."
+                                data-rich-text
+                                data-upload-url="{{ url_for('enviar_imagem_tarefa') }}"
                             ></textarea>
-
                         </div>
 
                     </div>
@@ -716,18 +1400,11 @@
 
                 <div class="modal-footer">
 
-                    <button
-                        type="button"
-                        class="btn btn-light"
-                        data-bs-dismiss="modal"
-                    >
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">
                         Cancelar
                     </button>
 
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                    >
+                    <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check-lg"></i>
                         Criar tarefa
                     </button>
@@ -742,96 +1419,70 @@
 
 </div>
 
+<!-- PAINEL LATERAL: detalhes, comentários e histórico da tarefa
+     (static/js/task_drawer.js). -->
+<div class="task-drawer" id="taskDrawer" hidden aria-hidden="true">
+    <div class="task-drawer-backdrop" data-drawer-close></div>
+    <aside class="task-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="taskDrawerTitle">
+        <header class="task-drawer-head">
+            <strong id="taskDrawerTitle" data-drawer-title>Tarefa</strong>
+            <a href="#" class="task-drawer-full" data-drawer-full target="_blank" rel="noopener" title="Abrir em página inteira">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span>Página inteira</span>
+            </a>
+            <button type="button" data-drawer-close data-drawer-close-button aria-label="Fechar o painel">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </header>
+        <p class="task-drawer-loading" data-drawer-loading>Carregando…</p>
+        <iframe class="task-drawer-frame" title="Detalhes da tarefa" src="about:blank"></iframe>
+    </aside>
+</div>
+
 {% endblock %}
 
 
 {% block page_scripts %}
 
 <script>
+    /* Rótulos dos status, para atualizar a etiqueta sem recarregar. */
+    window.TASK_STATUS_LABELS = {{ task_statuses|tojson }};
+    window.TASK_PRIORITY_LABELS = {{ task_priorities|tojson }};
 
-document.addEventListener("DOMContentLoaded", function () {
+    /* Quem pode entrar nas tarefas pelo pop-up de responsáveis. */
+    {% set people_options = [] %}
+    {% for user in users %}
+        {% set _ = people_options.append({"id": user.id|string, "name": user.name, "avatar_url": user.avatar_url or none}) %}
+    {% endfor %}
+    window.TASK_USERS = {{ people_options|tojson }};
 
-    const clientFilter =
-        document.getElementById("taskClientFilter");
-
-    const statusFilter =
-        document.getElementById("taskStatusFilter");
-
-    const priorityFilter =
-        document.getElementById("taskPriorityFilter");
-
-    const userFilter =
-        document.getElementById("taskUserFilter");
-
-    const cards =
-        document.querySelectorAll(".task-card");
-
-
-    function filterTasks() {
-
-        const client =
-            clientFilter ? clientFilter.value : "";
-
-        const status =
-            statusFilter ? statusFilter.value : "";
-
-        const priority =
-            priorityFilter ? priorityFilter.value : "";
-
-        const user =
-            userFilter ? userFilter.value : "";
-
-
-        cards.forEach(function (card) {
-
-            const matchesClient =
-                !client ||
-                card.dataset.clientId === client;
-
-            const matchesStatus =
-                !status ||
-                card.dataset.status === status;
-
-            const matchesPriority =
-                !priority ||
-                card.dataset.priority === priority;
-
-            const matchesUser =
-                !user ||
-                card.dataset.assignedTo === user;
-
-
-            card.style.display =
-                matchesClient &&
-                matchesStatus &&
-                matchesPriority &&
-                matchesUser
-                    ? ""
-                    : "none";
-
-        });
-
-    }
-
-
-    [
-        clientFilter,
-        statusFilter,
-        priorityFilter,
-        userFilter
-    ].forEach(function (filter) {
-
-        if (filter) {
-            filter.addEventListener(
-                "change",
-                filterTasks
-            );
-        }
-
-    });
-
-});
-
+    /* Subtarefas de cada tarefa e os clientes do "Uma por cliente" (task_subtasks.js). */
+    {% set subtasks_map = {} %}
+    {% for task in tasks if task.subtasks %}
+        {% set _ = subtasks_map.update({task.id: task.subtasks}) %}
+    {% endfor %}
+    window.TASK_SUBTASKS = {{ subtasks_map|tojson }};
+    window.TASK_CLIENTS = {{ subtask_clients|tojson }};
 </script>
+
+<script src="{{ url_for('static', filename='js/task_planning.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_repeat.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_approval.js') }}"></script>
+<script>
+    /* Produtos de cada cliente e o tipo de usuário de quem cria (task_product.js). */
+    window.TASK_PRODUCT_DATA = {{ product_data|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/task_product.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_assignees.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_new_task.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_subtasks.js') }}"></script>
+<script type="application/json" id="flowBoards">{{ flow_boards|tojson }}</script>
+<script type="application/json" id="flowUsers">{{ flow_users|tojson }}</script>
+<script src="{{ url_for('static', filename='js/task_stage_planner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tasks_list.js') }}"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_drawer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_calendar.js') }}"></script>
 
 {% endblock %}

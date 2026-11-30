@@ -19,16 +19,38 @@
     </div>
 
 
+    {% if error %}
+        <div class="perfil-notice perfil-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="perfil-notice" role="status">
+            <i class="bi bi-check-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+
     <div class="perfil-grid">
 
+        <!-- ================================================== -->
         <!-- PERFIL -->
+        <!-- ================================================== -->
+
         <section class="perfil-card perfil-user-card">
 
             <div class="perfil-user-top">
 
                 <div class="perfil-avatar">
+                    {% if session.get("user_avatar_url") %}
+                    <img src="{{ session.get('user_avatar_url') }}"
+                        alt="Foto de {{ session.get('user_name', 'Usuário') }}">
+                    {% else %}
                     {{ session.get("user_name", "U")[0]|upper }}
+                    {% endif %}
                 </div>
+
 
                 <div class="perfil-user-data">
 
@@ -41,79 +63,90 @@
                     </p>
 
                     <span class="perfil-role">
-                        {% if session.get("user_role") == "admin" %}
-                            Administrador
-                        {% else %}
-                            {{ session.get("user_role", "Usuário")|capitalize }}
-                        {% endif %}
+                        {{ role_labels.get(session.get("user_role"), "Gestor de tráfego") }}
                     </span>
 
                 </div>
 
             </div>
 
+
+            <!-- ALTERAR FOTO -->
+
             <div class="perfil-photo-actions">
-                <button type="button">
+
+                <input type="file" id="avatar" name="avatar" accept="image/jpeg,image/png" hidden>
+
+                <button type="button" id="alterar-avatar-btn">
+                    <i class="bi bi-camera"></i>
                     Alterar foto
                 </button>
 
                 <span>
                     JPG ou PNG · até 2 MB
                 </span>
+
             </div>
 
         </section>
 
 
+        <!-- ================================================== -->
         <!-- DADOS PESSOAIS -->
+        <!-- ================================================== -->
+
         <section class="perfil-card">
 
             <div class="perfil-card-header">
-                <h2>Dados pessoais</h2>
-                <p>Atualize as informações da sua conta.</p>
+
+                <h2>
+                    Dados pessoais
+                </h2>
+
+                <p>
+                    Atualize as informações da sua conta.
+                </p>
+
             </div>
+
 
             <div class="perfil-card-body">
 
-                <form method="POST">
+                <form method="POST" action="{{ url_for('perfil') }}">
 
                     <div class="perfil-form-grid">
 
                         <div class="perfil-field">
-                            <label for="name">Nome</label>
 
-                            <input
-                                type="text"
-                                id="name"
-                                name="name"
-                                value="{{ session.get('user_name', '') }}"
-                            >
+                            <label for="name">
+                                Nome
+                            </label>
+
+                            <input type="text" id="name" name="name" value="{{ session.get('user_name', '') }}" maxlength="120" required>
+
                         </div>
 
 
                         <div class="perfil-field">
-                            <label for="email">E-mail</label>
 
-                            <input
-                                type="email"
-                                id="email"
-                                value="{{ session.get('user_email', '') }}"
-                                disabled
-                            >
+                            <label for="email">
+                                E-mail
+                            </label>
+
+                            <input type="email" id="email" value="{{ session.get('user_email', '') }}" disabled>
 
                             <small>
                                 O e-mail é utilizado para acessar sua conta.
                             </small>
+
                         </div>
 
                     </div>
 
+
                     <div class="perfil-form-actions">
 
-                        <button
-                            type="submit"
-                            class="perfil-btn-primary"
-                        >
+                        <button type="submit" class="perfil-btn-primary">
                             Salvar alterações
                         </button>
 
@@ -126,25 +159,39 @@
         </section>
 
 
+        <!-- ================================================== -->
         <!-- SEGURANÇA -->
+        <!-- ================================================== -->
+
         <section class="perfil-card">
 
             <div class="perfil-card-header">
-                <h2>Segurança</h2>
-                <p>Gerencie o acesso e a segurança da sua conta.</p>
+
+                <h2>
+                    Segurança
+                </h2>
+
+                <p>
+                    Gerencie o acesso e a segurança da sua conta.
+                </p>
+
             </div>
+
 
             <div class="perfil-list">
 
                 <div class="perfil-list-item">
 
                     <div class="perfil-list-icon">
-                        🔒
+                        <i class="bi bi-lock"></i>
                     </div>
+
 
                     <div class="perfil-list-content">
 
-                        <strong>Senha</strong>
+                        <strong>
+                            Senha
+                        </strong>
 
                         <span>
                             Altere sua senha de acesso ao Prospecte OS.
@@ -152,10 +199,8 @@
 
                     </div>
 
-                    <button
-                        type="button"
-                        class="perfil-btn-secondary"
-                    >
+
+                    <button type="button" class="perfil-btn-secondary">
                         Alterar senha
                     </button>
 
@@ -165,18 +210,22 @@
                 <div class="perfil-list-item">
 
                     <div class="perfil-list-icon">
-                        ✓
+                        <i class="bi bi-shield-check"></i>
                     </div>
+
 
                     <div class="perfil-list-content">
 
-                        <strong>Status da conta</strong>
+                        <strong>
+                            Status da conta
+                        </strong>
 
                         <span>
                             Sua conta está ativa e funcionando normalmente.
                         </span>
 
                     </div>
+
 
                     <span class="perfil-status">
                         Ativa
@@ -189,13 +238,24 @@
         </section>
 
 
+        <!-- ================================================== -->
         <!-- INTEGRAÇÕES -->
+        <!-- ================================================== -->
+
         <section class="perfil-card">
 
             <div class="perfil-card-header">
-                <h2>Integrações</h2>
-                <p>Conecte suas ferramentas ao Prospecte OS.</p>
+
+                <h2>
+                    Integrações
+                </h2>
+
+                <p>
+                    Conecte suas ferramentas ao Prospecte OS.
+                </p>
+
             </div>
+
 
             <div class="perfil-list">
 
@@ -205,9 +265,12 @@
                         G
                     </div>
 
+
                     <div class="perfil-list-content">
 
-                        <strong>Google Agenda</strong>
+                        <strong>
+                            Google Agenda
+                        </strong>
 
                         <span>
                             Sincronize sua agenda pessoal com o Prospecte OS.
@@ -215,12 +278,15 @@
 
                     </div>
 
-                    <button
-                        type="button"
+
+                    {# A conexão e a sincronização ficam na página Agenda. #}
+                    <a
+                        href="{{ url_for('agenda') }}"
                         class="perfil-btn-secondary"
+                        style="text-decoration: none;"
                     >
-                        Conectar
-                    </button>
+                        Abrir agenda
+                    </a>
 
                 </div>
 
@@ -229,29 +295,48 @@
         </section>
 
 
+        <!-- ================================================== -->
         <!-- PREFERÊNCIAS -->
+        <!-- ================================================== -->
+
         <section class="perfil-card">
 
             <div class="perfil-card-header">
-                <h2>Preferências</h2>
-                <p>Personalize sua experiência no sistema.</p>
+
+                <h2>
+                    Preferências
+                </h2>
+
+                <p>
+                    Personalize sua experiência no sistema.
+                </p>
+
             </div>
+
 
             <div class="perfil-preferences">
 
                 <div class="perfil-preference">
 
                     <div>
-                        <strong>Notificações</strong>
+
+                        <strong>
+                            Notificações
+                        </strong>
 
                         <span>
                             Receber alertas e atualizações importantes.
                         </span>
+
                     </div>
 
+
                     <label class="perfil-switch">
+
                         <input type="checkbox" checked>
+
                         <span></span>
+
                     </label>
 
                 </div>
@@ -260,16 +345,24 @@
                 <div class="perfil-preference">
 
                     <div>
-                        <strong>Alertas da agenda</strong>
+
+                        <strong>
+                            Alertas da agenda
+                        </strong>
 
                         <span>
                             Receber notificações sobre compromissos.
                         </span>
+
                     </div>
 
+
                     <label class="perfil-switch">
+
                         <input type="checkbox" checked>
+
                         <span></span>
+
                     </label>
 
                 </div>
@@ -279,21 +372,26 @@
         </section>
 
 
+        <!-- ================================================== -->
         <!-- SAIR -->
+        <!-- ================================================== -->
+
         <section class="perfil-card perfil-logout-card">
 
             <div>
-                <h2>Sair da conta</h2>
+
+                <h2>
+                    Sair da conta
+                </h2>
 
                 <p>
                     Encerre sua sessão atual neste dispositivo.
                 </p>
+
             </div>
 
-            <a
-                href="{{ url_for('logout') }}"
-                class="perfil-btn-danger"
-            >
+
+            <a href="{{ url_for('logout') }}" class="perfil-btn-danger">
                 Sair
             </a>
 
@@ -302,5 +400,211 @@
     </div>
 
 </div>
+
+
+<!-- ====================================================== -->
+<!-- UPLOAD DO AVATAR -->
+<!-- ====================================================== -->
+
+<script>
+
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const avatarInput = document.getElementById("avatar");
+        const alterarAvatarBtn = document.getElementById("alterar-avatar-btn");
+
+        if (!avatarInput || !alterarAvatarBtn) {
+            return;
+        }
+
+
+        /*
+         * Abre o seletor de arquivos
+         */
+
+        alterarAvatarBtn.addEventListener("click", function () {
+
+            avatarInput.click();
+
+        });
+
+
+        /*
+         * Quando o usuário escolhe uma imagem
+         */
+
+        avatarInput.addEventListener("change", async function () {
+
+            const file = this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+
+            /*
+             * Validar formato
+             */
+
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png"
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+
+                alert(
+                    "Selecione uma imagem JPG ou PNG."
+                );
+
+                this.value = "";
+
+                return;
+            }
+
+
+            /*
+             * Validar tamanho
+             */
+
+            const maxSize = 2 * 1024 * 1024;
+
+            if (file.size > maxSize) {
+
+                alert(
+                    "A imagem deve ter no máximo 2 MB."
+                );
+
+                this.value = "";
+
+                return;
+            }
+
+
+            /*
+             * Estado de carregamento
+             */
+
+            /* innerHTML para preservar o ícone do botão. */
+            const originalText =
+                alterarAvatarBtn.innerHTML;
+
+            alterarAvatarBtn.disabled = true;
+
+            alterarAvatarBtn.textContent =
+                "Enviando...";
+
+
+            /*
+             * Criar formulário
+             */
+
+            const formData = new FormData();
+
+            formData.append(
+                "file",
+                file
+            );
+
+
+            try {
+
+                const response = await fetch(
+                    "{{ url_for('upload_user_avatar') }}",
+                    {
+                        method: "POST",
+                        body: formData
+                    }
+                );
+
+
+                const data = await response.json();
+
+
+                /*
+                 * Verificar resposta
+                 */
+
+                if (!response.ok || !data.ok) {
+
+                    throw new Error(
+                        data.error ||
+                        "Não foi possível alterar sua foto."
+                    );
+
+                }
+
+
+                /*
+                 * Atualizar avatar na tela
+                 */
+
+                const avatar =
+                    document.querySelector(
+                        ".perfil-avatar"
+                    );
+
+
+                if (avatar) {
+
+                    avatar.innerHTML = "";
+
+                    const img =
+                        document.createElement("img");
+
+                    img.src =
+                        data.public_url;
+
+                    img.alt =
+                        "Foto de {{ session.get('user_name', 'Usuário') }}";
+
+                    avatar.appendChild(img);
+
+                }
+
+
+                /*
+                 * Limpar input
+                 */
+
+                avatarInput.value = "";
+
+
+                /*
+                 * Mensagem de sucesso
+                 */
+
+                alert(
+                    "Foto atualizada com sucesso."
+                );
+
+
+            } catch (error) {
+
+                console.error(
+                    "Erro ao atualizar avatar:",
+                    error
+                );
+
+                alert(
+                    error.message ||
+                    "Ocorreu um erro ao enviar sua foto."
+                );
+
+
+            } finally {
+
+                alterarAvatarBtn.disabled = false;
+
+                alterarAvatarBtn.innerHTML =
+                    originalText;
+
+            }
+
+        });
+
+    });
+
+</script>
 
 {% endblock %}

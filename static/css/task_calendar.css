@@ -1,0 +1,404 @@
+/* ============================================================
+   TAREFAS: calendário (static/js/task_calendar.js)
+   ============================================================ */
+
+.task-calendar[hidden] {
+    display: none;
+}
+
+.task-calendar {
+    padding: 18px;
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.task-calendar-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.task-calendar-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.task-calendar-arrow {
+    width: 34px;
+    padding-right: 0;
+    padding-left: 0;
+}
+
+.task-calendar-title {
+    margin: 0 0 0 8px;
+    color: #102b63;
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.task-calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin-bottom: 14px;
+    color: #66758e;
+    font-size: 12px;
+}
+
+.task-calendar-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.task-calendar-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    border-left: 4px solid var(--cal-accent, #9aa8bf);
+    background: var(--cal-bg, #f0f3f7);
+}
+
+.task-calendar-swatch.is-projected {
+    border: 1px dashed #8fa3c4;
+    background: #fff;
+}
+
+.task-calendar-note {
+    margin-left: auto;
+    color: #a35f00;
+}
+
+
+/* GRADE */
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-top: 1px solid #e4eaf4;
+    border-left: 1px solid #e4eaf4;
+}
+
+.cal-weekday {
+    padding: 8px;
+    border-right: 1px solid #e4eaf4;
+    border-bottom: 1px solid #e4eaf4;
+    background: #f7f9fc;
+    color: #66758e;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .05em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.cal-day {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border-right: 1px solid #e4eaf4;
+    border-bottom: 1px solid #e4eaf4;
+}
+
+.cal-month .cal-day {
+    min-height: 128px;
+}
+
+.cal-week .cal-day {
+    min-height: 420px;
+}
+
+.cal-day.is-other-month {
+    background: #fafbfd;
+}
+
+.cal-day.is-today {
+    background: #f5f9ff;
+}
+
+.cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 26px;
+}
+
+.cal-month .cal-day-head {
+    justify-content: flex-start;
+}
+
+/* No mês o dia da semana já está no cabeçalho da grade. */
+.cal-month .cal-day-weekday {
+    display: none;
+}
+
+.cal-day-weekday {
+    color: #66758e;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.cal-day-number {
+    min-width: 26px;
+    height: 26px;
+    display: inline-grid;
+    place-items: center;
+    padding: 0 4px;
+    border-radius: 999px;
+    color: #27416d;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.cal-week .cal-day-number {
+    font-size: 18px;
+}
+
+.cal-day-head.is-muted .cal-day-number {
+    color: #a7b2c5;
+}
+
+.cal-day-number.is-today {
+    background: #1769e0;
+    color: #fff;
+}
+
+.cal-day-items {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cal-day-empty {
+    padding: 6px 0;
+    color: #a7b2c5;
+    font-size: 12px;
+    text-align: center;
+}
+
+
+/* BLOCOS */
+
+.cal-item {
+    --cal-accent: #9aa8bf;
+    --cal-bg: #f0f3f7;
+    min-width: 0;
+    display: grid;
+    gap: 1px;
+    padding: 5px 7px;
+    border-left: 4px solid var(--cal-accent);
+    border-radius: 6px;
+    background: var(--cal-bg);
+    color: #1d2f55;
+    font-size: 12px;
+    line-height: 1.25;
+    text-decoration: none;
+    transition: filter .12s ease;
+}
+
+.cal-item:hover {
+    filter: brightness(.96);
+    color: #102b63;
+}
+
+.cal-item:focus-visible {
+    outline: 2px solid #1769e0;
+    outline-offset: 1px;
+}
+
+.cal-item-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.cal-item-time {
+    font-weight: 800;
+}
+
+.cal-item-icon {
+    color: #52627f;
+    font-size: 11px;
+}
+
+.cal-item-flag {
+    margin-left: auto;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #eef2f8;
+    color: #52627f;
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.cal-item-title,
+.cal-item-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cal-item-title {
+    font-weight: 700;
+}
+
+.cal-item-meta {
+    color: #5b6a84;
+    font-size: 11px;
+}
+
+/* Na semana há espaço: o título quebra em vez de cortar. */
+.cal-week .cal-item-title {
+    white-space: normal;
+}
+
+/* Cores por status (as mesmas das etiquetas da lista). */
+.cal-status-pending { --cal-accent: #9aa8bf; --cal-bg: #f0f3f7; }
+.cal-status-in_progress { --cal-accent: #1769e0; --cal-bg: #edf4ff; }
+.cal-status-waiting_client { --cal-accent: #e09a1f; --cal-bg: #fff3df; }
+.cal-status-in_review { --cal-accent: #7a5ce0; --cal-bg: #f1edff; }
+.cal-status-awaiting_approval { --cal-accent: #12919f; --cal-bg: #e6f6f8; }
+.cal-status-completed { --cal-accent: #2a9d6a; --cal-bg: #e8f7ef; }
+
+.cal-item.is-overdue {
+    --cal-accent: #d23a48;
+    box-shadow: inset 0 0 0 1px #f3c4c9;
+}
+
+.cal-item.is-done .cal-item-title {
+    color: #5f7a6c;
+    text-decoration: line-through;
+}
+
+/* Prevista: ainda não é tarefa, só a data em que a recorrência cai. */
+.cal-item.is-projected {
+    border: 1px dashed #b4c2da;
+    border-left: 4px solid #b4c2da;
+    background: #fff;
+    color: #52627f;
+}
+
+.cal-more {
+    align-self: flex-start;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #1769e0;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.cal-more:hover {
+    background: #edf4ff;
+}
+
+/* Contador do dia: só no celular, no lugar dos blocos. */
+.cal-day-count {
+    display: none;
+}
+
+
+/* CELULAR */
+
+@media (max-width: 760px) {
+    .task-calendar {
+        padding: 12px;
+    }
+
+    .task-calendar-title {
+        width: 100%;
+        margin: 6px 0 0;
+        font-size: 17px;
+    }
+
+    .task-calendar-nav {
+        flex-wrap: wrap;
+    }
+
+    .task-calendar-note {
+        margin-left: 0;
+    }
+
+    /* Mês: cada dia mostra só quantas tarefas tem; tocar abre a semana. */
+    .cal-month .cal-day {
+        min-height: 64px;
+        padding: 4px 2px;
+    }
+
+    .cal-month .cal-day-head {
+        justify-content: center;
+    }
+
+    .cal-month .cal-day-items,
+    .cal-month .cal-more {
+        display: none;
+    }
+
+    .cal-month .cal-day-count {
+        display: block;
+        align-self: center;
+        min-width: 26px;
+        padding: 2px 6px;
+        border: 0;
+        border-radius: 999px;
+        background: #edf4ff;
+        color: #1769e0;
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .cal-weekday {
+        padding: 6px 0;
+        font-size: 10px;
+    }
+
+    /* Semana: um dia abaixo do outro. */
+    .cal-week {
+        grid-template-columns: 1fr;
+    }
+
+    .cal-week .cal-day {
+        min-height: 0;
+    }
+
+    .cal-week .cal-day-head {
+        justify-content: flex-start;
+    }
+}
+
+.cal-item-blocked {
+    font-size: 11px;
+    line-height: 1;
+}
+
+
+/* Data planejada quando o prazo foi remarcado, e o atraso sobre o
+   planejado (services/task_dates.py). */
+.cal-item-planned {
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #f1ecff;
+    color: #5b3fc4;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.cal-item.is-planned-late {
+    box-shadow: inset 0 -2px 0 #e02d3c;
+}

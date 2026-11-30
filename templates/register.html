@@ -1,172 +1,128 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
+{% extends "auth_base.html" %}
 
-<head>
+{% block title %}Criar conta | Prospecte OS{% endblock %}
 
-    <meta charset="UTF-8">
+{% block card %}
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+<div class="auth-card-header">
+    <h1>Crie sua conta</h1>
+    <p>Comece a organizar seus projetos com o Prospecte OS.</p>
+</div>
 
-    <title>Criar conta | Prospecte OS</title>
+{% if error %}
+    <div class="auth-notice auth-notice-error" role="alert">
+        <i class="bi bi-exclamation-circle"></i>
+        {{ error }}
+    </div>
+{% endif %}
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+<form method="POST" action="{{ url_for('register') }}" data-auth-form>
 
-</head>
+    <div class="auth-field">
 
-<body class="login-page">
+        <label for="name">Nome</label>
 
-    <div class="login-container">
-
-        <div class="login-card">
-
-            <div class="login-brand">
-
-                <div class="brand-logo">
-                    P
-                </div>
-
-                <div class="brand-name">
-                    PROSPECTE
-                </div>
-
-                <div class="brand-ads">
-                    OS
-                </div>
-
-            </div>
-
-
-            <div class="login-header">
-
-                <h1>
-                    Criar conta
-                </h1>
-
-                <p>
-                    Crie seu acesso ao Prospecte OS.
-                </p>
-
-            </div>
-
-
-            {% if error %}
-
-                <div class="login-error">
-                    {{ error }}
-                </div>
-
-            {% endif %}
-
-
-            <form method="POST">
-
-                <div class="form-group">
-
-                    <label for="name">
-                        Nome
-                    </label>
-
-                    <input
-                        type="text"
-                        id="name"
-                        name="name"
-                        placeholder="Seu nome"
-                        value="{{ name or '' }}"
-                        required
-                        autocomplete="name"
-                    >
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label for="email">
-                        E-mail
-                    </label>
-
-                    <input
-                        type="email"
-                        id="email"
-                        name="email"
-                        placeholder="seu@email.com"
-                        value="{{ email or '' }}"
-                        required
-                        autocomplete="email"
-                    >
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label for="password">
-                        Senha
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Mínimo de 8 caracteres"
-                        required
-                        minlength="8"
-                        autocomplete="new-password"
-                    >
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label for="confirm_password">
-                        Confirmar senha
-                    </label>
-
-                    <input
-                        type="password"
-                        id="confirm_password"
-                        name="confirm_password"
-                        placeholder="Digite a senha novamente"
-                        required
-                        minlength="8"
-                        autocomplete="new-password"
-                    >
-
-                </div>
-
-
-                <button
-                    type="submit"
-                    class="login-button"
-                >
-                    Criar conta
-                </button>
-
-            </form>
-
-
-            <div class="login-footer">
-
-                <span>
-                    Já possui uma conta?
-                </span>
-
-                <a href="{{ url_for('login') }}">
-                    Entrar
-                </a>
-
-            </div>
-
+        <div class="auth-input">
+            <i class="bi bi-person" aria-hidden="true"></i>
+            <input
+                type="text"
+                id="name"
+                name="name"
+                placeholder="Seu nome"
+                value="{{ name or '' }}"
+                required
+                autofocus
+                autocomplete="name"
+            >
         </div>
 
     </div>
 
-</body>
+    <div class="auth-field">
 
-</html>
+        <label for="email">E-mail</label>
+
+        <div class="auth-input">
+            <i class="bi bi-envelope" aria-hidden="true"></i>
+            <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="seu@email.com"
+                value="{{ email or '' }}"
+                required
+                autocomplete="email"
+            >
+        </div>
+
+    </div>
+
+    <div class="auth-field">
+
+        <label for="password">Senha</label>
+
+        <div class="auth-input">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Mínimo de 8 caracteres"
+                required
+                minlength="8"
+                autocomplete="new-password"
+            >
+            <button
+                type="button"
+                class="auth-input-toggle"
+                data-toggle-password="password"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+            >
+                <i class="bi bi-eye-slash"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <div class="auth-field">
+
+        <label for="confirm_password">Confirmar senha</label>
+
+        <div class="auth-input">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input
+                type="password"
+                id="confirm_password"
+                name="confirm_password"
+                placeholder="Digite a senha novamente"
+                required
+                minlength="8"
+                autocomplete="new-password"
+            >
+            <button
+                type="button"
+                class="auth-input-toggle"
+                data-toggle-password="confirm_password"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+            >
+                <i class="bi bi-eye-slash"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <button type="submit" class="auth-button" data-loading="Criando conta...">
+        <span>Criar conta</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+    </button>
+
+</form>
+
+<p class="auth-footer">
+    Já possui uma conta?
+    <a href="{{ url_for('login') }}">Entrar</a>
+</p>
+
+{% endblock %}

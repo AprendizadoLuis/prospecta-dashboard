@@ -1,0 +1,484 @@
+/* ============================================================
+   CONFIGURAÇÕES
+   Reaproveita cabeçalho, avisos e estado vazio de tasks.css.
+   ============================================================ */
+
+.settings-card {
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.settings-card-header {
+    padding: 20px 22px;
+    border-bottom: 1px solid #edf1f7;
+}
+
+.settings-card-header h2 {
+    margin: 0 0 4px;
+    color: #102b63;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.settings-card-header p {
+    margin: 0;
+    color: #7887a1;
+    font-size: 13px;
+}
+
+
+/* EQUIPE */
+
+.settings-user {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 16px;
+    padding: 18px 22px;
+    border-bottom: 1px solid #edf1f7;
+}
+
+.settings-user:last-child {
+    border-bottom: 0;
+}
+
+.settings-user-identity {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    align-self: center;
+}
+
+.settings-user-identity strong,
+.settings-user-identity small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.settings-user-identity strong {
+    color: #102b63;
+    font-size: 15px;
+}
+
+.settings-user-identity small {
+    color: #7887a1;
+    font-size: 12px;
+}
+
+.settings-user-avatar {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #1473ea;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.settings-user-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.settings-field label {
+    display: block;
+    margin-bottom: 7px;
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.settings-field .form-control,
+.settings-field .form-select {
+    min-height: 42px;
+    border-color: #dce4f0;
+    border-radius: 9px;
+    color: #24385f;
+    font-size: 14px;
+}
+
+.settings-field .form-control:focus,
+.settings-field .form-select:focus {
+    border-color: #7daef5;
+    box-shadow: 0 0 0 .2rem rgba(23, 105, 224, .10);
+}
+
+.settings-save {
+    min-height: 42px;
+    padding: 0 18px;
+    border-radius: 9px;
+    font-weight: 700;
+}
+
+
+/* USUÁRIOS E PERMISSÕES */
+
+.settings-roles {
+    margin: 0;
+    padding: 6px 22px 18px;
+    list-style: none;
+    color: #52627f;
+    font-size: 13px;
+}
+
+.settings-roles li {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 0;
+}
+
+.settings-roles strong {
+    color: #102b63;
+}
+
+.settings-user-access {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) auto;
+}
+
+.settings-role-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.settings-self-note {
+    margin: 0;
+    align-self: center;
+    max-width: 210px;
+    color: #7887a1;
+    font-size: 12px;
+}
+
+.settings-user-inactive .settings-user-identity {
+    opacity: .6;
+}
+
+.settings-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #edf4ff;
+    color: #1769e0;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.settings-tag-off {
+    background: #f0f3f7;
+    color: #66758e;
+}
+
+.settings-user-identity strong {
+    white-space: normal;
+}
+
+.settings-password {
+    display: flex;
+    gap: 8px;
+}
+
+.settings-password .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #dce4f0;
+    border-radius: 9px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.settings-password .form-control {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.settings-modal {
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(16, 43, 99, .18);
+}
+
+.settings-modal .modal-header {
+    padding: 22px 24px;
+    border-bottom: 1px solid #edf1f7;
+}
+
+.settings-modal .modal-title {
+    margin-top: 5px;
+    color: #102b63;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.settings-modal .modal-body {
+    padding: 24px;
+}
+
+.settings-modal .modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid #edf1f7;
+}
+
+.settings-modal .form-label {
+    margin-bottom: 7px;
+    color: #40516f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.settings-modal .form-control,
+.settings-modal .form-select {
+    min-height: 42px;
+    border-color: #dce4f0;
+    border-radius: 9px;
+    color: #26395f;
+}
+
+
+/* LINK DE NOVA SENHA */
+
+.settings-reset-link {
+    margin-bottom: 20px;
+    border-color: #cfe0fb;
+}
+
+.settings-reset-link h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.settings-reset-box {
+    display: flex;
+    gap: 10px;
+    padding: 16px 22px 20px;
+}
+
+.settings-reset-box .form-control {
+    min-height: 42px;
+    border-color: #dce4f0;
+    border-radius: 9px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 13px;
+}
+
+.settings-reset-box .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.settings-reset-form {
+    grid-column: 1 / -1;
+    order: 9;
+}
+
+.settings-reset-form .btn {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid #dce4f0;
+    font-size: 13px;
+}
+
+.settings-tag-alert {
+    background: #fff3df;
+    color: #b66b00;
+}
+
+
+/* REGRAS DO PAINEL */
+
+.settings-card + .settings-card {
+    margin-top: 20px;
+}
+
+.settings-rules {
+    padding: 18px 22px 22px;
+}
+
+.settings-rules fieldset {
+    margin: 0 0 20px;
+    padding: 0;
+    border: 0;
+}
+
+.settings-rules legend {
+    float: none;
+    width: auto;
+    margin-bottom: 12px;
+    color: #102b63;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.settings-rules-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px 16px;
+    align-items: end;
+}
+
+.settings-rules-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding-top: 18px;
+    border-top: 1px solid #edf1f7;
+}
+
+.settings-rules-actions .btn {
+    min-height: 42px;
+    border-radius: 9px;
+    font-weight: 700;
+}
+
+
+/* RESPONSIVO */
+
+@media (max-width: 900px) {
+    .settings-user,
+    .settings-user-access {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .settings-role-form {
+        grid-column: 1 / -1;
+    }
+
+    .settings-roles li {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .settings-user-identity {
+        grid-column: 1 / -1;
+    }
+
+    .settings-save {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 500px) {
+    .settings-user {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* APROVADOR PADRÃO */
+
+.settings-approver {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.settings-approver .settings-field {
+    flex: 0 1 360px;
+}
+
+
+/* PRODUTOS */
+
+.settings-products {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+
+.settings-product {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #e4eaf4;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.settings-product .form-control {
+    flex: 1 1 240px;
+    max-width: 340px;
+    min-height: 38px;
+}
+
+.settings-product.is-inactive {
+    background: #f7f9fc;
+}
+
+.settings-product.is-inactive .form-control {
+    color: #8a97ad;
+}
+
+.settings-product-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #52627f;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.settings-product-count {
+    color: #8a97ad;
+    font-size: 12px;
+}
+
+.settings-product .btn {
+    margin-left: auto;
+}
+
+.settings-product-new {
+    border-style: dashed;
+}
+
+/* Mesmo respiro das regras do painel. */
+.settings-approver {
+    padding: 18px 22px 22px;
+}
+
+.settings-products {
+    padding: 18px 22px 0;
+}
+
+.settings-product-new {
+    margin: 0 22px 22px;
+}
+
+.settings-products + .settings-product-new {
+    margin-top: 0;
+}
+
+#produtos > .settings-product-new:nth-child(2) {
+    margin-top: 18px;
+}
+
+.settings-product-option .form-select {
+    width: auto;
+    min-width: 150px;
+}

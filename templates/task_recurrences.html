@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Tarefas recorrentes | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/task_recurrences.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="tasks-page">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">GESTÃO</span>
+            <h1>Tarefas recorrentes</h1>
+            <p>
+                Tarefas que se repetem sozinhas. Cada ocorrência aparece na lista
+                uma semana antes do prazo, já como planejada.
+            </p>
+        </div>
+
+        <a href="{{ url_for('tarefas', nova='recorrente') }}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i>
+            Nova recorrente
+        </a>
+    </div>
+
+    {% include "components/task_tabs.html" %}
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert">
+            <i class="bi bi-exclamation-circle"></i>
+            {{ error }}
+        </div>
+    {% elif message %}
+        <div class="tasks-notice" role="status">
+            <i class="bi bi-info-circle"></i>
+            {{ message }}
+        </div>
+    {% endif %}
+
+    {% if recurrences %}
+
+        <ul class="recurrence-list">
+            {% for item in recurrences %}
+            <li class="recurrence-card {% if not item.is_active %}is-paused{% endif %}">
+
+                <div class="recurrence-main">
+                    <div class="recurrence-title">
+                        <a href="{{ url_for('editar_recorrencia', recurrence_id=item.id) }}">{{ item.title }}</a>
+
+                        {% if not item.is_active %}
+                            <span class="recurrence-status recurrence-status-paused">
+                                <i class="bi bi-pause-fill" aria-hidden="true"></i>
+                                Pausada
+                            </span>
+                        {% elif not item.assignee_active %}
+                            <span class="recurrence-status recurrence-status-warning" title="Nenhuma ocorrência é criada enquanto o responsável estiver inativo.">
+                                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                Responsável inativo
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <div class="recurrence-meta">
+                        <span><i class="bi bi-building" aria-hidden="true"></i> {{ item.client_name }}</span>
+                        <span><i class="bi bi-person" aria-hidden="true"></i> {{ item.assignee_names }}</span>
+                        <span><i class="bi bi-tag" aria-hidden="true"></i> {{ item.task_type_label }}</span>
+                        <span><i class="bi bi-clock" aria-hidden="true"></i> {{ item.estimated_hours_label }}</span>
+                        {% if item.requires_approval %}
+                            <span><i class="bi bi-patch-check" aria-hidden="true"></i> Aprovação de {{ item.approver_name or "quem aprova" }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="recurrence-schedule">
+                    <strong>
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                        {{ item.frequency_label }}, às {{ item.due_time_label }}
+                    </strong>
+                    {% if item.is_active %}
+                        <small>Próxima a criar: {{ item.next_occurrence.strftime("%d/%m/%Y") }}</small>
+                    {% endif %}
+                    {% if item.open_count %}
+                        <small>{{ item.open_count }} em aberto na lista</small>
+                    {% endif %}
+                </div>
+
+                <div class="recurrence-actions">
+                    <a href="{{ url_for('editar_recorrencia', recurrence_id=item.id) }}" class="btn btn-sm btn-light">
+                        <i class="bi bi-pencil"></i>
+                        Editar
+                    </a>
+
+                    <form method="POST" action="{{ url_for('pausar_recorrencia', recurrence_id=item.id) }}">
+                        <button type="submit" class="btn btn-sm btn-light">
+                            {% if item.is_active %}
+                                <i class="bi bi-pause"></i>
+                                Pausar
+                            {% else %}
+                                <i class="bi bi-play"></i>
+                                Retomar
+                            {% endif %}
+                        </button>
+                    </form>
+
+                    <form
+                        method="POST"
+                        action="{{ url_for('excluir_recorrencia', recurrence_id=item.id) }}"
+                        onsubmit="return confirm('Excluir esta tarefa recorrente? As próximas ocorrências que ninguém começou são removidas; as tarefas já iniciadas continuam na lista.');"
+                    >
+                        <button type="submit" class="btn btn-sm btn-light text-danger" aria-label="Excluir {{ item.title }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </form>
+                </div>
+
+            </li>
+            {% endfor %}
+        </ul>
+
+    {% else %}
+
+        <div class="tasks-empty">
+            <div class="tasks-empty-icon">
+                <i class="bi bi-arrow-repeat"></i>
+            </div>
+            <h3>Nenhuma tarefa recorrente</h3>
+            <p>
+                Em "Nova tarefa", escolha uma opção em <strong>Repetir</strong>
+                (toda semana, a cada 2 semanas ou todo mês).
+            </p>
+            <a href="{{ url_for('tarefas', nova='recorrente') }}" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i>
+                Criar tarefa recorrente
+            </a>
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

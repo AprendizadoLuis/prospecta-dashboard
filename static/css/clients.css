@@ -1,241 +1,830 @@
+/* =========================================================
+   CLIENTES
+========================================================= */
+
 .clients-page {
-    max-width: 1320px;
+    width: 100%;
+    max-width: 100%;
+    padding: 28px 30px 40px;
+    box-sizing: border-box;
 }
 
-.client-primary-button,
-.client-secondary-button,
-.client-icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
 
-    border-radius: 9px;
-    font-size: 13px;
+/* =========================================================
+   TOPO
+========================================================= */
+
+.clients-page .topbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+
+    margin-bottom: 28px;
+}
+
+
+.clients-page .title h1 {
+    margin: 0;
+
+    color: #102c5c;
+
+    font-size: 28px;
+    line-height: 1.2;
     font-weight: 700;
-    text-decoration: none;
-    transition: background var(--transition), border-color var(--transition), transform var(--transition);
 }
+
+
+.clients-page .title p {
+    margin: 6px 0 0;
+
+    color: #71809a;
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+
+/* =========================================================
+   BOTÃO PRINCIPAL
+========================================================= */
 
 .client-primary-button {
-    min-height: 40px;
-    padding: 0 15px;
-
-    border: 1px solid var(--primary);
-    background: var(--primary);
-    box-shadow: 0 5px 14px rgba(9,105,237,0.18);
-    color: #ffffff;
-}
-
-.client-primary-button:hover {
-    background: var(--primary-hover);
-    color: #ffffff;
-    transform: translateY(-1px);
-}
-
-.client-secondary-button {
-    min-height: 40px;
-    padding: 0 15px;
-
-    border: 1px solid var(--border-input);
-    background: #ffffff;
-    color: var(--text-secondary);
-}
-
-.client-secondary-button:hover {
-    border-color: #b9c6db;
-    color: var(--text);
-}
-
-.clients-panel {
-    overflow: hidden;
-}
-
-.client-count {
-    padding: 6px 10px;
-    border-radius: 20px;
-    background: var(--primary-light);
-    color: var(--primary);
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.clients-table {
-    min-width: 760px;
-}
-
-.clients-table td > strong,
-.clients-table td > small {
-    display: block;
-}
-
-.clients-table td > small,
-.clients-identity small {
-    margin-top: 3px;
-    color: var(--text-muted);
-    font-size: 12px;
-}
-
-.clients-identity {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-}
-
-.clients-avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--navy-800);
+    gap: 7px;
+
+    min-height: 38px;
+
+    padding: 0 16px;
+
+    border: 0;
+    border-radius: 8px;
+
+    background: #1268df;
     color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-}
 
-.clients-identity strong {
-    display: block;
-    color: var(--text);
-}
-
-.clients-identity small {
-    display: block;
-}
-
-.client-empty {
-    color: var(--text-muted);
     font-size: 12px;
+    font-weight: 600;
+
+    text-decoration: none;
+
+    cursor: pointer;
+
+    box-shadow: 0 4px 12px rgba(18, 104, 223, 0.16);
+
+    transition:
+        background .2s ease,
+        transform .2s ease,
+        box-shadow .2s ease;
 }
 
-.client-status,
-.client-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
+
+.client-primary-button:hover {
+    background: #0e5bc6;
+    color: #ffffff;
+
+    transform: translateY(-1px);
+
+    box-shadow: 0 6px 16px rgba(18, 104, 223, 0.22);
 }
 
-.client-status-active,
-.client-meta-connected {
-    background: var(--success-bg);
-    color: var(--success);
+
+.client-primary-button i {
+    font-size: 13px;
 }
 
-.client-status-draft,
-.client-meta-not_connected,
-.client-meta-pending {
-    background: var(--primary-light);
-    color: var(--primary);
-}
 
-.client-status-paused {
-    background: var(--warning-bg);
-    color: var(--warning);
-}
-
-.client-status-archived,
-.client-meta-error,
-.client-meta-revoked {
-    background: var(--danger-bg);
-    color: var(--danger);
-}
-
-.client-actions-heading {
-    text-align: right;
-}
-
-.client-row-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-}
-
-.client-row-actions form {
-    margin: 0;
-}
-
-.client-icon-button {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-
-    border: 1px solid var(--border-input);
-    background: #ffffff;
-    color: #566680;
-}
-
-.client-icon-button:hover {
-    border-color: #b9c6db;
-    background: #f8faff;
-    color: var(--primary);
-}
-
-.client-delete-button:hover {
-    border-color: #f1b8b8;
-    background: var(--danger-bg);
-    color: var(--danger);
-}
+/* =========================================================
+   AVISOS
+========================================================= */
 
 .client-notice {
     display: flex;
     align-items: center;
     gap: 9px;
-    margin: -12px 0 20px;
-    padding: 12px 14px;
-    border-radius: 10px;
-    font-size: 13px;
+
+    padding: 11px 14px;
+
+    margin-bottom: 18px;
+
+    border-radius: 8px;
+
+    font-size: 12px;
 }
+
 
 .client-notice-success {
-    background: var(--success-bg);
-    color: var(--success);
+    background: #edf9f2;
+    border: 1px solid #d3efdf;
+    color: #187746;
 }
+
 
 .client-notice-error {
-    background: var(--danger-bg);
-    color: var(--danger);
+    background: #fff3f3;
+    border: 1px solid #f2d6d6;
+    color: #b33a3a;
 }
 
-.clients-empty {
+
+/* =========================================================
+   PAINEL
+========================================================= */
+
+.clients-panel {
+    width: 100%;
+
+    overflow: hidden;
+
+    background: #ffffff;
+
+    border: 1px solid #e2e8f1;
+    border-radius: 14px;
+
+    box-shadow: 0 2px 10px rgba(16, 44, 92, 0.035);
+}
+
+
+/* =========================================================
+   CABEÇALHO DO PAINEL
+========================================================= */
+
+.clients-panel .panel-header {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    max-width: 440px;
-    margin: 0 auto;
-    padding: 64px 24px;
-    text-align: center;
+    justify-content: space-between;
+
+    gap: 20px;
+
+    padding: 20px 18px;
+
+    border-bottom: 1px solid #e7ecf3;
 }
 
-.clients-empty-icon {
+
+.clients-panel .panel-title {
+    color: #102c5c;
+
+    font-size: 15px;
+    font-weight: 700;
+}
+
+
+.clients-panel .panel-subtitle {
+    margin-top: 4px;
+
+    color: #7a89a1;
+
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+
+.client-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 52px;
-    height: 52px;
-    margin-bottom: 16px;
-    border-radius: 14px;
-    background: var(--primary-light);
-    color: var(--primary);
-    font-size: 24px;
+
+    min-height: 27px;
+
+    padding: 0 11px;
+
+    border-radius: 999px;
+
+    background: #eef5ff;
+    color: #1268df;
+
+    font-size: 11px;
+    font-weight: 600;
+
+    white-space: nowrap;
 }
+
+
+/* =========================================================
+   TABELA
+========================================================= */
+
+.table-wrapper {
+    width: 100%;
+
+    overflow-x: auto;
+}
+
+
+.clients-table {
+    width: 100%;
+
+    border-collapse: collapse;
+
+    table-layout: auto;
+}
+
+
+.clients-table thead {
+    background: #f8fafd;
+}
+
+
+.clients-table th {
+    height: 38px;
+
+    padding: 0 14px;
+
+    color: #18345f;
+
+    font-size: 10px;
+    font-weight: 700;
+
+    text-align: left;
+
+    border-bottom: 1px solid #e7ecf3;
+
+    white-space: nowrap;
+}
+
+
+.clients-table td {
+    height: 61px;
+
+    padding: 8px 14px;
+
+    color: #52627d;
+
+    font-size: 11px;
+
+    border-bottom: 1px solid #edf0f5;
+
+    vertical-align: middle;
+}
+
+
+.clients-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+
+.clients-table tbody tr {
+    transition: background .15s ease;
+}
+
+
+.clients-table tbody tr:hover {
+    background: #fafcff;
+}
+
+
+/* =========================================================
+   IDENTIDADE
+========================================================= */
+
+.clients-identity {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    min-width: 0;
+}
+
+
+.clients-identity > span:last-child {
+    min-width: 0;
+}
+
+
+.clients-identity strong {
+    display: block;
+
+    margin: 0;
+
+    color: #102c5c;
+
+    font-size: 11px;
+    line-height: 1.35;
+    font-weight: 700;
+
+    white-space: nowrap;
+}
+
+
+.clients-identity small {
+    display: block;
+
+    margin-top: 2px;
+
+    color: #7b89a1;
+
+    font-size: 10px;
+    line-height: 1.3;
+
+    white-space: nowrap;
+}
+
+
+/* =========================================================
+   AVATAR
+========================================================= */
+
+/*
+   REGRA PRINCIPAL:
+
+   Todos os avatares da tabela terão exatamente
+   36 x 36 pixels.
+
+   Isso impede que uma imagem enviada pelo cliente
+   aumente a altura ou largura da linha.
+*/
+
+.clients-avatar {
+    width: 36px !important;
+    height: 36px !important;
+
+    min-width: 36px !important;
+    min-height: 36px !important;
+
+    max-width: 36px !important;
+    max-height: 36px !important;
+
+    flex: 0 0 36px;
+
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    box-sizing: border-box;
+
+    border-radius: 50%;
+
+    overflow: hidden;
+
+    background: #0d2b63;
+
+    color: #ffffff;
+
+    font-size: 12px;
+    font-weight: 700;
+
+    line-height: 1;
+
+    border: 1px solid #e2e8f1;
+}
+
+
+/* =========================================================
+   FOTO REAL
+========================================================= */
+
+/*
+   Como no HTML original a imagem é diretamente:
+
+   <img class="clients-avatar clients-avatar-image">
+
+   precisamos estilizar o próprio IMG.
+*/
+
+.clients-table img.clients-avatar {
+    width: 36px !important;
+    height: 36px !important;
+
+    min-width: 36px !important;
+    min-height: 36px !important;
+
+    max-width: 36px !important;
+    max-height: 36px !important;
+
+    flex: 0 0 36px;
+
+    display: block;
+
+    padding: 0;
+    margin: 0;
+
+    border-radius: 50% !important;
+
+    object-fit: cover !important;
+    object-position: center !important;
+
+    background: #f4f6f9;
+
+    overflow: hidden;
+
+    box-sizing: border-box;
+}
+
+
+/* Garantia específica para a classe da foto */
+
+.clients-avatar-image {
+    width: 36px !important;
+    height: 36px !important;
+
+    min-width: 36px !important;
+    min-height: 36px !important;
+
+    max-width: 36px !important;
+    max-height: 36px !important;
+
+    border-radius: 50% !important;
+
+    object-fit: cover !important;
+}
+
+
+/* =========================================================
+   AVATAR SEM FOTO
+========================================================= */
+
+.clients-table .clients-avatar:not(.clients-avatar-image) {
+    background: #0d2b63;
+
+    color: #ffffff;
+}
+
+
+/* =========================================================
+   AVATAR DO GESTOR
+========================================================= */
+
+.clients-table .clients-identity .clients-avatar:not(.clients-avatar-image) {
+    background: #0d2b63;
+
+    color: #ffffff;
+}
+
+
+/* =========================================================
+   CONTATO
+========================================================= */
+
+.clients-table td strong {
+    color: #52627d;
+
+    font-size: 11px;
+    font-weight: 600;
+}
+
+
+.clients-table td small {
+    display: block;
+
+    margin-top: 3px;
+
+    color: #7b89a1;
+
+    font-size: 10px;
+}
+
+
+/* =========================================================
+   TEXTO VAZIO
+========================================================= */
+
+.client-empty {
+    color: #8996aa;
+
+    font-size: 10px;
+}
+
+
+/* =========================================================
+   STATUS
+========================================================= */
+
+.client-status {
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    min-height: 27px;
+
+    padding: 0 10px;
+
+    border-radius: 999px;
+
+    font-size: 10px;
+    font-weight: 600;
+
+    white-space: nowrap;
+}
+
+
+.client-status-active {
+    background: #eaf8f0;
+    color: #16804a;
+}
+
+
+.client-status-draft {
+    background: #f1f4f8;
+    color: #71809a;
+}
+
+
+.client-status-paused {
+    background: #fff5df;
+    color: #b47700;
+}
+
+
+.client-status-archived {
+    background: #f1f1f3;
+    color: #777c86;
+}
+
+
+/* =========================================================
+   META ADS
+========================================================= */
+
+.client-meta {
+    display: inline-flex;
+
+    align-items: center;
+    gap: 5px;
+
+    min-height: 27px;
+
+    padding: 0 10px;
+
+    border-radius: 999px;
+
+    font-size: 10px;
+    font-weight: 600;
+
+    white-space: nowrap;
+}
+
+
+.client-meta i {
+    font-size: 9px;
+}
+
+
+.client-meta-connected {
+    background: #eaf8f0;
+    color: #16804a;
+}
+
+
+.client-meta-pending {
+    background: #fff5df;
+    color: #b47700;
+}
+
+
+.client-meta-error {
+    background: #fff0f0;
+    color: #bd4141;
+}
+
+
+.client-meta-revoked {
+    background: #f2f2f4;
+    color: #737983;
+}
+
+
+.client-meta-not_connected {
+    background: #f1f4f8;
+    color: #71809a;
+}
+
+
+/* =========================================================
+   AÇÕES
+========================================================= */
+
+.client-actions-heading {
+    text-align: right !important;
+}
+
+
+.client-row-actions {
+    display: flex;
+
+    align-items: center;
+    justify-content: flex-end;
+
+    gap: 6px;
+}
+
+
+.client-row-actions form {
+    margin: 0;
+    padding: 0;
+}
+
+
+.client-icon-button {
+    width: 30px;
+    height: 30px;
+
+    min-width: 30px;
+
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    padding: 0;
+
+    border: 1px solid #dce4ef;
+
+    border-radius: 7px;
+
+    background: #ffffff;
+
+    color: #58708f;
+
+    text-decoration: none;
+
+    cursor: pointer;
+
+    transition:
+        background .15s ease,
+        border-color .15s ease,
+        color .15s ease;
+}
+
+
+.client-icon-button:hover {
+    background: #f4f8ff;
+
+    border-color: #bdd0ea;
+
+    color: #1268df;
+}
+
+
+.client-icon-button i {
+    font-size: 12px;
+}
+
+
+.client-delete-button:hover {
+    background: #fff5f5;
+
+    border-color: #efcaca;
+
+    color: #c64343;
+}
+
+
+/* =========================================================
+   ESTADO VAZIO
+========================================================= */
+
+.clients-empty {
+    display: flex;
+
+    flex-direction: column;
+
+    align-items: center;
+    justify-content: center;
+
+    padding: 60px 20px;
+
+    text-align: center;
+}
+
+
+.clients-empty-icon {
+    width: 54px;
+    height: 54px;
+
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    margin-bottom: 14px;
+
+    border-radius: 50%;
+
+    background: #eef5ff;
+
+    color: #1268df;
+
+    font-size: 22px;
+}
+
 
 .clients-empty h2 {
     margin: 0;
-    color: var(--text);
-    font-size: 18px;
+
+    color: #18345f;
+
+    font-size: 16px;
+    font-weight: 700;
 }
 
+
 .clients-empty p {
-    margin: 8px 0 20px;
-    color: var(--text-muted);
-    font-size: 13px;
-    line-height: 1.55;
+    margin: 7px 0 18px;
+
+    color: #7b89a1;
+
+    font-size: 12px;
+}
+
+
+/* =========================================================
+   RESPONSIVO
+========================================================= */
+
+@media (max-width: 1000px) {
+
+    .clients-page {
+        padding: 24px 20px 35px;
+    }
+
+    .clients-table {
+        min-width: 900px;
+    }
+
+}
+
+
+@media (max-width: 700px) {
+
+    .clients-page {
+        padding: 20px 14px 30px;
+    }
+
+
+    .clients-page .topbar {
+        flex-direction: column;
+
+        align-items: stretch;
+
+        gap: 16px;
+    }
+
+
+    .clients-page .topbar .client-primary-button {
+        align-self: flex-start;
+    }
+
+
+    .clients-panel .panel-header {
+        align-items: flex-start;
+
+        flex-direction: column;
+
+        gap: 10px;
+    }
+
+
+    .clients-table {
+        min-width: 900px;
+    }
+
+}
+
+
+/* =========================================================
+   FORMULÁRIO DO CLIENTE E TELAS DA META
+
+   Usados por cliente_form.html e meta_accounts.html.
+   Restaurados do último commit: tinham saído do arquivo quando
+   a lista de clientes foi redesenhada.
+========================================================= */
+
+/* Botão secundário, no mesmo padrão do .client-primary-button acima. */
+.client-secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+
+    min-height: 38px;
+
+    padding: 0 16px;
+
+    border: 1px solid var(--border-input);
+    border-radius: 8px;
+
+    background: #ffffff;
+    color: var(--text-secondary);
+
+    font-size: 12px;
+    font-weight: 600;
+
+    text-decoration: none;
+
+    cursor: pointer;
+
+    transition: border-color var(--transition), color var(--transition);
+}
+
+.client-secondary-button:hover {
+    border-color: #b9c6db;
+    color: var(--text);
 }
 
 .client-back-link {
@@ -495,5 +1084,401 @@
 
     .meta-account-status {
         display: none;
+    }
+}
+
+
+/* =========================================================
+   PRODUTOS CONTRATADOS (formulário do cliente)
+========================================================= */
+
+.client-products {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.client-products legend {
+    margin-bottom: 7px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.client-product-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.client-product {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--border-input);
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.client-product.is-checked {
+    border-color: #a9c8f5;
+    background: #f6f9ff;
+}
+
+.client-product-check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+}
+
+.client-product-check input {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+}
+
+.client-product-check strong {
+    color: #102c5c;
+    font-size: 13px;
+}
+
+.client-product-responsible[hidden] {
+    display: none;
+}
+
+.client-product-manager {
+    color: #58708f;
+    font-size: 12px;
+}
+
+.client-product-manager b {
+    color: #102c5c;
+}
+
+.client-products-hint {
+    display: block;
+    margin-top: 8px;
+    color: var(--text-muted, #8a97ad);
+    font-size: 12px;
+}
+
+@media (max-width: 650px) {
+    .client-product-list {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* =========================================================
+   CARDS DOS CLIENTES
+========================================================= */
+
+.clients-filters {
+    display: grid;
+    grid-template-columns: minmax(200px, 1.6fr) repeat(3, minmax(150px, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 16px;
+    border: 1px solid #e3eaf5;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.clients-filter {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.clients-filter span {
+    color: #52627f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.clients-filter input,
+.clients-filter select {
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 11px;
+    border: 1px solid #dce4ef;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #24385f;
+    font-size: 13px;
+}
+
+.clients-filter input:focus,
+.clients-filter select:focus {
+    border-color: #1683ff;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(22, 131, 255, .08);
+}
+
+.clients-search {
+    position: relative;
+}
+
+.clients-search i {
+    position: absolute;
+    bottom: 11px;
+    left: 11px;
+    color: #8a97ad;
+    font-size: 13px;
+}
+
+.clients-search input {
+    padding-left: 32px;
+}
+
+.clients-mine {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid #dce4ef;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #24385f;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.clients-mine[aria-pressed="true"] {
+    border-color: #1268df;
+    background: #1268df;
+    color: #ffffff;
+}
+
+.clients-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    color: #71809a;
+    font-size: 13px;
+}
+
+.clients-summary strong {
+    color: #102c5c;
+}
+
+.clients-clear {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #1268df;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.clients-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+}
+
+.client-card {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #e3eaf5;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.client-card:hover {
+    border-color: #c9d7ee;
+    box-shadow: 0 10px 26px rgba(25, 54, 95, .09);
+}
+
+.client-card[hidden] {
+    display: none;
+}
+
+.client-card-main {
+    flex: 1;
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    padding: 16px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.client-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.client-card-head .clients-avatar {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    font-size: 17px;
+}
+
+.client-card-name {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.client-card-name strong {
+    overflow: hidden;
+    color: #102c5c;
+    font-size: 15px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.client-card-name small {
+    overflow: hidden;
+    color: #71809a;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.client-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.client-card-people {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.client-card-people li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.client-card-people .client-card-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: #58708f;
+}
+
+.client-card-people .client-card-role i {
+    color: #8a97ad;
+}
+
+.client-card-people .client-card-person {
+    overflow: hidden;
+    color: #102c5c;
+    font-weight: 700;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.client-card-person.is-missing {
+    color: #b47700;
+    font-weight: 600;
+}
+
+.client-card-noproducts {
+    color: #9aa6b8;
+    font-size: 12px;
+}
+
+.client-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border-top: 1px solid #eef2f7;
+}
+
+.client-card-actions form {
+    margin: 0;
+}
+
+.client-card-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid #dce4ef;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #3c5478;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.client-card-action:hover {
+    border-color: #bdd0ea;
+    background: #f4f8ff;
+    color: #1268df;
+}
+
+.client-card-actions .client-card-delete {
+    margin-left: auto;
+}
+
+.client-product-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: #eef4ff;
+    color: #1f5fcc;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.clients-no-results[hidden] {
+    display: none;
+}
+
+@media (max-width: 1100px) {
+    .clients-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .clients-search {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 560px) {
+    .clients-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .clients-grid {
+        grid-template-columns: 1fr;
     }
 }

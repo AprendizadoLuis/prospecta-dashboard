@@ -1,0 +1,490 @@
+/* ============================================================
+   NOTIFICAÇÕES
+   Reaproveita cabeçalho, resumo, avisos e estado vazio de tasks.css.
+   ============================================================ */
+
+.notifications-sync {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 10px;
+    color: #7887a1;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.notifications-sync.is-syncing i {
+    animation: notifications-spin 1s linear infinite;
+}
+
+@keyframes notifications-spin {
+    to { transform: rotate(360deg); }
+}
+
+.notifications-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.notification-icon-critical {
+    background: #ffebeb;
+    color: #c63745;
+}
+
+.notification-icon-warning {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.notification-icon-ok {
+    background: #e8f7ef;
+    color: #21845a;
+}
+
+
+/* LISTA */
+
+.notifications-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.notification {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: #fff;
+    border: 1px solid #e4eaf4;
+    border-left: 4px solid #e02d3c;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(25, 54, 95, .05);
+}
+
+.notification-warning {
+    border-left-color: #f2b600;
+}
+
+.notification-icon {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: #ffebeb;
+    color: #c63745;
+    font-size: 19px;
+}
+
+.notification-warning .notification-icon {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.notification-body {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.notification-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 5px;
+}
+
+.notification-client {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #52627f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.notification-avatar {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #102b63;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.notification-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.notification-tag {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #ffebeb;
+    color: #c63745;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.notification-warning .notification-tag {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.notification h2 {
+    margin: 0 0 3px;
+    color: #102b63;
+    font-size: 16px;
+    font-weight: 750;
+}
+
+.notification p {
+    margin: 0;
+    color: #73819b;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.notification-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 8px;
+}
+
+.notification-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #e1e7f0;
+    border-radius: 8px;
+    color: #40516f;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.notification-actions form {
+    margin: 0;
+}
+
+.notification-actions .notification-dismiss:hover {
+    border-color: #ffd0d0;
+    background: #fff0f0;
+    color: #b42318;
+}
+
+
+/* REMOVER TODAS / MOSTRAR DE NOVO */
+
+.notifications-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+
+.notifications-toolbar form {
+    margin: 0;
+}
+
+.notifications-toolbar .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #e1e7f0;
+    border-radius: 8px;
+    background: #fff;
+    color: #40516f;
+    font-weight: 700;
+}
+
+.notifications-restore {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin: 18px 0 0;
+    color: #7887a1;
+    font-size: 13px;
+}
+
+.notifications-restore[hidden] {
+    display: none;
+}
+
+.notifications-restore .btn-link {
+    padding: 0;
+    color: #1769e0;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.notifications-restore .btn-link:hover {
+    text-decoration: underline;
+}
+
+.notifications-note {
+    margin: 18px 0 0;
+    color: #7887a1;
+    font-size: 13px;
+    text-align: center;
+}
+
+
+/* RESPONSIVO */
+
+@media (max-width: 800px) {
+    .notification {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .notification-body {
+        flex-basis: calc(100% - 60px);
+    }
+
+    .notification-actions {
+        width: 100%;
+        padding-left: 60px;
+    }
+
+    .notifications-sync {
+        white-space: normal;
+    }
+}
+
+@media (max-width: 700px) {
+    .notifications-summary {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* ============================================================
+   AVISOS DE TAREFA (aprovações)
+   ============================================================ */
+
+.inbox {
+    margin-bottom: 26px;
+}
+
+.inbox-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.inbox-header h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #102b63;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.inbox-header form {
+    margin: 0;
+}
+
+.inbox-count {
+    padding: 1px 9px;
+    border-radius: 999px;
+    background: #1769e0;
+    color: #fff;
+    font-size: 12px;
+}
+
+.inbox-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.inbox-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 16px;
+    border: 1px solid #e4eaf4;
+    border-radius: 12px;
+    background: #fff;
+    color: inherit;
+    text-decoration: none;
+}
+
+.inbox-item:hover {
+    border-color: #c9d7ee;
+}
+
+.inbox-item.is-unread {
+    border-left: 3px solid #1769e0;
+    background: #f7faff;
+}
+
+.inbox-icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+.inbox-info .inbox-icon {
+    background: #e6f6f8;
+    color: #0e7285;
+}
+
+.inbox-success .inbox-icon {
+    background: #e8f7ef;
+    color: #1d7a52;
+}
+
+.inbox-warning .inbox-icon {
+    background: #fff3df;
+    color: #a35f00;
+}
+
+.inbox-body {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    gap: 2px;
+}
+
+.inbox-body strong {
+    color: #102b63;
+    font-size: 14px;
+}
+
+.inbox-item:not(.is-unread) .inbox-body strong {
+    font-weight: 600;
+}
+
+.inbox-task {
+    color: #52627f;
+    font-size: 13px;
+}
+
+.inbox-detail {
+    color: #7a5a1f;
+    font-size: 13px;
+    font-style: italic;
+}
+
+.inbox-time {
+    flex: 0 0 auto;
+    color: #8a97ad;
+    font-size: 12px;
+}
+
+
+/* ARQUIVAR AVISOS DE TAREFA */
+
+.inbox-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.inbox-header-actions form {
+    margin: 0;
+}
+
+.inbox-row {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.inbox-row .inbox-item {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.inbox-row form {
+    margin: 0;
+    display: flex;
+}
+
+.inbox-archive-button {
+    width: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #e4eaf4;
+    border-radius: 12px;
+    background: #fff;
+    color: #66758e;
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+
+.inbox-archive-button:hover,
+.inbox-archive-button:focus-visible {
+    border-color: #7daef5;
+    background: #edf4ff;
+    color: #1769e0;
+    outline: none;
+}
+
+.inbox-archive-button:disabled {
+    opacity: .5;
+    cursor: wait;
+}
+
+.inbox-count-muted {
+    background: #eef2f8;
+    color: #52627f;
+}
+
+.inbox-archived .inbox-item {
+    background: #fafbfd;
+}
+
+.inbox-archived-note {
+    margin: 8px 2px 0;
+    color: #7d8ba5;
+    font-size: 13px;
+}
+
+.inbox-archived-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 20px;
+    color: #66758e;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.inbox-archived-link:hover {
+    color: #1769e0;
+}
+
+.inbox-archived-link[hidden] {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .inbox-header-actions {
+        width: 100%;
+    }
+}

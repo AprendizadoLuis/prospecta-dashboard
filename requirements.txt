@@ -12,12 +12,13 @@ itsdangerous==2.2.0
 Jinja2==3.1.6
 MarkupSafe==3.0.3
 nh3==0.3.8
+pillow==13.0.0
 psycopg==3.3.4
 psycopg-binary==3.3.4
 psycopg-pool==3.3.3
 pycparser==3.0
 python-dotenv==1.2.3
-reportlab==4.2.5
+reportlab==5.1.2
 requests==2.34.2
 typing_extensions==4.16.0
 tzdata==2026.3

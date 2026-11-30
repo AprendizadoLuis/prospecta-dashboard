@@ -39,6 +39,7 @@ SCREEN_TREE = [
         _screen("novo", "Novo cliente", "novo_cliente"),
         _screen("cliente", "Cliente", "editar_cliente", [
             _screen("dados", "Dados", "editar_cliente"),
+            _screen("tarefas", "Tarefas", "cliente_tarefas"),
             _screen("log", "Log de otimizações", "cliente_log"),
             _screen("relatorio", "Relatório", "relatorio_cliente"),
             _screen("meta", "Conectar Meta Ads", "selecionar_contas_meta"),

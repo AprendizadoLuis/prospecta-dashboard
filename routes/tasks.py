@@ -5,6 +5,7 @@ As regras e o acesso ao banco ficam em services/task_service.py.
 """
 
 import os
+import re
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -114,6 +115,10 @@ from services.user_service import get_active_user, list_active_users
 _ONE_TIME_PARAMS = {"message", "log_task", "comment_message", "next", "nova"}
 
 
+# Aba "Tarefas" do cliente (ticket #6): também é uma tela de Tarefas.
+_CLIENT_TASKS_PATH = re.compile(r"/clientes/[0-9a-fA-F-]{36}/tarefas")
+
+
 def _return_target():
     """
     Para onde voltar depois de uma ação: o `next` enviado pela tela (a
@@ -130,7 +135,11 @@ def _return_target():
         parts.scheme
         or parts.netloc
         or "\\" in target
-        or not (parts.path == base or parts.path.startswith(base + "/"))
+        or not (
+            parts.path == base
+            or parts.path.startswith(base + "/")
+            or _CLIENT_TASKS_PATH.fullmatch(parts.path)
+        )
     ):
         return None
 
@@ -685,6 +694,29 @@ def register_task_routes(app, login_required):
         escolhido (?gestor= continua valendo, pelos links antigos). Os
         filtros rodam no navegador.
         """
+        return _task_list_page()
+
+    @app.route("/clientes/<uuid:client_id>/tarefas")
+    @login_required
+    def cliente_tarefas(client_id):
+        """
+        Aba "Tarefas" da página do cliente (ticket #6): a mesma tela de
+        Tarefas (lista, Kanban, calendário e filtros), só com as tarefas
+        deste cliente, e "Nova tarefa" já com ele escolhido.
+        """
+        try:
+            client = get_client(client_id)
+        except Exception as exc:
+            print(f"ERRO AO BUSCAR CLIENTE: {exc}")
+            client = None
+
+        if not client:
+            return redirect(url_for("clientes", message="Cliente não encontrado."))
+
+        return _task_list_page(scope_client=client)
+
+    def _task_list_page(scope_client=None):
+        scope_id = str(scope_client["id"]) if scope_client else None
         selected_gestor = (
             request.args.get("conta", "").strip()
             or request.args.get("gestor", "").strip()
@@ -700,6 +732,7 @@ def register_task_routes(app, login_required):
                 viewer_id=current_user_id(),
                 see_all=can_manage_team(),
                 archived=show_archived,
+                client_id=scope_id,
             )
             clients = list_clients()
             users = list_active_users()
@@ -774,6 +807,9 @@ def register_task_routes(app, login_required):
             can_manage_team=can_manage_team(),
             error=error,
             message=request.args.get("message"),
+            scope_client=scope_client,
+            list_endpoint="cliente_tarefas" if scope_client else "tarefas",
+            list_args={"client_id": scope_id} if scope_client else {},
             **_task_options(),
         )
 

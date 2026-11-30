@@ -21,6 +21,9 @@
     rel="stylesheet"
     href="{{ url_for('static', filename='css/tasks.css') }}"
 >
+{% if scope_client %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/client_tabs.css') }}">
+{% endif %}
 <link
     rel="stylesheet"
     href="{{ url_for('static', filename='css/tasks_list.css') }}"
@@ -165,13 +168,16 @@
     <div class="tasks-header">
 
         <div>
-            <span class="page-eyebrow">GESTÃO</span>
+            {# Ticket #6: a mesma tela, dentro da página do cliente. #}
+            <span class="page-eyebrow">{{ "CLIENTE" if scope_client else "GESTÃO" }}</span>
 
-            <h1>Tarefas</h1>
+            <h1>{{ scope_client.name if scope_client else "Tarefas" }}</h1>
 
             <p>
                 {% if show_archived %}
                     Tarefas arquivadas: concluídas há mais de 7 dias.
+                {% elif scope_client %}
+                    As tarefas deste cliente, com os mesmos filtros da tela de Tarefas.
                 {% else %}
                     Organize e acompanhe as tarefas de todos os clientes.
                 {% endif %}
@@ -180,7 +186,7 @@
 
         {% if show_archived %}
 
-            <a href="{{ url_for('tarefas') }}" class="btn btn-light tasks-back-button">
+            <a href="{{ url_for(list_endpoint, **list_args) }}" class="btn btn-light tasks-back-button">
                 <i class="bi bi-arrow-left"></i>
                 Voltar para as tarefas
             </a>
@@ -205,7 +211,7 @@
                     </button>
                 </div>
 
-                <a href="{{ url_for('iniciar_modelo_tarefa') }}" class="btn btn-light tasks-model-button" title="Criar um conjunto de tarefas a partir de um modelo (ex.: onboarding)">
+                <a href="{{ url_for('iniciar_modelo_tarefa', cliente=scope_client.id) if scope_client else url_for('iniciar_modelo_tarefa') }}" class="btn btn-light tasks-model-button" title="Criar um conjunto de tarefas a partir de um modelo (ex.: onboarding)">
                     <i class="bi bi-collection"></i>
                     Usar modelo
                 </a>
@@ -215,6 +221,7 @@
                     class="btn btn-primary tasks-new-button"
                     data-bs-toggle="modal"
                     data-bs-target="#newTaskModal"
+                    {% if scope_client %}data-new-task-client="{{ scope_client.id }}"{% endif %}
                 >
                     <i class="bi bi-plus-lg"></i>
                     Nova tarefa
@@ -226,7 +233,13 @@
 
     </div>
 
-    {% include "components/task_tabs.html" %}
+    {% if scope_client %}
+        {% with client=scope_client, client_tab="tarefas" %}
+            {% include "components/client_tabs.html" %}
+        {% endwith %}
+    {% else %}
+        {% include "components/task_tabs.html" %}
+    {% endif %}
 
 
     <!-- AVISOS -->
@@ -384,7 +397,7 @@
             </div>
         </div>
 
-        <div class="tasks-filter-group">
+        <div class="tasks-filter-group" {% if scope_client %}hidden{% endif %}>
             <label for="taskClientFilter">🏢 Cliente</label>
             <select id="taskClientFilter" class="form-select">
                 <option value="">Todos os clientes</option>
@@ -855,7 +868,7 @@
 
                         <div class="kanban-approval-actions">
                             <form method="POST" action="{{ url_for('aprovar_tarefa', task_id=task.id) }}">
-                                <input type="hidden" name="next" value="{{ url_for('tarefas') }}">
+                                <input type="hidden" name="next" value="{{ url_for(list_endpoint, **list_args) }}">
                                 <button type="submit" class="btn btn-sm btn-success" draggable="false">
                                     <i class="bi bi-check2-circle" aria-hidden="true"></i>
                                     Aprovar
@@ -868,7 +881,7 @@
                                     Devolver
                                 </summary>
                                 <form method="POST" action="{{ url_for('devolver_tarefa', task_id=task.id) }}">
-                                    <input type="hidden" name="next" value="{{ url_for('tarefas') }}">
+                                    <input type="hidden" name="next" value="{{ url_for(list_endpoint, **list_args) }}">
                                     <label for="kanban-reason-{{ task.id }}" class="form-label">O que precisa ser ajustado? *</label>
                                     <textarea
                                         id="kanban-reason-{{ task.id }}"
@@ -1009,7 +1022,7 @@
     <p class="tasks-archive-link">
         <i class="bi bi-archive"></i>
         Tarefas concluídas há mais de 7 dias são arquivadas automaticamente.
-        <a href="{{ url_for('tarefas', arquivadas=1) }}">
+        <a href="{{ url_for(list_endpoint, arquivadas=1, **list_args) }}">
             Ver {{ archived_count }} arquivada{{ "s" if archived_count != 1 }}
         </a>
     </p>
@@ -1296,7 +1309,7 @@
                             <select id="taskClient" name="client_id" class="form-select" required>
                                 <option value="">Selecione o cliente</option>
                                 {% for client in clients %}
-                                    <option value="{{ client.id }}">{{ client.name }}</option>
+                                    <option value="{{ client.id }}" {% if scope_client and client.id|string == scope_client.id|string %}selected{% endif %}>{{ client.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>

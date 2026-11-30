@@ -179,3 +179,19 @@ def test_comment_keeps_the_way_back(client):
     path, query = location(response)
     assert path == f"/tarefas/{TASK_ID}/editar"
     assert parse_qs(urlsplit(query["next"][0]).query)["pessoas"] == [LUIZ]
+
+
+@pytest.mark.parametrize("target, expected", [
+    # Ticket #6: a aba "Tarefas" do cliente também é uma tela de Tarefas.
+    (
+        "/clientes/aaaaaaaa-0000-0000-0000-000000000001/tarefas?visao=kanban&message=x",
+        "/clientes/aaaaaaaa-0000-0000-0000-000000000001/tarefas?visao=kanban",
+    ),
+    ("/clientes/aaaaaaaa-0000-0000-0000-000000000001/editar", None),
+    ("/clientes/nao-e-uuid/tarefas", None),
+])
+def test_client_tasks_tab_is_a_valid_return(target, expected):
+    with appmod.app.test_request_context(
+        "/tarefas/criar", method="POST", data={"next": target}
+    ):
+        assert rt._return_target() == expected

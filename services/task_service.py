@@ -1045,7 +1045,8 @@ def list_tasks(viewer_id, see_all=False, responsible_user_id=None,
     return [_serialize_task(row) for row in rows]
 
 
-def _list_tasks_query(viewer_id, see_all, responsible_user_id, archived):
+def _list_tasks_query(viewer_id, see_all, responsible_user_id, archived,
+                      client_id=None):
     query = _TASK_SELECT + """
         WHERE (
             %(see_all)s
@@ -1081,6 +1082,11 @@ def _list_tasks_query(viewer_id, see_all, responsible_user_id, archived):
         query += " AND c.responsible_user_id = %(responsible_user_id)s"
         params["responsible_user_id"] = responsible_user_id
 
+    # Aba "Tarefas" da página do cliente (ticket #6).
+    if client_id:
+        query += " AND t.client_id = %(client_id)s"
+        params["client_id"] = client_id
+
     query += """
         ORDER BY
             COALESCE(responsible.name, 'Sem gestor'),
@@ -1108,7 +1114,7 @@ def _list_tasks_query(viewer_id, see_all, responsible_user_id, archived):
 
 
 def load_task_list(viewer_id, see_all=False, responsible_user_id=None,
-                   archived=False):
+                   archived=False, client_id=None):
     """
     Tudo o que a página de Tarefas precisa, em uma única conexão:
 
@@ -1119,10 +1125,11 @@ def load_task_list(viewer_id, see_all=False, responsible_user_id=None,
       2. lista as tarefas ativas ou as arquivadas;
       3. conta as arquivadas que o usuário pode ver.
 
+    client_id limita tudo a um cliente (aba "Tarefas" do cliente).
     Retorna (tarefas, quantidade_de_arquivadas).
     """
     query, params = _list_tasks_query(
-        viewer_id, see_all, responsible_user_id, archived
+        viewer_id, see_all, responsible_user_id, archived, client_id
     )
 
     with get_db_connection() as conn:
@@ -1138,6 +1145,7 @@ def load_task_list(viewer_id, see_all=False, responsible_user_id=None,
                 SELECT COUNT(*) AS total
                 FROM tasks t
                 WHERE t.archived_at IS NOT NULL
+                  AND (%(client_id)s::uuid IS NULL OR t.client_id = %(client_id)s::uuid)
                   AND (
                     %(see_all)s
                     OR t.visibility = 'public'
@@ -1151,7 +1159,11 @@ def load_task_list(viewer_id, see_all=False, responsible_user_id=None,
                     )
                   )
                 """,
-                {"see_all": bool(see_all), "viewer_id": viewer_id},
+                {
+                    "see_all": bool(see_all),
+                    "viewer_id": viewer_id,
+                    "client_id": client_id,
+                },
             )
             archived_count = cur.fetchone()["total"]
 

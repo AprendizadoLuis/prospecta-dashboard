@@ -565,6 +565,11 @@ def _gestor_rows(filters, client_ids, period, now, conn):
                       AND t.completed_at < %(period_end)s
                 ) AS completed_tasks,
                 COUNT(*) FILTER (
+                    WHERE t.status = 'not_done'
+                      AND t.not_done_at >= %(period_start)s
+                      AND t.not_done_at < %(period_end)s
+                ) AS not_done_tasks,
+                COUNT(*) FILTER (
                     WHERE t.status = 'completed'
                       AND t.completed_at >= %(period_start)s
                       AND t.completed_at < %(period_end)s
@@ -611,6 +616,7 @@ def _gestor_rows(filters, client_ids, period, now, conn):
             COALESCE(a.open_without_estimate, 0) AS open_without_estimate,
             COALESCE(a.week_hours, 0) AS week_hours,
             COALESCE(a.completed_tasks, 0) AS completed_tasks,
+            COALESCE(a.not_done_tasks, 0) AS not_done_tasks,
             COALESCE(a.completed_with_due, 0) AS completed_with_due,
             COALESCE(a.completed_on_time, 0) AS completed_on_time,
             a.avg_completion_seconds,
@@ -663,6 +669,7 @@ def _build_gestor(row, clients, settings, now):
         "open_tasks": row["open_tasks"],
         "overdue_tasks": row["overdue_tasks"],
         "completed_tasks": row["completed_tasks"],
+        "not_done_tasks": row.get("not_done_tasks", 0),
         "completed_with_due": row["completed_with_due"],
         "completed_on_time": row["completed_on_time"],
         "on_time_pct": _pct(
@@ -701,6 +708,7 @@ def _team_kpis(gestores, clients):
         "open_tasks": open_tasks,
         "overdue_tasks": sum(g["overdue_tasks"] for g in gestores),
         "completed_tasks": sum(g["completed_tasks"] for g in gestores),
+        "not_done_tasks": sum(g.get("not_done_tasks", 0) for g in gestores),
         "on_time_pct": _pct(
             sum(g["completed_on_time"] for g in gestores),
             sum(g["completed_with_due"] for g in gestores),

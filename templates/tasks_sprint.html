@@ -128,7 +128,7 @@
             <div>
                 <span>Planejadas</span>
                 <strong data-kpi="planned">{{ k.planned }}</strong>
-                <small>pela data planejada de entrega</small>
+                <small>pela data planejada de entrega{% if k.planned_not_done %} · <span data-kpi="planned_not_done">{{ k.planned_not_done }}</span> não realizada{{ "s" if k.planned_not_done != 1 }}{% endif %}</small>
             </div>
         </div>
 

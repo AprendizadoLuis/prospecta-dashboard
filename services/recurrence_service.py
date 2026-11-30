@@ -501,7 +501,7 @@ _RECURRENCE_SELECT = """
             SELECT COUNT(*)
             FROM tasks t
             WHERE t.recurrence_id = r.id
-              AND t.status NOT IN ('completed', 'cancelled')
+              AND t.status NOT IN ('completed', 'cancelled', 'not_done')
         ) AS open_count
     FROM task_recurrences r
     JOIN clients c ON c.id = r.client_id

@@ -280,7 +280,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         if (filters.status === "not_completed") {
-            if (data.status === "completed") {
+            /* "Não realizada" (ticket #13) também já está encerrada. */
+            if (data.status === "completed" || data.status === "not_done") {
                 return false;
             }
         } else if (filters.status && data.status !== filters.status) {
@@ -1299,6 +1300,64 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
+    /* Ticket #13: marcar ou desfazer "Não realizada". A lista recarrega
+       com o aviso (a tarefa sai do Kanban e muda de status). */
+    function notDoneAction(item, mark) {
+        if (mark && !window.confirm(
+            "Marcar \"" + item.dataset.title + "\" como não realizada? " +
+            "Ela fica registrada e as próximas da recorrência continuam."
+        )) {
+            return;
+        }
+
+        const body = new FormData();
+        body.append("status", mark ? "not_done" : "pending");
+
+        [findTask(".task-item", item.dataset.taskId), findTask(".kanban-card", item.dataset.taskId)]
+            .filter(Boolean)
+            .forEach(function (element) { element.classList.add("is-busy"); });
+        actionError.hidden = true;
+
+        fetch(taskUrl("Status", item.dataset.taskId), {
+            method: "POST",
+            body: body,
+            credentials: "same-origin",
+            headers: { "X-Requested-With": "fetch" }
+        })
+            .then(function (response) {
+                return response.json().then(function (result) {
+                    if (!response.ok || !result.ok) {
+                        throw new Error(result.error || "");
+                    }
+                    return result;
+                });
+            })
+            .then(function (result) {
+                const next = new URL(window.location.href);
+                next.searchParams.set("message", result.message || "Tarefa atualizada.");
+                window.location.assign(next.pathname + next.search);
+            })
+            .catch(function (error) {
+                document.querySelectorAll(".is-busy").forEach(function (element) {
+                    element.classList.remove("is-busy");
+                });
+                showError(
+                    error.message && error.name !== "SyntaxError"
+                        ? error.message
+                        : "Não foi possível atualizar a tarefa. Recarregue a página e tente de novo."
+                );
+            });
+    }
+
+    document.addEventListener("click", function (event) {
+        const option = event.target.closest("[data-not-done]");
+        const item = option && option.closest("[data-task-id]");
+
+        if (item) {
+            notDoneAction(item, option.dataset.notDone === "mark");
+        }
+    });
+
     /* Clicar na linha ou no cartão abre a tarefa. Caixinha, menu e
        links continuam funcionando, e selecionar texto não navega. */
     function openOnClick(item) {
@@ -1630,6 +1689,21 @@ document.addEventListener("DOMContentLoaded", function () {
                 entry.remove();
             }
         });
+
+        /* Ticket #13: "Não realizada" só em ocorrência de recorrente
+           aberta. Já marcada, as ações da etapa saem (só desfazer). */
+        menu.querySelectorAll("[data-needs-recurrence]").forEach(function (entry) {
+            if (item.dataset.recurring !== "1" || status === "not_done" ||
+                status === "cancelled") {
+                entry.remove();
+            }
+        });
+
+        if (status === "not_done") {
+            menu.querySelectorAll("[data-only-stage-kind]").forEach(function (entry) {
+                entry.remove();
+            });
+        }
 
         if (status === "cancelled") {
             menu.querySelectorAll("[data-not-cancelled]").forEach(function (entry) {

@@ -274,6 +274,34 @@
         {{ stage_actions(task, flow, back_url, max_rejection_length) }}
     {% endif %}
 
+    {# Ticket #13: ocorrência de recorrente que não foi feita. #}
+    {% if is_edit and task.recurrence_id and task.status != "cancelled" %}
+        <div class="task-not-done-panel">
+            <span>
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                {% if task.status == "not_done" %}
+                    Esta ocorrência ficou como <strong>não realizada</strong>{% if task.not_done_at %} em {{ task.not_done_at.strftime("%d/%m/%Y") }}{% endif %}. As próximas da recorrência continuam sendo criadas.
+                {% else %}
+                    Ocorrência de uma tarefa recorrente. Se ela não vai ser feita, marque como não realizada: fica registrada e a recorrência continua.
+                {% endif %}
+            </span>
+            <form method="POST" action="{{ url_for('alterar_status_tarefa', task_id=task.id) }}">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <input type="hidden" name="status" value="{{ 'pending' if task.status == 'not_done' else 'not_done' }}">
+                {% if task.status == "not_done" %}
+                    <button type="submit" class="btn btn-light btn-sm">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                        Desfazer "não realizada"
+                    </button>
+                {% else %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" onclick="return confirm('Marcar esta ocorrência como não realizada?');">
+                        Marcar como não realizada
+                    </button>
+                {% endif %}
+            </form>
+        </div>
+    {% endif %}
+
     {# Aprovação pendente: quem aprova responde aqui; quem enviou vê o aviso. #}
     {% if is_edit and not flow and task.status == "awaiting_approval" %}
 

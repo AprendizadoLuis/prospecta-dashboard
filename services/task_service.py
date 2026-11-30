@@ -52,7 +52,13 @@ TASK_STATUSES = {
 TASK_STATUS_LABELS = {
     **TASK_STATUSES,
     "cancelled": "Cancelada",
+    "not_done": "Não realizada",
 }
+
+# Ticket #13: ocorrência de recorrente que não foi feita. Fica registrada
+# (não some, não conta como concluída nem como aberta) e a recorrência
+# segue gerando as próximas. Só existe em tarefa recorrente.
+NOT_DONE = "not_done"
 
 # Tarefas com trabalho a fazer: contam na carga e alertam o prazo.
 OPEN_STATUSES = (
@@ -643,8 +649,13 @@ _STATUS_TIMESTAMPS_SQL = """
             THEN COALESCE(completed_at, now())
         ELSE NULL
     END,
+    not_done_at = CASE
+        WHEN %(status)s::varchar = 'not_done'
+            THEN COALESCE(not_done_at, now())
+        ELSE NULL
+    END,
     archived_at = CASE
-        WHEN %(status)s::varchar = 'completed'
+        WHEN %(status)s::varchar IN ('completed', 'not_done')
             THEN archived_at
         ELSE NULL
     END
@@ -720,6 +731,7 @@ _TASK_SELECT = """
         t.started_at,
         t.completed_at,
         t.archived_at,
+        t.not_done_at,
         t.recurrence_id,
         t.requires_approval,
         t.approver_id,
@@ -903,6 +915,7 @@ def _serialize_task(row):
         "started_at": to_local(row["started_at"]),
         "completed_at": to_local(row["completed_at"]),
         "archived_at": to_local(row["archived_at"]),
+        "not_done_at": to_local(row.get("not_done_at")),
         "recurrence_id": (
             str(row["recurrence_id"]) if row["recurrence_id"] else None
         ),
@@ -1512,6 +1525,41 @@ def change_task_status(task, status, actor_id):
     return True
 
 
+def change_not_done(task, not_done, actor_id):
+    """
+    Marca (not_done=True) ou desfaz a "Não realizada" de uma ocorrência
+    recorrente. Desfazer devolve a tarefa para "A fazer"; numa tarefa de
+    board, o status volta a sair da etapa atual. Registra no histórico.
+    Retorna (mudou, erro).
+    """
+    if not task.get("recurrence_id"):
+        return False, (
+            "Só ocorrências de tarefas recorrentes podem ficar como não realizadas."
+        )
+
+    if not_done == (task["status"] == NOT_DONE):
+        return False, None
+
+    if not_done and task["status"] == "cancelled":
+        return False, "Tarefa cancelada não pode ficar como não realizada."
+
+    new_status = NOT_DONE if not_done else "pending"
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            _set_status(cur, task, new_status, actor_id)
+
+            if not not_done and task.get("board_id"):
+                # Import aqui dentro: flow_service importa este módulo.
+                from services import flow_service
+
+                flow_service.sync_task(cur, task["id"])
+
+        conn.commit()
+
+    return True, None
+
+
 def change_task_block(task, reason, note, actor_id):
     """
     Marca, troca ou tira (reason=None) o impedimento, direto na lista.
@@ -2106,11 +2154,16 @@ def _archive_completed(cur, now=None):
         """
         UPDATE tasks
         SET archived_at = now()
-        WHERE status = 'completed'
-          AND archived_at IS NULL
-          AND completed_at IS NOT NULL
-          AND completed_at <= COALESCE(%(now)s::timestamptz, now())
-              - make_interval(days => %(days)s::int)
+        WHERE archived_at IS NULL
+          AND (
+              (status = 'completed' AND completed_at IS NOT NULL
+               AND completed_at <= COALESCE(%(now)s::timestamptz, now())
+                   - make_interval(days => %(days)s::int))
+              OR
+              (status = 'not_done' AND not_done_at IS NOT NULL
+               AND not_done_at <= COALESCE(%(now)s::timestamptz, now())
+                   - make_interval(days => %(days)s::int))
+          )
         """,
         {"now": now, "days": ARCHIVE_AFTER_DAYS},
     )

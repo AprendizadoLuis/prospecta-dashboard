@@ -1913,3 +1913,28 @@ button.tasks-tab {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* Ticket #13: "Não realizada" no formulário e no histórico. */
+.task-status-not_done {
+    background: #f1f2f5;
+    color: #5a6275;
+}
+
+.task-not-done-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: 1px solid #e3e6ec;
+    border-radius: 12px;
+    background: #f7f8fa;
+    color: #4a5368;
+    font-size: 14px;
+}
+
+.task-not-done-panel form {
+    margin: 0;
+}

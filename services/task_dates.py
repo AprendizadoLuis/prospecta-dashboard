@@ -58,7 +58,7 @@ def delivery_state(planned, completed_on, status, today):
     """Situação da entrega (ver o topo do módulo)."""
     planned = as_date(planned)
 
-    if not planned or status == "cancelled":
+    if not planned or status in ("cancelled", "not_done"):
         return None
 
     if status == "completed":

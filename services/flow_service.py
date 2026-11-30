@@ -158,9 +158,12 @@ def resolve_default(stage, client, client_products, creator_id):
 
 
 def derive_status(stage_kind, is_first, current_status=None):
-    """Status da tarefa a partir da etapa atual (cancelada não muda)."""
-    if current_status == "cancelled":
-        return "cancelled"
+    """
+    Status da tarefa a partir da etapa atual. Cancelada e não realizada
+    (ticket #13) não mudam: as etapas ficam como estavam.
+    """
+    if current_status in ("cancelled", "not_done"):
+        return current_status
 
     if stage_kind == "final":
         return "completed"
@@ -1230,7 +1233,8 @@ def group_by_board(tasks, boards):
     """
     Colunas do Kanban de cada board: uma por etapa, na ordem do fluxo.
     Etapa opcional sem nenhuma tarefa não aparece (ex.: "Aprovação
-    final", usada só pelas tarefas antigas). Cancelada não tem coluna.
+    final", usada só pelas tarefas antigas). Cancelada e não realizada não têm
+    coluna.
 
     Nas colunas abertas, o prazo mais próximo vem primeiro; no fim, a
     conclusão mais recente.
@@ -1252,7 +1256,7 @@ def group_by_board(tasks, boards):
             if (
                 column is not None
                 and task.get("board_id") == board["id"]
-                and task["status"] != "cancelled"
+                and task["status"] not in ("cancelled", "not_done")
             ):
                 column["tasks"].append(task)
 

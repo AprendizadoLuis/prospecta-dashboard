@@ -112,7 +112,7 @@
         aria-expanded="false"
         title="{{ 'Etapa atual' if task.stage_name else 'Mudar o status' }}"
     >
-        <span data-status-label>{{ task.stage_name or task.status_label }}</span>
+        <span data-status-label>{{ task.status_label if task.status == "not_done" else (task.stage_name or task.status_label) }}</span>
         <i class="bi bi-chevron-down" aria-hidden="true"></i>
     </button>
     <ul class="dropdown-menu task-menu" data-menu="status"></ul>
@@ -404,6 +404,7 @@
                 {% for value, label in task_statuses.items() %}
                     <option value="{{ value }}">{{ label }}</option>
                 {% endfor %}
+                <option value="not_done">Não realizada</option>
                 <option value="cancelled">Cancelada</option>
             </select>
         </div>
@@ -604,7 +605,7 @@
                 {% for task in group.tasks %}
 
                 <div
-                    class="task-row task-item {% if task.status == 'completed' %}is-completed{% endif %} {{ added_for_me(task) }}"
+                    class="task-row task-item {% if task.status == 'completed' %}is-completed{% endif %} {% if task.status == 'not_done' %}is-not-done{% endif %} {{ added_for_me(task) }}"
                     {{ task_data(task) }}
                 >
 
@@ -614,8 +615,8 @@
                             type="checkbox"
                             class="task-check"
                             {% if task.status == "completed" %}checked{% endif %}
-                            {% if task.status == "cancelled" %}disabled{% endif %}
-                            title="{{ 'Reabrir tarefa' if task.status == 'completed' else 'Concluir tarefa' }}"
+                            {% if task.status in ("cancelled", "not_done") %}disabled{% endif %}
+                            title="{{ 'Reabrir tarefa' if task.status == 'completed' else ('Não realizada: desfaça pelo menu para concluir' if task.status == 'not_done' else 'Concluir tarefa') }}"
                             aria-label="Tarefa concluída: {{ task.title }}"
                         >
                     </span>
@@ -1032,10 +1033,38 @@
         </button>
     </li>
     {% endfor %}
+    {# Ticket #13: ocorrência recorrente não realizada (tasks_list.js). #}
+    <li data-needs-recurrence><hr class="dropdown-divider"></li>
+    <li data-needs-recurrence>
+        <button type="button" class="dropdown-item" data-not-done="mark">
+            <span class="task-menu-dot task-tag-status-not_done"></span>
+            Não realizada
+        </button>
+    </li>
+    <li data-only-status="not_done">
+        <button type="button" class="dropdown-item" data-not-done="undo">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            Desfazer "não realizada"
+        </button>
+    </li>
 </template>
 
 {# Tarefa de um board: no lugar do status, as ações da etapa atual. #}
 <template id="taskMenuStage">
+    {# Ticket #13: ocorrência recorrente não realizada (tasks_list.js). #}
+        <li data-needs-recurrence>
+        <button type="button" class="dropdown-item" data-not-done="mark">
+            <span class="task-menu-dot task-tag-status-not_done"></span>
+            Não realizada
+        </button>
+    </li>
+    <li data-only-status="not_done">
+        <button type="button" class="dropdown-item" data-not-done="undo">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            Desfazer "não realizada"
+        </button>
+    </li>
+    <li data-needs-recurrence><hr class="dropdown-divider"></li>
     <li data-only-stage-kind="work">
         <button type="button" class="dropdown-item" data-stage-action="advance">
             <i class="bi bi-check2-circle" aria-hidden="true"></i>
@@ -1130,6 +1159,18 @@
         </button>
     </li>
     {% endfor %}
+    <li data-needs-recurrence>
+        <button type="button" class="dropdown-item" data-not-done="mark">
+            <span class="task-menu-dot task-tag-status-not_done"></span>
+            Não realizada
+        </button>
+    </li>
+    <li data-only-status="not_done">
+        <button type="button" class="dropdown-item" data-not-done="undo">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            Desfazer "não realizada"
+        </button>
+    </li>
     <li><hr class="dropdown-divider"></li>
     <li>
         <form
@@ -1446,7 +1487,7 @@
 
 <script>
     /* Rótulos dos status, para atualizar a etiqueta sem recarregar. */
-    window.TASK_STATUS_LABELS = {{ task_statuses|tojson }};
+    window.TASK_STATUS_LABELS = {{ task_status_labels|tojson }};
     window.TASK_PRIORITY_LABELS = {{ task_priorities|tojson }};
 
     /* Quem pode entrar nas tarefas pelo pop-up de responsáveis. */

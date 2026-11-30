@@ -182,6 +182,9 @@
             <div>
                 <span>Concluídas no período</span>
                 <strong>{{ kpis.completed_tasks }}</strong>
+                {% if kpis.not_done_tasks %}
+                <small>{{ kpis.not_done_tasks }} recorrente{{ "s" if kpis.not_done_tasks != 1 }} não realizada{{ "s" if kpis.not_done_tasks != 1 }}</small>
+                {% endif %}
             </div>
         </div>
 

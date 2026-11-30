@@ -92,6 +92,9 @@ def _task_numbers(tasks, since, until):
     created = [t for t in tasks if _in(t["created_on"], since, until)]
     planned = [t for t in tasks if _in(t["planned"], since, until)]
     planned_done = [t for t in planned if t["status"] == "completed"]
+    # Ticket #13: ocorrência recorrente não realizada. Continua entre as
+    # planejadas (não foi feita), mas é contada à parte e sai das pendentes.
+    planned_not_done = [t for t in planned if t["status"] == "not_done"]
     finalized = [
         t for t in tasks
         if t["status"] == "completed" and _in(t["completed_on"], since, until)
@@ -106,6 +109,7 @@ def _task_numbers(tasks, since, until):
         "planned_done": len(planned_done),
         "planned_done_on_time": sum(1 for t in planned_done if _on_time(t)),
         "done_pct": pct(len(planned_done), len(planned)),
+        "planned_not_done": len(planned_not_done),
         "finalized": len(finalized),
         "measured": len(measured),
         "on_time": len(on_time),
@@ -196,7 +200,7 @@ def summarize(tasks, stages, since, until, today, person=None, users=None):
     planned = numbers.pop("_planned")
 
     pending = sorted(
-        (t for t in planned if t["status"] != "completed"),
+        (t for t in planned if t["status"] not in ("completed", "not_done")),
         key=lambda t: (t["planned"], t["title"].lower()),
     )
 

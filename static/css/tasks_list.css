@@ -1867,3 +1867,15 @@
     display: block;
     color: #8a5300;
 }
+
+/* Ticket #13: ocorrência recorrente não realizada. */
+.task-tag-status-not_done {
+    background: #f1f2f5;
+    color: #5a6275;
+}
+
+.task-item.is-not-done .task-title-link {
+    color: #6b7488;
+    text-decoration: line-through;
+    text-decoration-color: #b8bfcc;
+}

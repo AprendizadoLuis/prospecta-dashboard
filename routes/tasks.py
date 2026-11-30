@@ -56,6 +56,7 @@ from services.recurrence_service import (
 from services.task_service import (
     APP_TZ,
     AWAITING_APPROVAL,
+    NOT_DONE,
     BLOCK_REASONS,
     ESTIMATE_SHORTCUTS,
     MAX_BLOCK_NOTE_LENGTH,
@@ -76,6 +77,7 @@ from services.task_service import (
     change_task_block,
     change_task_due,
     change_task_priority,
+    change_not_done,
     change_task_status,
     change_task_title,
     clean_approval,
@@ -167,6 +169,7 @@ def _task_options():
     """Listas usadas pelos formulários e filtros."""
     return {
         "task_statuses": TASK_STATUSES,
+        "task_status_labels": TASK_STATUS_LABELS,
         "task_types": TASK_TYPES,
         "task_priorities": TASK_PRIORITIES,
         "estimate_shortcuts": ESTIMATE_SHORTCUTS,
@@ -1650,6 +1653,34 @@ def register_task_routes(app, login_required):
 
         status = request.form.get("status", "").strip()
         error = None
+
+        # Ticket #13: "Não realizada" (só recorrentes). Desfazer numa
+        # tarefa de board devolve o status da etapa atual.
+        if status == NOT_DONE or (
+            task["status"] == NOT_DONE and task.get("board_id")
+        ):
+            marking = status == NOT_DONE
+            changed, error = change_not_done(task, marking, current_user_id())
+
+            if error:
+                if _wants_json():
+                    return jsonify({"ok": False, "error": error}), 400
+
+                return _back_to_list(error)
+
+            message = (
+                "Ocorrência marcada como não realizada. As próximas da "
+                "recorrência continuam sendo criadas."
+                if marking else "Tarefa reaberta."
+            )
+
+            if _wants_json():
+                return jsonify({
+                    "ok": True, "status": status, "changed": changed,
+                    "message": message, "reload": True,
+                })
+
+            return _back_to_list(message)
 
         # Tarefa de um board: "Concluída" conclui a etapa atual;
         # desmarcar uma finalizada reabre. O resto é pelas etapas.

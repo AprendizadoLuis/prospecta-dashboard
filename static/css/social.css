@@ -3,10 +3,6 @@
    Usa o cabeçalho, as abas e os avisos de tasks.css.
    ============================================================ */
 
-.main:has(.sm-page) {
-    background: #dc2626;
-}
-
 .sm-page {
     max-width: 1600px;
 }

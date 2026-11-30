@@ -37,7 +37,8 @@ def authenticate_user(email, password):
                     email,
                     role,
                     password_hash,
-                    is_active
+                    is_active,
+                    avatar_url
                 FROM users
                 WHERE LOWER(email) = %s
                 LIMIT 1
@@ -56,7 +57,8 @@ def authenticate_user(email, password):
         email,
         role,
         password_hash,
-        is_active
+        is_active,
+        avatar_url
     ) = user
 
     if not is_active:
@@ -72,8 +74,30 @@ def authenticate_user(email, password):
         "id": str(user_id),
         "name": name,
         "email": email,
-        "role": role
+        "role": role,
+        "avatar_url": avatar_url
     }
+
+
+def update_user_avatar(user_id, avatar_url):
+
+    with get_db_connection() as conn:
+
+        with conn.cursor() as cur:
+
+            cur.execute(
+                """
+                UPDATE users
+                SET avatar_url = %s
+                WHERE id = %s
+                """,
+                (
+                    avatar_url,
+                    user_id
+                )
+            )
+
+        conn.commit()
 
 
 def create_user(name, email, password):

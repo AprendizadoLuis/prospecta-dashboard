@@ -2,7 +2,8 @@
    TELA DA TAREFA DENTRO DO PAINEL LATERAL (iframe)
    Conversa com a página de fora (static/js/task_drawer.js):
      - cada formulário enviado volta para esta mesma tela (o "next"
-       é ela), e avisa que algo mudou: ao fechar, a lista recarrega;
+       é ela), e avisa que algo mudou: ao fechar, a lista atualiza
+       só esta tarefa;
      - "Voltar" para a lista fecha o painel;
      - outros links do app abrem na página de fora; links externos,
        numa aba nova.
@@ -35,7 +36,7 @@
 
         post("changed");
 
-        /* Excluir volta para a lista: o painel fecha e a lista recarrega. */
+        /* Excluir volta para a lista: o painel fecha e a tarefa sai da lista. */
         const action = new URL(form.action || window.location.href, window.location.href);
 
         if (DELETE_PATH.test(action.pathname)) {

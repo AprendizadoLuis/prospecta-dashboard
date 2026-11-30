@@ -6,8 +6,8 @@
    página antiga (/tarefas/<id>/editar) continua valendo sozinha.
 
    Ctrl/Cmd+clique ou botão do meio continuam abrindo em outra aba.
-   Ao fechar, se algo mudou lá dentro, a lista recarrega (com os
-   mesmos filtros, que estão no endereço).
+   Ao fechar, se algo mudou lá dentro, só aquela tarefa é atualizada
+   na lista, sem recarregar a página.
    ============================================================ */
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -79,12 +79,21 @@ document.addEventListener("DOMContentLoaded", function () {
         drawer.setAttribute("aria-hidden", "true");
         document.body.classList.remove("task-drawer-open");
         setParam(null);
+        const closedId = openId;
         openId = null;
 
         window.setTimeout(function () {
             drawer.hidden = true;
             frame.src = "about:blank";
         }, 220);
+
+        /* A lista troca só esta tarefa, sem recarregar (tasks_list.js).
+           Sem essa função (outra tela), recarrega como antes. */
+        if ((message || changed) && closedId && typeof page.tasksRefresh === "function") {
+            changed = false;
+            page.tasksRefresh([closedId], message || null);
+            return;
+        }
 
         if (message) {
             const url = new URL(window.location.href);

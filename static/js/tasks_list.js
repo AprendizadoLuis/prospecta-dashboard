@@ -1018,6 +1018,242 @@ document.addEventListener("DOMContentLoaded", function () {
         actionError.hidden = false;
     }
 
+    function showInfo(message) {
+        const info = document.getElementById("tasksActionInfo");
+
+        if (!info || !message) {
+            return;
+        }
+
+        actionError.hidden = true;
+        info.querySelector("span").textContent = message;
+        info.hidden = false;
+    }
+
+    /* --------------------------------------------------------
+       ATUALIZAR SEM RECARREGAR
+       Depois de concluir, aprovar, devolver, reabrir, excluir ou
+       editar no painel, a tela busca a própria página no servidor e
+       troca só a linha e o cartão das tarefas que mudaram. Filtros,
+       rolagem, visão e grupos abertos continuam como estavam.
+       -------------------------------------------------------- */
+
+    function freshPlace(fresh, selector) {
+        if (selector === ".task-item") {
+            const group = fresh.closest(".task-group");
+            const target = group && document.querySelector(
+                '.task-group[data-client-id="' + group.dataset.clientId + '"] .task-group-body'
+            );
+
+            return target ? { container: target, before: null } : null;
+        }
+
+        const set = fresh.closest("[data-board-kanban]");
+        const column = fresh.closest("[data-kanban-column]");
+        let scope = document;
+
+        if (set) {
+            scope = document.querySelector('[data-board-kanban="' + set.dataset.boardKanban + '"]');
+        }
+
+        const target = scope && column && scope.querySelector(
+            '[data-kanban-column="' + column.dataset.kanbanColumn + '"] [data-kanban-cards]'
+        );
+
+        return target
+            ? { container: target, before: target.querySelector("[data-column-empty]") }
+            : null;
+    }
+
+    /* Troca uma cópia da tarefa (linha ou cartão). Retorna false
+       quando a página nova tem a tarefa num lugar que não existe
+       nesta tela (aí é melhor recarregar). */
+    function swapTask(doc, selector, taskId) {
+        const query = selector + '[data-task-id="' + taskId + '"]';
+        const old = document.querySelector(query);
+        const fresh = doc.querySelector(query);
+
+        if (!fresh) {
+            if (old) {
+                old.remove();
+            }
+
+            return true;
+        }
+
+        const place = freshPlace(fresh, selector);
+
+        if (!place) {
+            return false;
+        }
+
+        /* Mesma posição da página nova: antes da próxima tarefa que
+           também está nesta tela. */
+        let before = place.before;
+        let next = fresh.nextElementSibling;
+
+        while (next) {
+            if (next.matches(selector)) {
+                const mine = place.container.querySelector(
+                    selector + '[data-task-id="' + next.dataset.taskId + '"]'
+                );
+
+                if (mine && mine !== old) {
+                    before = mine;
+                    break;
+                }
+            }
+
+            next = next.nextElementSibling;
+        }
+
+        const node = document.importNode(fresh, true);
+
+        if (old) {
+            old.remove();
+        }
+
+        place.container.insertBefore(node, before);
+
+        if (selector === ".task-item") {
+            bindRow(node);
+        } else {
+            bindCardMenus(node);
+            bindCardDrag(node);
+        }
+
+        return true;
+    }
+
+    function refreshTasks(taskIds, message) {
+        const url = new URL(window.location.href);
+
+        url.searchParams.delete("message");
+        url.searchParams.delete("tarefa");
+
+        return fetch(url.pathname + url.search, { credentials: "same-origin" })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("refresh");
+                }
+
+                return response.text();
+            })
+            .then(function (html) {
+                const doc = new DOMParser().parseFromString(html, "text/html");
+
+                if (!doc.getElementById("tasksPage")) {
+                    throw new Error("refresh");
+                }
+
+                let ok = true;
+
+                taskIds.filter(Boolean).forEach(function (taskId) {
+                    ok = swapTask(doc, ".task-item", taskId) && ok;
+                    ok = swapTask(doc, ".kanban-card", taskId) && ok;
+                });
+
+                if (!ok) {
+                    throw new Error("refresh");
+                }
+
+                applyFilters();
+                showInfo(message);
+            })
+            .catch(function () {
+                /* Não deu para trocar no lugar: recarrega como antes
+                   (os filtros estão no endereço). */
+                const next = new URL(window.location.href);
+
+                if (message) {
+                    next.searchParams.set("message", message);
+                }
+
+                window.location.assign(next.pathname + next.search);
+            });
+    }
+
+    page.tasksRefresh = refreshTasks;
+
+    /* Aprovar, devolver e excluir pelos formulários da lista e do
+       Kanban: envia sem sair da página e atualiza só a tarefa. */
+    const ITEM_FORM = /\/tarefas\/([0-9a-f-]{36})\/(aprovar|devolver|excluir)$/i;
+
+    document.addEventListener("submit", function (event) {
+        const form = event.target;
+
+        if (event.defaultPrevented || !form || !page.contains(form)) {
+            return;
+        }
+
+        let action;
+
+        try {
+            action = new URL(form.action, window.location.href);
+        } catch (error) {
+            return;
+        }
+
+        const match = action.origin === window.location.origin && action.pathname.match(ITEM_FORM);
+
+        if (!match) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const taskId = match[1];
+        const busy = [findTask(".task-item", taskId), findTask(".kanban-card", taskId)]
+            .filter(Boolean);
+
+        busy.forEach(function (element) { element.classList.add("is-busy"); });
+        actionError.hidden = true;
+
+        fetch(action.pathname, {
+            method: "POST",
+            body: new FormData(form),
+            credentials: "same-origin",
+            headers: { "X-Requested-With": "fetch" }
+        })
+            .then(function (response) {
+                const type = response.headers.get("Content-Type") || "";
+
+                if (type.indexOf("application/json") !== -1) {
+                    return response.json().then(function (result) {
+                        if (!response.ok || !result.ok) {
+                            throw new Error(result.error || "");
+                        }
+
+                        return result.message || "Tarefa atualizada.";
+                    });
+                }
+
+                if (!response.ok) {
+                    throw new Error("");
+                }
+
+                /* Rota sem JSON: o aviso vem no endereço do redirect. */
+                const params = new URL(response.url).searchParams;
+
+                if (params.get("error")) {
+                    throw new Error(params.get("error"));
+                }
+
+                return params.get("message") || "Tarefa atualizada.";
+            })
+            .then(function (message) {
+                return refreshTasks([taskId], message);
+            })
+            .catch(function (error) {
+                busy.forEach(function (element) { element.classList.remove("is-busy"); });
+                showError(
+                    error.message && error.name !== "SyntaxError"
+                        ? error.message
+                        : "Não foi possível atualizar a tarefa. Recarregue a página e tente de novo."
+                );
+            });
+    });
+
     /* Ticket #8: a mudança virou um pedido de alteração (quem não edita
        direto). A linha continua com o valor atual. */
     function showPending(result) {
@@ -1260,8 +1496,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     /* Tarefa de um board: concluir, aprovar, devolver ou reabrir a
-       etapa (routes/tasks.py, acao_etapa_tarefa). A tela recarrega com
-       o aviso: o estado dos filtros está na URL. */
+       etapa (routes/tasks.py, acao_etapa_tarefa). A linha e o cartão
+       são trocados pela versão nova, sem recarregar a página. */
     const STAGE_ACTIONS = { advance: "avancar", "return": "devolver", reopen: "reabrir" };
 
     function stageAction(item, action) {
@@ -1303,10 +1539,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
             })
             .then(function (result) {
-                const next = new URL(window.location.href);
-                next.searchParams.set("message", result.message || "Tarefa atualizada.");
-                window.location.assign(next.pathname + next.search);
-                return true;
+                return refreshTasks([item.dataset.taskId], result.message || "Tarefa atualizada.")
+                    .then(function () { return true; });
             })
             .catch(function (error) {
                 document.querySelectorAll(".is-busy").forEach(function (element) {
@@ -1330,8 +1564,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    /* Ticket #13: marcar ou desfazer "Não realizada". A lista recarrega
-       com o aviso (a tarefa sai do Kanban e muda de status). */
+    /* Ticket #13: marcar ou desfazer "Não realizada". A tarefa é
+       atualizada no lugar, sem recarregar a página. */
     function notDoneAction(item, mark) {
         if (mark && !window.confirm(
             "Marcar \"" + item.dataset.title + "\" como não realizada? " +
@@ -1363,9 +1597,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
             })
             .then(function (result) {
-                const next = new URL(window.location.href);
-                next.searchParams.set("message", result.message || "Tarefa atualizada.");
-                window.location.assign(next.pathname + next.search);
+                return refreshTasks([item.dataset.taskId], result.message || "Tarefa atualizada.");
             })
             .catch(function (error) {
                 document.querySelectorAll(".is-busy").forEach(function (element) {
@@ -1652,7 +1884,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    document.querySelectorAll(".kanban-card").forEach(function (card) {
+    function bindCardMenus(card) {
         card.addEventListener("show.bs.dropdown", function () {
             card.setAttribute("draggable", "false");
         });
@@ -1669,7 +1901,9 @@ document.addEventListener("DOMContentLoaded", function () {
         card.addEventListener("hidden.bs.dropdown", function () {
             refreshDraggable(card);
         });
-    });
+    }
+
+    document.querySelectorAll(".kanban-card").forEach(bindCardMenus);
 
     function copiesOf(taskId) {
         return [findTask(".task-item", taskId), findTask(".kanban-card", taskId)]
@@ -2205,7 +2439,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    document.querySelectorAll(".task-item").forEach(function (row) {
+    function bindRow(row) {
 
         bindPeopleMenu(row);
         openOnClick(row);
@@ -2228,7 +2462,9 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         );
 
-    });
+    }
+
+    document.querySelectorAll(".task-item").forEach(bindRow);
 
 
     /* --------------------------------------------------------
@@ -2390,7 +2626,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    document.querySelectorAll(".kanban-card").forEach(function (card) {
+    function bindCardDrag(card) {
 
         bindPeopleMenu(card);
         openOnClick(card);
@@ -2408,7 +2644,9 @@ document.addEventListener("DOMContentLoaded", function () {
             clearDropTargets();
         });
 
-    });
+    }
+
+    document.querySelectorAll(".kanban-card").forEach(bindCardDrag);
 
     columns.forEach(function (column) {
 

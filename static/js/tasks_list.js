@@ -624,6 +624,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 box.checked = !onlyMe && box.value === currentUser;
             });
 
+            /* Ticket #5: ao ligar o atalho, as concluídas saem da lista.
+               Quem quiser vê-las muda o Status depois. */
+            if (!onlyMe && statusFilter) {
+                statusFilter.value = "not_completed";
+            }
+
             syncClientOptions();
             applyFilters();
         });

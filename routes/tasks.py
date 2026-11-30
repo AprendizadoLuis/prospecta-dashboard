@@ -13,6 +13,7 @@ from flask import jsonify, redirect, render_template, request, url_for
 
 from routes.permissions import can_manage_team, current_user_id, is_admin
 from services import flow_service as fs
+from services import task_timer_service as timer
 from services.auth_service import get_db_connection
 from services.client_service import get_client, list_clients
 from services.optimization_log_service import task_has_log
@@ -1380,6 +1381,12 @@ def register_task_routes(app, login_required):
         products = list_products()
         flow = _flow_context(task, users) if task.get("board_id") else None
 
+        try:
+            time_summary = timer.task_summary(task["id"])
+        except Exception as exc:
+            print(f"ERRO AO CARREGAR O TEMPO DA TAREFA: {exc}")
+            time_summary = []
+
         return render_template(
             "task_form.html",
             active_page="tarefas",
@@ -1400,6 +1407,9 @@ def register_task_routes(app, login_required):
             is_edit=True,
             planning_required=task["planning"] is not None,
             timeline=timeline,
+            time_summary=time_summary,
+            timer_running=current_user_id() in task.get("timer_running_ids", []),
+            can_track=timer.can_track(task),
             comment_count=sum(
                 1 for item in timeline if item["kind"] == "comment"
             ),
@@ -1769,6 +1779,55 @@ def register_task_routes(app, login_required):
             }), 403)
 
         return task, None
+
+    @app.route("/tarefas/<uuid:task_id>/timer", methods=["POST"])
+    @login_required
+    def timer_tarefa(task_id):
+        """
+        Iniciar (action=start) ou pausar (action=stop) o timer da pessoa
+        nesta tarefa (ticket #9). Pela lista responde JSON; pela tela da
+        tarefa volta para ela.
+        """
+        task = get_task(task_id)
+
+        if not task or not _can_view_task(task):
+            message = "Tarefa não encontrada."
+            if _wants_json():
+                return jsonify({"ok": False, "error": message}), 404
+            return _back_to_list(message)
+
+        action = request.form.get("action")
+        paused, error = [], None
+
+        if action == "start":
+            paused, error = timer.start(task, current_user_id())
+        elif action == "stop":
+            timer.stop(current_user_id(), task["id"])
+        else:
+            error = "Ação inválida."
+
+        fresh = get_task(task_id)
+
+        if _wants_json():
+            if error:
+                return jsonify({"ok": False, "error": error}), 400
+            return jsonify({
+                "ok": True,
+                "running": current_user_id() in fresh["timer_running_ids"],
+                "tracked_seconds": fresh["tracked_seconds"],
+                "tracked_label": fresh["tracked_label"],
+                "paused_task_ids": paused,
+            })
+
+        return redirect(url_for(
+            "editar_tarefa",
+            task_id=task_id,
+            message=error or (
+                "Timer iniciado." if action == "start" else "Timer pausado."
+            ),
+            next=_return_target(),
+            _anchor="tempo",
+        ))
 
     @app.route("/tarefas/<uuid:task_id>/titulo", methods=["POST"])
     @login_required

@@ -129,6 +129,9 @@
                 <span>Planejadas</span>
                 <strong data-kpi="planned">{{ k.planned }}</strong>
                 <small>pela data planejada de entrega{% if k.planned_not_done %} · <span data-kpi="planned_not_done">{{ k.planned_not_done }}</span> não realizada{{ "s" if k.planned_not_done != 1 }}{% endif %}</small>
+                {% if k.hours_estimated or k.hours_tracked %}
+                <small data-kpi="hours">{{ ("%.1f"|format(k.hours_estimated))|replace(".", ",") }} h estimadas · {{ ("%.1f"|format(k.hours_tracked))|replace(".", ",") }} h realizadas</small>
+                {% endif %}
             </div>
         </div>
 

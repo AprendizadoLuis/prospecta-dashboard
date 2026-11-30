@@ -6,6 +6,7 @@
 {% from "components/task_block.html" import block_fields %}
 {% from "components/task_subtasks.html" import subtasks_field %}
 {% from "components/task_stages.html" import stage_actions, stage_editor %}
+{% from "components/task_timer.html" import timer_panel %}
 
 {% block title %}{{ "Editar tarefa" if is_edit else "Nova tarefa" }} | Prospecte OS{% endblock %}
 
@@ -300,6 +301,11 @@
                 {% endif %}
             </form>
         </div>
+    {% endif %}
+
+    {# Ticket #9: tempo realizado (timer) x estimativa. #}
+    {% if is_edit %}
+        {{ timer_panel(task, time_summary, timer_running, can_track, back_url) }}
     {% endif %}
 
     {# Aprovação pendente: quem aprova responde aqui; quem enviou vê o aviso. #}
@@ -734,6 +740,7 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 <script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_drawer_embed.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_timer.js') }}"></script>
 
 <script>
     document.querySelectorAll("[data-estimate-group]").forEach(function (group) {

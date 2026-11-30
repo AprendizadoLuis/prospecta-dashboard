@@ -33,6 +33,7 @@ from services.settings_service import use_connection
 from services.task_dates import late_days
 from services.task_metrics_service import resolve_period, week_bounds
 from services.task_service import APP_TZ
+from services.task_timer_service import TRACKED_SECONDS_SQL
 
 SPRINT_PERIODS = {
     "this_week": "Esta semana",
@@ -116,6 +117,13 @@ def _task_numbers(tasks, since, until):
         "late": len(measured) - len(on_time),
         "without_plan": len(finalized) - len(measured),
         "on_time_pct": pct(len(on_time), len(measured)),
+        # Ticket #9: horas das planejadas, estimadas x realizadas (timer).
+        "hours_estimated": round(sum(
+            float(t.get("estimated_hours") or 0) for t in planned
+        ), 2),
+        "hours_tracked": round(sum(
+            int(t.get("tracked_seconds") or 0) for t in planned
+        ) / 3600, 2),
         "_planned": planned,
     }
 
@@ -252,6 +260,8 @@ _TASKS_SQL = f"""
         b.name AS board_name,
         bs.name AS stage_name,
         owner.name AS current_name,
+        t.estimated_hours,
+        {TRACKED_SECONDS_SQL} AS tracked_seconds,
         ARRAY(
             SELECT ts.responsible_id::text FROM task_stages ts
             WHERE ts.task_id = t.id AND ts.responsible_id IS NOT NULL

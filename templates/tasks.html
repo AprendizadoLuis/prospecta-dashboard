@@ -8,6 +8,7 @@
 {% from "components/task_block.html" import block_badge %}
 {% from "components/task_subtasks.html" import subtasks_chip %}
 {% from "components/task_dates.html" import upcoming_badge, delivery_line with context %}
+{% from "components/task_timer.html" import timer_button %}
 
 {# Quem pode mexer nas pessoas de uma tarefa (mesma regra de routes/tasks.py). #}
 {% macro can_edit_people(task) -%}
@@ -201,10 +202,21 @@
                         <i class="bi bi-list-ul" aria-hidden="true"></i>
                         Lista
                     </button>
+                    {# Ticket #9: um Kanban por board (Social e Tráfego / Demais
+                       tarefas), cada um na sua aba. #}
+                    {% if board_columns|length > 1 %}
+                        {% for item in board_columns %}
+                        <button type="button" class="tasks-view-option" data-view="kanban" data-view-board="{{ item.board.id }}" aria-pressed="false" title="Kanban {{ item.board.name }}">
+                            <i class="bi bi-kanban" aria-hidden="true"></i>
+                            Kanban {{ item.board.name.split(" / ")[0] }}
+                        </button>
+                        {% endfor %}
+                    {% else %}
                     <button type="button" class="tasks-view-option" data-view="kanban" aria-pressed="false">
                         <i class="bi bi-kanban" aria-hidden="true"></i>
                         Kanban
                     </button>
+                    {% endif %}
                     <button type="button" class="tasks-view-option" data-view="calendar" aria-pressed="false">
                         <i class="bi bi-calendar3" aria-hidden="true"></i>
                         Calendário
@@ -691,6 +703,7 @@
                         {% endif %}
 
                         {{ delivery_line(task) }}
+                        {{ timer_button(task, current_user_id) }}
                     </span>
 
                     <!-- PRIORIDADE -->
@@ -852,6 +865,7 @@
                             {% endif %}
 
                             {{ delivery_line(task, long=False) }}
+                            {{ timer_button(task, current_user_id) }}
                         </span>
 
                     </div>
@@ -1537,6 +1551,7 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 <script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_drawer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_timer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_calendar.js') }}"></script>
 
 {% endblock %}

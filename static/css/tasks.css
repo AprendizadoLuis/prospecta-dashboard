@@ -1938,3 +1938,110 @@ button.tasks-tab {
 .task-not-done-panel form {
     margin: 0;
 }
+
+
+/* ------------------------------------------------------------
+   Timer (ticket #9): botão da lista/Kanban e painel "Tempo"
+   ------------------------------------------------------------ */
+
+.task-timer-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 4px;
+    padding: 1px 8px 1px 5px;
+    border: 1px solid #dfe3ea;
+    border-radius: 999px;
+    background: #fff;
+    color: #4a5368;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    cursor: pointer;
+}
+
+.task-timer-button:hover:not(:disabled) {
+    border-color: #1f5fcc;
+    color: #1f5fcc;
+}
+
+.task-timer-button.is-running {
+    border-color: #f0b429;
+    background: #fff6e0;
+    color: #8a5a00;
+}
+
+.task-timer-button.is-over span {
+    color: #c0392b;
+}
+
+.task-timer-button:disabled {
+    cursor: default;
+    opacity: .7;
+}
+
+.task-timer-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border: 1px solid #e3e6ec;
+    border-radius: 12px;
+    background: #fff;
+    color: #4a5368;
+    font-size: 14px;
+}
+
+.task-timer-panel-main {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.task-timer-panel-main > i {
+    font-size: 20px;
+    color: #1f5fcc;
+}
+
+.task-timer-panel h2 {
+    margin: 0 0 2px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1d2433;
+}
+
+.task-timer-panel p {
+    margin: 0;
+}
+
+.task-timer-panel form {
+    margin: 0;
+}
+
+.task-timer-people {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: #6b7385;
+}
+
+.task-timer-over {
+    margin-left: 4px;
+    color: #c0392b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.task-timer-live {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #fff6e0;
+    color: #8a5a00;
+    font-size: 11px;
+    font-weight: 600;
+}

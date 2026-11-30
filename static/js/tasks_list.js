@@ -605,6 +605,23 @@ document.addEventListener("DOMContentLoaded", function () {
         sets.forEach(function (set) {
             set.hidden = set !== shown;
         });
+
+        board.dataset.shownBoard = shown.dataset.boardKanban;
+        syncViewButtons();
+    }
+
+    /* Ticket #9: cada board tem a sua aba de Kanban; a aba marcada é a
+       do board que está aparecendo. */
+    function syncViewButtons() {
+        document.querySelectorAll("[data-view]").forEach(function (button) {
+            let pressed = button.dataset.view === page.dataset.view;
+
+            if (pressed && button.dataset.viewBoard) {
+                pressed = button.dataset.viewBoard === board.dataset.shownBoard;
+            }
+
+            button.setAttribute("aria-pressed", pressed ? "true" : "false");
+        });
     }
 
     managerFilter.addEventListener("change", function () {
@@ -2456,12 +2473,7 @@ document.addEventListener("DOMContentLoaded", function () {
             detail: { view: view }
         }));
 
-        viewButtons.forEach(function (button) {
-            button.setAttribute(
-                "aria-pressed",
-                button.dataset.view === page.dataset.view ? "true" : "false"
-            );
-        });
+        syncViewButtons();
 
         writeUrlState();
 
@@ -2477,6 +2489,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
     viewButtons.forEach(function (button) {
         button.addEventListener("click", function () {
+            /* Aba de um board: o Kanban passa a mostrar esse board (e o
+               filtro de board acompanha, para a lista e o calendário). */
+            if (button.dataset.viewBoard && boardFilter) {
+                boardFilter.value = button.dataset.viewBoard;
+                applyFilters();
+            }
+
             setView(button.dataset.view, true);
         });
     });

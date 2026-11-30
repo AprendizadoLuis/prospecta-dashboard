@@ -17,6 +17,11 @@ from psycopg.rows import dict_row
 
 from services.auth_service import get_db_connection
 from services.product_service import product_tone
+from services.task_timer_service import (
+    RUNNING_USERS_SQL,
+    TRACKED_SECONDS_SQL,
+    serialize as timer_fields,
+)
 from services.task_dates import (
     DELIVERY_LABELS,
     as_date,
@@ -794,7 +799,10 @@ _TASK_SELECT = """
             SELECT COUNT(*)
             FROM task_comments tc
             WHERE tc.task_id = t.id
-        ) AS comment_count
+        ) AS comment_count,
+        -- Timer (services/task_timer_service.py, ticket #9).
+        """ + TRACKED_SECONDS_SQL + """ AS tracked_seconds,
+        """ + RUNNING_USERS_SQL + """ AS timer_running_users
     FROM tasks t
     LEFT JOIN task_stages current_stage ON current_stage.id = t.current_stage_id
     LEFT JOIN task_model_runs model_run ON model_run.id = t.model_run_id
@@ -967,6 +975,7 @@ def _serialize_task(row):
         # Criada por um modelo de tarefa (services/task_model_service.py).
         "model_name": row.get("model_name"),
         **_serialize_dates(row, due_date),
+        **timer_fields(row),
     }
 
 

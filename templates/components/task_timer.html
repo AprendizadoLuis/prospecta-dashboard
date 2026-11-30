@@ -1,0 +1,78 @@
+{# Timer da tarefa (ticket #9). services/task_timer_service.py;
+   o botão da lista e do cartão é tratado em static/js/task_timer.js. #}
+
+{# Botão ▶/⏸ da lista e do Kanban: mostra o total realizado. #}
+{% macro timer_button(task, current_user_id) -%}
+{% set running = current_user_id in task.timer_running_ids %}
+{% if task.is_open or task.tracked_seconds %}
+<button
+    type="button"
+    class="task-timer-button{% if running %} is-running{% endif %}{% if task.tracked_over_estimate %} is-over{% endif %}"
+    data-timer-button
+    data-timer-url="{{ url_for('timer_tarefa', task_id=task.id) }}"
+    data-timer-running="{{ '1' if running else '' }}"
+    data-timer-seconds="{{ task.tracked_seconds }}"
+    {% if not task.is_open %}disabled{% endif %}
+    title="{{ 'Pausar o timer' if running else 'Iniciar o timer' }} (realizado {{ task.tracked_label }}{% if task.estimated_hours_label %} de {{ task.estimated_hours_label }} estimadas{% endif %})"
+    aria-label="{{ 'Pausar o timer' if running else 'Iniciar o timer' }} de {{ task.title }}"
+>
+    <i class="bi {{ 'bi-pause-fill' if running else 'bi-play-fill' }}" aria-hidden="true" data-timer-icon></i>
+    <span data-timer-label>{{ task.tracked_label }}</span>
+</button>
+{% endif %}
+{%- endmacro %}
+
+
+{# Painel "Tempo" na tela da tarefa (e no painel lateral). #}
+{% macro timer_panel(task, summary, running, can_track, back_url) -%}
+<section class="task-timer-panel" id="tempo" aria-labelledby="timerPanelTitle">
+    <div class="task-timer-panel-main">
+        <i class="bi bi-stopwatch" aria-hidden="true"></i>
+        <div>
+            <h2 id="timerPanelTitle">Tempo</h2>
+            <p>
+                Realizado
+                <strong
+                    data-timer-total
+                    data-timer-seconds="{{ task.tracked_seconds }}"
+                    data-timer-running="{{ '1' if task.timer_running_ids else '' }}"
+                >{{ task.tracked_label }}</strong>
+                {% if task.estimated_hours_label %}
+                    de {{ task.estimated_hours_label }} estimadas
+                    {% if task.tracked_over_estimate %}
+                        <span class="task-timer-over">acima da estimativa</span>
+                    {% endif %}
+                {% endif %}
+            </p>
+            {% if summary %}
+            <ul class="task-timer-people">
+                {% for person in summary %}
+                <li>
+                    {{ person.name }}: {{ person.label }}
+                    {% if person.running %}<span class="task-timer-live">rodando</span>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if can_track or running %}
+    <form method="POST" action="{{ url_for('timer_tarefa', task_id=task.id) }}">
+        <input type="hidden" name="next" value="{{ back_url }}">
+        <input type="hidden" name="action" value="{{ 'stop' if running else 'start' }}">
+        {% if running %}
+            <button type="submit" class="btn btn-warning btn-sm">
+                <i class="bi bi-pause-fill" aria-hidden="true"></i>
+                Pausar
+            </button>
+        {% else %}
+            <button type="submit" class="btn btn-primary btn-sm" title="Se você tiver um timer rodando em outra tarefa, ele é pausado.">
+                <i class="bi bi-play-fill" aria-hidden="true"></i>
+                Iniciar
+            </button>
+        {% endif %}
+    </form>
+    {% endif %}
+</section>
+{%- endmacro %}

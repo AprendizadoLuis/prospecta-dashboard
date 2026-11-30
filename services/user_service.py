@@ -20,16 +20,19 @@ USER_ROLES = {
     "user": "Gestor de tráfego",
     "social_media": "Social media",
     "designer": "Designer",
+    # Ticket #8: o código 'manager' já existia na constraint do banco.
+    "manager": "Supervisor",
 }
 
-# 'manager' existe na constraint do banco, mas não é usado pelo app.
-ROLE_LABELS = {
-    **USER_ROLES,
-    "manager": "Gestor",
-}
+ROLE_LABELS = dict(USER_ROLES)
 
 # Papéis que enxergam e gerenciam a operação inteira.
-TEAM_MANAGER_ROLES = {"admin", "coordenador"}
+TEAM_MANAGER_ROLES = {"admin", "coordenador", "manager"}
+
+# Ticket #8: quem altera responsáveis, prazos e etapas direto. Os
+# demais fazem um pedido de alteração para o supervisor aprovar
+# (services/change_request_service.py).
+DIRECT_EDIT_ROLES = {"admin", "coordenador", "manager"}
 
 DEFAULT_WEEKLY_CAPACITY = Decimal("40")
 MAX_WEEKLY_CAPACITY = Decimal("168")
@@ -195,7 +198,8 @@ def list_users():
                     avatar_url,
                     weekly_capacity_hours,
                     created_at,
-                    password_reset_requested_at
+                    password_reset_requested_at,
+                    supervisor_id
                 FROM users
                 ORDER BY is_active DESC, name
             """)
@@ -209,6 +213,10 @@ def list_users():
             # Pediu uma nova senha na tela de login e ainda não recebeu o link.
             "password_reset_requested": bool(
                 row["password_reset_requested_at"]
+            ),
+            # Ticket #8: quem aprova os pedidos de alteração da pessoa.
+            "supervisor_id": (
+                str(row["supervisor_id"]) if row.get("supervisor_id") else None
             ),
         }
         for row in rows
@@ -285,6 +293,22 @@ def create_user_account(data):
         conn.commit()
 
     return str(user_id)
+
+
+def update_user_supervisor(user_id, supervisor_id):
+    """Ticket #8: define (ou tira, com None) o supervisor da pessoa."""
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE users
+                SET supervisor_id = %s, updated_at = now()
+                WHERE id = %s
+                """,
+                (supervisor_id, user_id),
+            )
+
+        conn.commit()
 
 
 def update_user_access(user_id, role=None, is_active=None):

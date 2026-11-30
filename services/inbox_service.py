@@ -7,6 +7,9 @@ Caixa de notificações: avisos de uma vez só, guardados até a pessoa ler.
   task_completed       Fulano concluiu a tarefa       (para quem criou, no fim)
   stage_assigned       Fulano passou uma etapa para você
   stage_returned       Fulano devolveu uma etapa para você ajustar
+  change_requested     Fulano pediu uma alteração (para o supervisor)
+  change_approved      Fulano aprovou a alteração que você pediu
+  change_rejected      Fulano recusou a alteração que você pediu
 
 Os alertas dos clientes (sem saldo, KPI crítico) ficam em
 notification_service.py: são calculados na hora e somem quando o
@@ -56,6 +59,25 @@ KINDS = {
         "label": "Devolvida",
         "verb": "devolveu uma etapa para você ajustar",
         "icon": "bi-arrow-counterclockwise",
+        "tone": "warning",
+    },
+    # Ticket #8: pedidos de alteração (services/change_request_service.py).
+    "change_requested": {
+        "label": "Alteração pendente",
+        "verb": "pediu uma alteração que precisa da sua aprovação",
+        "icon": "bi-pencil-square",
+        "tone": "info",
+    },
+    "change_approved": {
+        "label": "Alteração aprovada",
+        "verb": "aprovou a alteração que você pediu",
+        "icon": "bi-check2-square",
+        "tone": "success",
+    },
+    "change_rejected": {
+        "label": "Alteração recusada",
+        "verb": "recusou a alteração que você pediu",
+        "icon": "bi-x-square",
         "tone": "warning",
     },
 }

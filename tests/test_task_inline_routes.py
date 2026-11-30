@@ -73,8 +73,38 @@ def test_invalid_priority_is_rejected(client):
     change.assert_not_called()
 
 
-def test_person_on_the_task_can_add_someone(client):
+def test_person_on_the_task_asks_to_add_someone(client):
+    """Ticket #8: sem editar direto, a troca vira um pedido de alteração."""
     client.login(LUIZ)
+
+    current = task(
+        assignees=[{"id": LUIZ, "name": "Luiz"}], assignee_names="Luiz"
+    )
+    created = {"id": "x", "approver_name": "Ana"}
+
+    with patch.object(rt, "get_task", return_value=current), \
+         patch.object(rt, "list_active_users", return_value=USERS), \
+         patch.object(rt.cr, "create", return_value=created) as create, \
+         patch.object(rt, "change_task_assignees") as change:
+        response = client.post(
+            f"/tarefas/{TASK_ID}/responsaveis",
+            data={"assignee_ids": [LUIZ, ELIAS]},
+            headers=FETCH,
+        )
+
+    result = response.get_json()
+    change.assert_not_called()
+    assert result["pending"] is True
+    assert "Ana" in result["message"]
+    assert create.call_args.args[2] == [{
+        "field": "assignees",
+        "old": {"principal": LUIZ, "ids": [LUIZ]},
+        "new": {"principal": LUIZ, "ids": [LUIZ, ELIAS]},
+    }]
+
+
+def test_coordinator_changes_people_directly(client):
+    client.login(LUIZ, role="coordenador")
     updated = task(assignee_ids=[LUIZ, ELIAS])
     updated.update({
         "assignees": [{"id": LUIZ, "name": "Luiz"}, {"id": ELIAS, "name": "Elias"}],

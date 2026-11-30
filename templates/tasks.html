@@ -74,8 +74,19 @@
     data-rescheduled="{{ '1' if task.reschedule_count else '' }}"
     data-planned="{{ task.stage_planned_date.isoformat() if task.planned_differs else '' }}"
     data-blocked="{{ task.blocked_reason or '' }}"
+    data-pending-changes="{{ task.pending_changes or '' }}"
     {% if task.blocked_note %}data-blocked-note="{{ task.blocked_note }}"{% endif %}
     {% if task.subtasks %}data-search-subtasks="{{ task.subtasks|map(attribute='title')|join(' ')|lower }}"{% endif %}
+{%- endmacro %}
+
+{# Ticket #8: a tarefa tem alteração esperando aprovação. #}
+{% macro pending_change_badge(task) -%}
+{% if task.pending_changes %}
+<a class="task-pending-change" href="{{ url_for('editar_tarefa', task_id=task.id, _anchor='alteracoes') }}" title="Alteração de responsáveis, prazo ou etapas aguardando aprovação">
+    <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+    Alteração pendente
+</a>
+{% endif %}
 {%- endmacro %}
 
 {# Lápis ao lado do título: renomeia sem abrir a tarefa
@@ -268,6 +279,12 @@
     {% endif %}
 
     {# Erro de uma ação feita na própria lista (sem recarregar). #}
+    {# Ticket #8: edição rápida que virou pedido de alteração. #}
+    <div class="tasks-notice" id="tasksActionInfo" role="status" hidden>
+        <i class="bi bi-hourglass-split"></i>
+        <span></span>
+    </div>
+
     <div class="tasks-notice tasks-notice-error" id="tasksActionError" role="alert" hidden>
         <i class="bi bi-exclamation-circle"></i>
         <span></span>
@@ -704,6 +721,7 @@
 
                         {{ delivery_line(task) }}
                         {{ timer_button(task, current_user_id) }}
+                        {{ pending_change_badge(task) }}
                     </span>
 
                     <!-- PRIORIDADE -->
@@ -866,6 +884,7 @@
 
                             {{ delivery_line(task, long=False) }}
                             {{ timer_button(task, current_user_id) }}
+                            {{ pending_change_badge(task) }}
                         </span>
 
                     </div>

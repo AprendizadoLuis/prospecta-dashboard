@@ -1,0 +1,79 @@
+{# Ticket #8: pedidos de alteração pendentes (services/change_request_service.py).
+   Usado na tela da tarefa e na aba Aprovações. #}
+
+{% macro change_request_card(req, can_decide, can_cancel, back=None, next_url=None, show_task=False) -%}
+<div class="task-change-request" data-change-request="{{ req.id }}">
+
+    <div class="task-change-request-text">
+        {% if show_task %}
+        <a class="task-change-request-task" href="{{ url_for('editar_tarefa', task_id=req.task_id, next=url_for('aprovacoes_tarefas')) }}">{{ req.task_title }}</a>
+        <small>{{ req.client_name }}</small>
+        {% endif %}
+        <p>
+            <strong>{{ req.requested_by_name }}</strong> pediu em {{ req.created_at.strftime("%d/%m/%Y às %H:%M") }}
+            · aprovação de {{ req.approver_name or "um admin ou coordenador" }}
+        </p>
+        <ul>
+            {% for line in req.lines %}
+            <li>{{ line }}</li>
+            {% endfor %}
+        </ul>
+        {% if req.note %}<p class="task-change-request-note">"{{ req.note }}"</p>{% endif %}
+    </div>
+
+    {% if can_decide or can_cancel %}
+    <div class="task-change-request-actions">
+        {% if can_decide %}
+        <form method="POST" action="{{ url_for('decidir_alteracao_tarefa', request_id=req.id) }}">
+            <input type="hidden" name="action" value="approve">
+            {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <button type="submit" class="btn btn-sm btn-success">
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                Aprovar
+            </button>
+        </form>
+
+        <details class="task-approval-reject">
+            <summary class="btn btn-sm btn-light">
+                <i class="bi bi-x-circle" aria-hidden="true"></i>
+                Recusar
+            </summary>
+            <form method="POST" action="{{ url_for('decidir_alteracao_tarefa', request_id=req.id) }}">
+                <input type="hidden" name="action" value="reject">
+                {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                <label for="change-note-{{ req.id }}" class="form-label">Motivo (opcional)</label>
+                <textarea id="change-note-{{ req.id }}" name="note" class="form-control" rows="2" maxlength="500"></textarea>
+                <button type="submit" class="btn btn-sm btn-warning">Recusar a alteração</button>
+            </form>
+        </details>
+        {% elif can_cancel %}
+        <form method="POST" action="{{ url_for('decidir_alteracao_tarefa', request_id=req.id) }}" onsubmit="return confirm('Retirar este pedido de alteração?');">
+            <input type="hidden" name="action" value="cancel">
+            {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <button type="submit" class="btn btn-sm btn-light">Retirar pedido</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+</div>
+{%- endmacro %}
+
+
+{# Painel na tela da tarefa. #}
+{% macro change_requests_panel(requests, next_url) -%}
+{% if requests %}
+<section class="task-change-panel" id="alteracoes" aria-labelledby="changePanelTitle">
+    <h2 id="changePanelTitle">
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+        Alteração pendente de aprovação
+    </h2>
+    {% for req in requests %}
+        {{ change_request_card(req, req.can_decide, req.can_cancel, next_url=next_url) }}
+    {% endfor %}
+</section>
+{% endif %}
+{%- endmacro %}

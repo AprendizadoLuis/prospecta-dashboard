@@ -8,6 +8,7 @@
 {% endblock %}
 
 {% block content %}
+{% from "components/task_change_requests.html" import change_request_card %}
 
 {% macro approval_card(task, actions) %}
 <li class="recurrence-card approval-card">
@@ -75,7 +76,7 @@
             <span class="page-eyebrow">GESTÃO</span>
             <h1>Aprovações</h1>
             <p>
-                Tarefas concluídas pelo responsável que só são finalizadas depois de aprovadas.
+                Tarefas concluídas que só são finalizadas depois de aprovadas, e alterações de responsáveis, prazos e etapas pedidas pela equipe.
             </p>
         </div>
     </div>
@@ -108,6 +109,34 @@
             <p class="approval-empty">Nada para aprovar agora.</p>
         {% endif %}
     </section>
+
+    {# Ticket #8: pedidos de alteração (responsáveis, prazos, etapas). #}
+    <section class="approval-section" aria-labelledby="changesTitle">
+        <h2 id="changesTitle">
+            Alterações para você aprovar
+            <span class="approval-count">{{ changes_to_decide|length }}</span>
+        </h2>
+
+        {% if changes_to_decide %}
+            <div class="task-change-list">
+                {% for req in changes_to_decide %}{{ change_request_card(req, req.can_decide, req.can_cancel, back="aprovacoes", show_task=True) }}{% endfor %}
+            </div>
+        {% else %}
+            <p class="approval-empty">Nenhuma alteração esperando a sua aprovação.</p>
+        {% endif %}
+    </section>
+
+    {% if changes_sent %}
+    <section class="approval-section" aria-labelledby="changesSentTitle">
+        <h2 id="changesSentTitle">
+            Suas alterações aguardando aprovação
+            <span class="approval-count">{{ changes_sent|length }}</span>
+        </h2>
+        <div class="task-change-list">
+            {% for req in changes_sent %}{{ change_request_card(req, false, true, back="aprovacoes", show_task=True) }}{% endfor %}
+        </div>
+    </section>
+    {% endif %}
 
     <section class="approval-section" aria-labelledby="sentTitle">
         <h2 id="sentTitle">

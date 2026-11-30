@@ -39,6 +39,7 @@ from services.user_service import (
     parse_weekly_capacity,
     update_user_access,
     update_user_capacity,
+    update_user_supervisor,
     validate_new_user,
 )
 
@@ -77,7 +78,7 @@ def register_settings_routes(app, login_required):
             max_product_name_length=MAX_PRODUCT_NAME_LENGTH,
             product_roles={
                 key: label for key, label in USER_ROLES.items()
-                if key not in ("admin", "coordenador")
+                if key not in ("admin", "coordenador", "manager")
             },
             is_admin=is_admin(),
             error=error,
@@ -312,6 +313,28 @@ def register_settings_routes(app, login_required):
 
         if not user:
             return _users_redirect("Usuário não encontrado.")
+
+        # Ticket #8: o supervisor pode ser definido para qualquer um,
+        # inclusive você (não mexe no acesso).
+        if request.form.get("action") == "supervisor":
+            supervisor_id = request.form.get("supervisor_id") or None
+            supervisor = get_user(supervisor_id) if supervisor_id else None
+
+            if supervisor_id and (
+                not supervisor
+                or not supervisor["is_active"]
+                or supervisor["id"] == user["id"]
+            ):
+                return _users_redirect("Supervisor inválido.")
+
+            update_user_supervisor(user["id"], supervisor_id)
+
+            chosen = (
+                supervisor["name"] if supervisor
+                else "nenhum (admins e coordenadores aprovam)"
+            )
+
+            return _users_redirect(f"Supervisor de {user['name']}: {chosen}.")
 
         # Ninguém altera o próprio papel nem desativa a própria conta:
         # assim o sistema nunca fica sem administrador.

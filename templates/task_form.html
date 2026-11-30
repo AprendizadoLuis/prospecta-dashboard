@@ -7,6 +7,7 @@
 {% from "components/task_subtasks.html" import subtasks_field %}
 {% from "components/task_stages.html" import stage_actions, stage_editor %}
 {% from "components/task_timer.html" import timer_panel %}
+{% from "components/task_change_requests.html" import change_requests_panel %}
 
 {% block title %}{{ "Editar tarefa" if is_edit else "Nova tarefa" }} | Prospecte OS{% endblock %}
 
@@ -256,6 +257,13 @@
             <span class="task-form-eyebrow">GESTÃO</span>
             <h1>{{ "Editar tarefa" if is_edit else "Nova tarefa" }}</h1>
             <p>{{ "Atualize as informações da atividade." if is_edit else "Crie uma nova atividade para a equipe." }}</p>
+            {# Ticket #8: quem criou, também no topo do painel lateral. #}
+            {% if is_edit and task.created_by_name %}
+            <p class="task-form-creator">
+                <i class="bi bi-person-plus" aria-hidden="true"></i>
+                Criada por <strong>{{ task.created_by_name }}</strong>{% if task.created_at %} em {{ task.created_at.strftime("%d/%m/%Y às %H:%M") }}{% endif %}
+            </p>
+            {% endif %}
         </div>
 
         <a href="{{ back_url }}" class="btn btn-light">
@@ -301,6 +309,17 @@
                 {% endif %}
             </form>
         </div>
+    {% endif %}
+
+    {# Ticket #8: alterações pedidas por quem não edita direto. #}
+    {% if is_edit %}
+        {{ change_requests_panel(change_requests, back_url) }}
+        {% if edits_need_approval %}
+        <p class="task-change-hint">
+            <i class="bi bi-shield-lock" aria-hidden="true"></i>
+            Mudanças de responsáveis, prazos, etapas e aprovador são enviadas para aprovação do seu supervisor.
+        </p>
+        {% endif %}
     {% endif %}
 
     {# Ticket #9: tempo realizado (timer) x estimativa. #}
@@ -697,7 +716,7 @@
 
                     </div>
 
-                    <p class="task-timeline-text">{{ item.text|linkify }}</p>
+                    <p class="task-timeline-text">{{ item.text|linkify }}{% if item.approved_by_name %} <span class="task-timeline-approved">· aprovado por {{ item.approved_by_name }}</span>{% endif %}</p>
 
                 </div>
 

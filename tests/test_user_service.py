@@ -37,8 +37,6 @@ def test_every_assignable_role_is_accepted(role):
         ("email", "com espaco@empresa.com"),
         ("role", ""),
         ("role", "dono"),
-        # 'manager' existe no banco, mas não é um papel atribuível.
-        ("role", "manager"),
         ("password", ""),
         ("password", "1234567"),
         ("weekly_capacity_hours", None),

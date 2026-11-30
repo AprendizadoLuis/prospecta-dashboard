@@ -120,8 +120,12 @@
                 Painel de gestores, capacidade da equipe e regras do painel. Vê e reatribui todas as tarefas.
             </li>
             <li>
-                <strong>Gestor</strong>
-                Clientes, tarefas, relatórios e agenda. Não vê o painel nem as configurações.
+                <strong>Supervisor</strong>
+                Vê e gerencia as tarefas da equipe e aprova os pedidos de alteração de quem supervisiona.
+            </li>
+            <li>
+                <strong>Gestor de tráfego, Social media e Designer</strong>
+                Clientes, tarefas, relatórios e agenda. Mudanças de responsáveis, prazos e etapas de uma tarefa vão para a aprovação do supervisor da pessoa (ou de um admin ou coordenador, se ela não tiver supervisor).
             </li>
         </ul>
 
@@ -185,6 +189,27 @@
 
                     </div>
 
+
+                    {# Ticket #8: quem aprova os pedidos de alteração desta pessoa. #}
+                    {% if user.is_active and user.role not in ("admin", "coordenador", "manager") %}
+                    <form
+                        method="POST"
+                        action="{{ url_for('atualizar_acesso_usuario', user_id=user.id) }}"
+                        class="settings-role-form"
+                    >
+                        <input type="hidden" name="action" value="supervisor">
+                        <div class="settings-field">
+                            <label for="supervisor-{{ user.id }}">Supervisor</label>
+                            <select id="supervisor-{{ user.id }}" name="supervisor_id" class="form-select">
+                                <option value="">Nenhum (admins e coordenadores aprovam)</option>
+                                {% for other in users if other.is_active and other.id != user.id and other.role in ("admin", "coordenador", "manager") %}
+                                    <option value="{{ other.id }}" {% if user.supervisor_id == other.id %}selected{% endif %}>{{ other.name }} ({{ other.role_label }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-light settings-save">Salvar supervisor</button>
+                    </form>
+                    {% endif %}
 
                     {# Link de nova senha: para qualquer usuário ativo, inclusive você. #}
                     {% if user.is_active %}

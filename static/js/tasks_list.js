@@ -1018,6 +1018,19 @@ document.addEventListener("DOMContentLoaded", function () {
         actionError.hidden = false;
     }
 
+    /* Ticket #8: a mudança virou um pedido de alteração (quem não edita
+       direto). A linha continua com o valor atual. */
+    function showPending(result) {
+        const info = document.getElementById("tasksActionInfo");
+
+        if (!info || !result.pending) {
+            return;
+        }
+
+        info.querySelector("span").textContent = result.message;
+        info.hidden = false;
+    }
+
     function showLogPrompt(prompt) {
         const box = document.getElementById("logPrompt");
 
@@ -1593,6 +1606,11 @@ document.addEventListener("DOMContentLoaded", function () {
                                 .forEach(function (copy) {
                                     paintPeople(copy, result);
                                 });
+
+                            if (result.pending) {
+                                editor.set(previous);
+                                showPending(result);
+                            }
 
                             applyFilters();
                         })
@@ -2323,6 +2341,8 @@ document.addEventListener("DOMContentLoaded", function () {
                         paintDue(kanbanCard, result);
                         moveCard(kanbanCard);
                     }
+
+                    showPending(result);
 
                     applyFilters();
                 })

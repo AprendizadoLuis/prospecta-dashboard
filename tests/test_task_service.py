@@ -7,6 +7,7 @@ from services.task_service import (
     APP_TZ,
     MAX_UNPLANNED_NOTE_LENGTH,
     clean_planning,
+    describe_event,
     diff_events,
     format_hours,
     parse_due_date,
@@ -193,11 +194,41 @@ def test_unplanned_task_keeps_reason_and_note():
 # Histórico
 # ------------------------------------------------------------
 
-def test_no_events_when_nothing_tracked_changes():
-    old = valid_data()
-    new = valid_data(priority="high", description="Outra descrição")
+def test_no_events_when_nothing_changes():
+    assert diff_events(valid_data(), valid_data()) == []
+
+
+def test_other_fields_are_tracked():
+    """Ticket #8: prioridade, descrição e os demais campos entram no histórico."""
+    old = valid_data(estimated_hours=Decimal("2.00"))
+    new = valid_data(
+        priority="high",
+        description="Outra descrição",
+        estimated_hours=Decimal("3"),
+    )
+
+    assert diff_events(old, new) == [
+        ("priority", "medium", "high"),
+        ("estimated_hours", "2", "3"),
+        ("description", None, None),
+    ]
+
+
+def test_same_hours_in_other_format_is_not_a_change():
+    old = valid_data(estimated_hours=Decimal("2.00"))
+    new = valid_data(estimated_hours=Decimal("2"))
 
     assert diff_events(old, new) == []
+
+
+def test_describe_tracked_fields():
+    assert describe_event("priority", "medium", "high", {}) == (
+        "mudou a prioridade de Média para Alta"
+    )
+    assert describe_event("estimated_hours", "2", "3.5", {}) == (
+        "mudou a estimativa de 2 h para 3,5 h"
+    )
+    assert describe_event("description", None, None, {}) == "editou a descrição"
 
 
 def test_title_change_is_tracked():

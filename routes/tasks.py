@@ -11,7 +11,14 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from flask import jsonify, redirect, render_template, request, url_for
 
-from routes.permissions import can_manage_team, current_user_id, is_admin
+from routes.permissions import (
+    can_edit_directly,
+    can_manage_team,
+    current_role,
+    current_user_id,
+    is_admin,
+)
+from services import change_request_service as cr
 from services import flow_service as fs
 from services import task_timer_service as timer
 from services.auth_service import get_db_connection
@@ -624,6 +631,51 @@ def _stage_message(stage):
     name = stage.get("responsible_name") or "o responsável"
 
     return f"Etapa concluída. A tarefa passou para {stage['name']}, com {name}."
+
+
+def _split_proposal(task, data):
+    """
+    Ticket #8: para quem não edita direto, tira de `data` as mudanças de
+    responsáveis, prazo e aprovador (que voltam ao valor atual) e devolve
+    (data, mudanças) para virarem um pedido de alteração.
+    """
+    changes = [
+        change for change in (
+            cr.assignee_change(task, data["assigned_to"], data["assignee_ids"]),
+            cr.due_change(task, data["due_date"]),
+            cr.approver_change(
+                task, data["requires_approval"], data["approver_id"]
+            ),
+        )
+        if change
+    ]
+    fields = {
+        "assignees": ("assigned_to", "assignee_ids"),
+        "due_date": ("due_date",),
+        "approver": ("requires_approval", "approver_id"),
+    }
+    data = dict(data)
+
+    for change in changes:
+        for field in fields[change["field"]]:
+            data[field] = task[field]
+
+    return data, changes
+
+
+def _propose(task, changes):
+    """Grava o pedido e devolve o aviso para quem pediu (ou None)."""
+    if not changes:
+        return None
+
+    created = cr.create(task, current_user_id(), changes)
+    who = created["approver_name"] or "um admin ou coordenador"
+    names = {user["id"]: user["name"] for user in list_active_users()}
+
+    return (
+        f"A mudança ({cr.summary(changes, names)}) ficou pendente de "
+        f"aprovação de {who}."
+    )
 
 
 def register_task_routes(app, login_required):
@@ -1306,6 +1358,16 @@ def register_task_routes(app, login_required):
                     data, list_products(), task["product_id"]
                 )
 
+            # Ticket #8: responsáveis, prazo e aprovador de quem não edita
+            # direto viram um pedido; o resto é salvo agora.
+            proposal = []
+
+            if not error and not can_edit_directly():
+                error = _assignees_error(data, task["assignee_ids"])
+
+                if not error:
+                    data, proposal = _split_proposal(task, data)
+
             # Trocar o aprovador (ou tirar a aprovação) e concluir no mesmo
             # salvamento pularia a aprovação: primeiro salva, depois conclui.
             approval_changed = (
@@ -1341,6 +1403,7 @@ def register_task_routes(app, login_required):
 
             if not error:
                 update_task(task, data, current_user_id())
+                pending = _propose(task, proposal)
 
                 if (
                     data["status"] in ("completed", AWAITING_APPROVAL)
@@ -1359,7 +1422,10 @@ def register_task_routes(app, login_required):
                         ),
                     )
 
-                return _back_to_list("Tarefa atualizada com sucesso.")
+                return _back_to_list(
+                    "Tarefa atualizada com sucesso."
+                    + (f" {pending}" if pending else "")
+                )
 
             # Reexibe o formulário com o que o usuário digitou.
             form = {
@@ -1387,6 +1453,15 @@ def register_task_routes(app, login_required):
             print(f"ERRO AO CARREGAR O TEMPO DA TAREFA: {exc}")
             time_summary = []
 
+        try:
+            change_requests = cr.with_permissions(
+                cr.list_pending_for_task(task["id"]),
+                current_user_id(), current_role(),
+            )
+        except Exception as exc:
+            print(f"ERRO AO CARREGAR OS PEDIDOS DE ALTERAÇÃO: {exc}")
+            change_requests = []
+
         return render_template(
             "task_form.html",
             active_page="tarefas",
@@ -1408,6 +1483,8 @@ def register_task_routes(app, login_required):
             planning_required=task["planning"] is not None,
             timeline=timeline,
             time_summary=time_summary,
+            change_requests=change_requests,
+            edits_need_approval=not can_edit_directly(),
             timer_running=current_user_id() in task.get("timer_running_ids", []),
             can_track=timer.can_track(task),
             comment_count=sum(
@@ -1516,13 +1593,23 @@ def register_task_routes(app, login_required):
                         "due_date": request.form.get(prefix + "date"),
                     })
 
+        proposal = []
+
         if not error and (changes or additions or removals):
-            try:
-                fs.update_stages(
-                    task, changes, additions, removals, current_user_id()
+            if can_edit_directly():
+                try:
+                    fs.update_stages(
+                        task, changes, additions, removals, current_user_id()
+                    )
+                except fs.StageError as exc:
+                    error = str(exc)
+            else:
+                # Ticket #8: vira um pedido de alteração.
+                proposal = cr.stage_changes(
+                    fs.get_task_stages(task["id"]), changes, additions,
+                    removals,
+                    (fs.get_board(task["board_id"]) or {}).get("stages", []),
                 )
-            except fs.StageError as exc:
-                error = str(exc)
 
         if error:
             form = {
@@ -1536,8 +1623,12 @@ def register_task_routes(app, login_required):
             return None, error, form
 
         update_task(get_task(task["id"]), data, current_user_id())
+        pending = _propose(task, proposal)
 
-        return _back_to_list("Tarefa atualizada com sucesso."), None, task
+        return _back_to_list(
+            "Tarefa atualizada com sucesso."
+            + (f" {pending}" if pending else "")
+        ), None, task
 
     def _back_to_comments(task_id, message=None):
         return redirect(
@@ -1933,6 +2024,18 @@ def register_task_routes(app, login_required):
             "priority_label": TASK_PRIORITIES[priority],
         })
 
+    def _propose_current_stage(task, new):
+        """Pedido de alteração da etapa atual (responsável ou prazo)."""
+        stages = fs.get_task_stages(task["id"])
+        current = fs.current_of(stages)
+
+        if current is None:
+            return None
+
+        return _propose(task, cr.stage_changes(
+            stages, {current["id"]: new}, [], [], []
+        ))
+
     def _change_stage_owner(task):
         """Uma pessoa por etapa: troca quem está com a etapa atual."""
         if not fs.can_manage_stages(task, current_user_id(), can_manage_team()):
@@ -1956,15 +2059,24 @@ def register_task_routes(app, login_required):
                 "error": f"A etapa {task['stage_name']} tem um responsável só.",
             }), 400
 
-        try:
-            fs.change_current_responsible(task, ids[0], current_user_id())
-        except fs.StageError as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 400
+        pending = None
+
+        if can_edit_directly():
+            try:
+                fs.change_current_responsible(task, ids[0], current_user_id())
+            except fs.StageError as exc:
+                return jsonify({"ok": False, "error": str(exc)}), 400
+        else:
+            pending = _propose_current_stage(
+                task, {"responsible_id": ids[0]}
+            )
 
         updated = get_task(task["id"])
 
         return jsonify({
             "ok": True,
+            "pending": bool(pending),
+            "message": pending,
             "assigned_to": updated["assigned_to"],
             "assignees": updated["assignees"],
             "assignee_ids": updated["assignee_ids"],
@@ -2004,12 +2116,20 @@ def register_task_routes(app, login_required):
         if message:
             return jsonify({"ok": False, "error": message}), 400
 
-        change_task_assignees(task, ids, current_user_id())
+        pending = None
+
+        if can_edit_directly():
+            change_task_assignees(task, ids, current_user_id())
+        else:
+            change = cr.assignee_change(task, principal, ids)
+            pending = _propose(task, [change] if change else [])
 
         updated = get_task(task["id"])
 
         return jsonify({
             "ok": True,
+            "pending": bool(pending),
+            "message": pending,
             "assigned_to": updated["assigned_to"],
             "assignees": updated["assignees"],
             "assignee_ids": updated["assignee_ids"],
@@ -2039,7 +2159,20 @@ def register_task_routes(app, login_required):
         if not due_date:
             return jsonify({"ok": False, "error": "Informe a data e a hora."}), 400
 
-        if task.get("board_id"):
+        pending = None
+
+        if not can_edit_directly():
+            # Ticket #8: vira um pedido; a linha continua com o prazo atual.
+            if task.get("board_id"):
+                pending = _propose_current_stage(task, {
+                    "due_date": due_date.astimezone(APP_TZ).date().isoformat(),
+                })
+            else:
+                change = cr.due_change(task, due_date)
+                pending = _propose(task, [change] if change else [])
+
+            due_date = task["due_date"]
+        elif task.get("board_id"):
             # O prazo atual da etapa é um dia; a hora fica a do fluxo.
             try:
                 fs.change_current_due(
@@ -2058,6 +2191,8 @@ def register_task_routes(app, login_required):
 
         return jsonify({
             "ok": True,
+            "pending": bool(pending),
+            "message": pending,
             "due_iso": due_date.isoformat(),
             "due_input": due_date.strftime("%Y-%m-%dT%H:%M"),
             "due_long": due_date.strftime("%d/%m/%Y"),
@@ -2109,17 +2244,79 @@ def register_task_routes(app, login_required):
             to_approve, sent = [], []
             error = "Não foi possível carregar as aprovações. Tente novamente."
 
+        # Ticket #8: pedidos de alteração.
+        try:
+            changes_to_decide = cr.with_permissions(
+                cr.list_pending_to_decide(current_user_id(), current_role()),
+                current_user_id(), current_role(),
+            )
+            changes_sent = cr.with_permissions(
+                cr.list_pending_by_requester(current_user_id()),
+                current_user_id(), current_role(),
+            )
+        except Exception as exc:
+            print(f"ERRO AO LISTAR PEDIDOS DE ALTERAÇÃO: {exc}")
+            changes_to_decide, changes_sent = [], []
+
         return render_template(
             "task_approvals.html",
             active_page="tarefas",
             active_tab="aprovacoes",
             to_approve=to_approve,
             sent=sent,
+            changes_to_decide=changes_to_decide,
+            changes_sent=changes_sent,
             can_manage_team=can_manage_team(),
             max_rejection_length=MAX_REJECTION_LENGTH,
             error=error,
             message=request.args.get("message"),
         )
+
+    @app.route("/tarefas/alteracoes/<uuid:request_id>", methods=["POST"])
+    @login_required
+    def decidir_alteracao_tarefa(request_id):
+        """
+        Ticket #8: aprovar (action=approve), recusar (reject, com motivo
+        opcional em note) ou retirar (cancel) um pedido de alteração.
+        """
+        change = cr.get(request_id)
+        action = request.form.get("action")
+        error = None
+
+        if not change:
+            return _back_to_list("Pedido de alteração não encontrado.")
+
+        if change["status"] != "pending":
+            error = "Este pedido já foi decidido."
+        elif action in ("approve", "reject"):
+            if not cr.can_decide(change, current_user_id(), current_role()):
+                error = "Você não pode decidir este pedido."
+            elif action == "approve":
+                error = cr.approve(change, current_user_id())
+            else:
+                error = cr.reject(
+                    change, current_user_id(), request.form.get("note")
+                )
+        elif action == "cancel":
+            error = cr.cancel(change, current_user_id())
+        else:
+            error = "Ação inválida."
+
+        message = error or {
+            "approve": "Alteração aprovada e aplicada.",
+            "reject": "Alteração recusada.",
+            "cancel": "Pedido retirado.",
+        }[action]
+
+        if request.form.get("back") == "aprovacoes":
+            return redirect(url_for("aprovacoes_tarefas", message=message))
+
+        return redirect(url_for(
+            "editar_tarefa",
+            task_id=change["task_id"],
+            message=message,
+            next=_return_target(),
+        ))
 
     def _approval_target(task_id):
         """(tarefa, mensagem de erro) para aprovar ou devolver."""

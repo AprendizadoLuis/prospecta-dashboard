@@ -610,7 +610,49 @@ def diff_events(old, new):
     if before != after:
         events.append(("blocked", before, after))
 
+    # Ticket #8: os demais campos da tarefa também entram no histórico.
+    # Só compara o que veio em `new` (algumas mudanças passam só parte).
+    for field, event_type in _PLAIN_EVENT_FIELDS:
+        if field not in new:
+            continue
+
+        before = _plain_value(field, old.get(field))
+        after = _plain_value(field, new.get(field))
+
+        if before != after:
+            events.append((event_type, before, after))
+
+    if "description" in new and (
+        (old.get("description") or "").strip()
+        != (new.get("description") or "").strip()
+    ):
+        events.append(("description", None, None))
+
     return events
+
+
+# (campo da tarefa, tipo do registro no histórico)
+_PLAIN_EVENT_FIELDS = (
+    ("priority", "priority"),
+    ("client_id", "client"),
+    ("product_id", "product"),
+    ("estimated_hours", "estimated_hours"),
+    ("task_type", "task_type"),
+    ("planning", "planning"),
+)
+
+
+def _plain_value(field, value):
+    if value in (None, ""):
+        return None
+
+    if field == "estimated_hours":
+        try:
+            return f"{Decimal(str(value)).normalize():f}"
+        except (InvalidOperation, ValueError):
+            return str(value)
+
+    return str(value)
 
 
 def _block_value(task):
@@ -802,7 +844,13 @@ _TASK_SELECT = """
         ) AS comment_count,
         -- Timer (services/task_timer_service.py, ticket #9).
         """ + TRACKED_SECONDS_SQL + """ AS tracked_seconds,
-        """ + RUNNING_USERS_SQL + """ AS timer_running_users
+        """ + RUNNING_USERS_SQL + """ AS timer_running_users,
+        -- Pedidos de alteração pendentes (ticket #8).
+        (
+            SELECT COUNT(*)
+            FROM task_change_requests cr
+            WHERE cr.task_id = t.id AND cr.status = 'pending'
+        ) AS pending_change_count
     FROM tasks t
     LEFT JOIN task_stages current_stage ON current_stage.id = t.current_stage_id
     LEFT JOIN task_model_runs model_run ON model_run.id = t.model_run_id
@@ -976,6 +1024,7 @@ def _serialize_task(row):
         "model_name": row.get("model_name"),
         **_serialize_dates(row, due_date),
         **timer_fields(row),
+        "pending_changes": int(row.get("pending_change_count") or 0),
     }
 
 
@@ -1654,18 +1703,22 @@ def change_task_priority(task, priority, actor_id):
                 """,
                 (priority, task["id"]),
             )
+            _insert_events(cur, task["id"], actor_id, [
+                ("priority", task["priority"], priority),
+            ])
 
         conn.commit()
 
     return True
 
 
-def change_task_assignees(task, ids, actor_id):
+def change_task_assignees(task, ids, actor_id, principal=None):
     """
     Troca só as pessoas da tarefa (direto na lista). A principal continua
-    a mesma se ela ficou na lista. Registra no histórico.
+    a mesma se ela ficou na lista (ou passa a ser `principal`, quando
+    vem de um pedido de alteração aprovado). Registra no histórico.
     """
-    principal, ids = clean_assignees(ids, task["assigned_to"])
+    principal, ids = clean_assignees(ids, principal or task["assigned_to"])
 
     with get_db_connection() as conn:
         with conn.cursor() as cur:
@@ -1726,6 +1779,33 @@ def change_task_due(task, due_date, actor_id):
         conn.commit()
 
     return True
+
+
+def change_task_approver(task, requires_approval, approver_id, actor_id):
+    """
+    Liga, desliga ou troca a aprovação (pedido de alteração aprovado,
+    ticket #8). Registra no histórico.
+    """
+    new = {
+        **task,
+        "requires_approval": bool(requires_approval),
+        "approver_id": approver_id if requires_approval else None,
+    }
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE tasks
+                SET requires_approval = %s, approver_id = %s,
+                    updated_at = now()
+                WHERE id = %s
+                """,
+                (new["requires_approval"], new["approver_id"], task["id"]),
+            )
+            _insert_events(cur, task["id"], actor_id, diff_events(task, new))
+
+        conn.commit()
 
 
 MAX_REJECTION_LENGTH = 1000
@@ -2020,7 +2100,46 @@ def describe_event(event_type, old_value, new_value, user_names):
     if event_type == "stage_removed":
         return f"tirou a etapa {old_value}"
 
+    # Ticket #8.
+    labels = _EVENT_LABELS.get(event_type)
+
+    if labels:
+        noun, mapping = labels
+
+        def label(value):
+            if value is None:
+                return "nenhum(a)"
+            if mapping == "users":
+                return user_names.get(value, "outro")
+            if event_type == "estimated_hours":
+                return f"{value.replace('.', ',')} h"
+            return mapping.get(value, value) if mapping else value
+
+        return f"mudou {noun} de {label(old_value)} para {label(new_value)}"
+
+    if event_type == "description":
+        return "editou a descrição"
+
+    if event_type == "change_requested":
+        return f"pediu uma alteração (aguardando aprovação): {new_value}"
+
+    if event_type == "change_rejected":
+        reason = f" Motivo: {old_value}" if old_value else ""
+        return f"recusou a alteração pedida: {new_value}.{reason}"
+
     return "atualizou a tarefa"
+
+
+# Ticket #8: rótulos dos campos simples no histórico. Cliente e produto
+# chegam com o nome no lugar do id (list_task_timeline).
+_EVENT_LABELS = {
+    "priority": ("a prioridade", TASK_PRIORITIES),
+    "task_type": ("o tipo", TASK_TYPES),
+    "planning": ("o planejamento", TASK_PLANNING),
+    "estimated_hours": ("a estimativa", None),
+    "client": ("o cliente", None),
+    "product": ("o produto", None),
+}
 
 
 def _format_stage_day(value):
@@ -2028,6 +2147,17 @@ def _format_stage_day(value):
         return date.fromisoformat(value).strftime("%d/%m/%Y")
     except (TypeError, ValueError):
         return "sem data"
+
+
+def _event_names(row, mapping):
+    """(de, para) do registro, com o nome no lugar do id quando houver."""
+    if not mapping:
+        return row["old_value"], row["new_value"]
+
+    return tuple(
+        mapping.get(value, value) if value else None
+        for value in (row["old_value"], row["new_value"])
+    )
 
 
 def list_task_timeline(task_id):
@@ -2065,9 +2195,11 @@ def list_task_timeline(task_id):
                     e.created_at,
                     e.actor_id,
                     u.name AS author_name,
-                    u.avatar_url AS author_avatar_url
+                    u.avatar_url AS author_avatar_url,
+                    approver.name AS approved_by_name
                 FROM task_events e
                 LEFT JOIN users u ON u.id = e.actor_id
+                LEFT JOIN users approver ON approver.id = e.approved_by
                 WHERE e.task_id = %s
                 """,
                 (task_id,),
@@ -2077,6 +2209,21 @@ def list_task_timeline(task_id):
             # Nomes para descrever as trocas de responsável.
             cur.execute("SELECT id, name FROM users")
             user_names = {str(row["id"]): row["name"] for row in cur.fetchall()}
+
+            # Cliente e produto: o histórico guarda o id; mostra o nome.
+            names = {}
+
+            if any(row["event_type"] == "client" for row in events):
+                cur.execute("SELECT id, name FROM clients")
+                names["client"] = {
+                    str(row["id"]): row["name"] for row in cur.fetchall()
+                }
+
+            if any(row["event_type"] == "product" for row in events):
+                cur.execute("SELECT id, name FROM products")
+                names["product"] = {
+                    str(row["id"]): row["name"] for row in cur.fetchall()
+                }
 
     timeline = []
 
@@ -2100,10 +2247,10 @@ def list_task_timeline(task_id):
             "author_avatar_url": row["author_avatar_url"],
             "text": describe_event(
                 row["event_type"],
-                row["old_value"],
-                row["new_value"],
+                *_event_names(row, names.get(row["event_type"])),
                 user_names,
             ),
+            "approved_by_name": row.get("approved_by_name"),
             "created_at": to_local(row["created_at"]),
         })
 

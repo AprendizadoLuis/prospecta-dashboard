@@ -17,3 +17,6 @@ tokens/
 # Node
 node_modules/
 .vercel
+
+.vscode/
+/test_*.py

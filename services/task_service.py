@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from psycopg.rows import dict_row
 
 from services.auth_service import get_db_connection
+from services.product_service import product_tone
 from services.task_dates import (
     DELIVERY_LABELS,
     as_date,
@@ -918,6 +919,11 @@ def _serialize_task(row):
         "blocked_by_name": row["blocked_by_name"],
         "product_name": row["product_name"],
         "product_uses_client_manager": bool(row["product_uses_client_manager"]),
+        "product_tone": (
+            product_tone(row["product_name"], row["product_id"])
+            if row["product_name"]
+            else None
+        ),
         "account_responsible_id": (
             str(row["account_responsible_id"])
             if row["account_responsible_id"]

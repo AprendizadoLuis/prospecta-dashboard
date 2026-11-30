@@ -20,6 +20,23 @@ from services.auth_service import get_db_connection
 
 MAX_PRODUCT_NAME_LENGTH = 80
 
+# Cor da etiqueta do produto na lista e no Kanban (static/css/tasks.css,
+# .task-product-tone-*). Tráfego e social têm cor fixa; os outros pegam
+# uma das demais, sempre a mesma para o mesmo produto.
+_FIXED_TONES = (("tráfego", "traffic"), ("trafego", "traffic"), ("social", "social"))
+_OTHER_TONES = ("green", "amber", "violet", "teal", "slate")
+
+
+def product_tone(name, product_id=None):
+    lowered = (name or "").lower()
+
+    for word, tone in _FIXED_TONES:
+        if word in lowered:
+            return tone
+
+    key = str(product_id or lowered)
+    return _OTHER_TONES[sum(key.encode("utf-8")) % len(_OTHER_TONES)]
+
 
 def _serialize_product(row):
     return {

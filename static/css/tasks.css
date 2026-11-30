@@ -1005,6 +1005,15 @@ button.tasks-tab {
     color: #a3336e;
 }
 
+/* Uma cor por produto (services/product_service.py, product_tone). */
+.task-product-tone-social { background: #fdf0f7; color: #a3336e; }
+.task-product-tone-traffic { background: #eaf2ff; color: #1f5fcc; }
+.task-product-tone-green { background: #eaf8f0; color: #1b7048; }
+.task-product-tone-amber { background: #fff5e0; color: #94600b; }
+.task-product-tone-violet { background: #f2edff; color: #6a43c7; }
+.task-product-tone-teal { background: #e6f7f8; color: #12737c; }
+.task-product-tone-slate { background: #eef1f6; color: #4a5872; }
+
 
 /* ============================================================
    LISTA DE PESSOAS DA TAREFA (formulário e pop-up)

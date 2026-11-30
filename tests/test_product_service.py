@@ -85,3 +85,19 @@ def test_new_user_types_exist():
 
     assert USER_ROLES["user"] == "Gestor de tráfego"
     assert {"social_media", "designer"} <= set(USER_ROLES)
+
+
+def test_product_tone_traffic_and_social_differ():
+    from services.product_service import product_tone
+
+    assert product_tone("Gestão de tráfego pago", "a") == "traffic"
+    assert product_tone("Mentoria de tráfego pago", "b") == "traffic"
+    assert product_tone("Social media", "c") == "social"
+
+
+def test_product_tone_other_products_are_stable():
+    from services.product_service import product_tone
+
+    tone = product_tone("Implementação de CRM", "123")
+    assert tone not in ("traffic", "social")
+    assert product_tone("Implementação de CRM", "123") == tone

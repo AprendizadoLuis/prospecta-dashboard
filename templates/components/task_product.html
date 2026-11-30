@@ -28,10 +28,11 @@
 {% endmacro %}
 
 
-{# Etiqueta da lista: só para o que não é tráfego, que é o padrão. #}
+{# Etiqueta da lista e do Kanban: todo produto aparece, cada um com a
+   sua cor (services/product_service.py, product_tone). #}
 {% macro product_badge(task) %}
-{% if task.product_name and not task.product_uses_client_manager %}
-    <span class="task-planning task-planning-product" title="Produto: {{ task.product_name }}{% if task.account_responsible_name %} · conta de {{ task.account_responsible_name }}{% endif %}">
+{% if task.product_name %}
+    <span class="task-planning task-planning-product task-product-tone-{{ task.product_tone or 'slate' }}" title="Produto: {{ task.product_name }}{% if task.account_responsible_name %} · conta de {{ task.account_responsible_name }}{% endif %}">
         <i class="bi bi-box-seam" aria-hidden="true"></i>
         {{ task.product_name }}
     </span>

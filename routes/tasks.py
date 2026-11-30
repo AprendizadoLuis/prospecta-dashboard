@@ -38,6 +38,7 @@ from services.task_image_service import (
     validate_image,
 )
 from services.ticket_attachment_service import MAX_FILE_BYTES
+from services.task_dates import stage_path
 from services.subtask_service import (
     MAX_SUBTASK_TITLE_LENGTH,
     MAX_SUBTASKS,
@@ -1513,10 +1514,16 @@ def register_task_routes(app, login_required):
             and stage["position"] > current["position"]
         ]
 
+        path = stage_path(stages, current["id"] if current else None)
+
         return {
             "board": board,
             "stages": stages,
             "current": current,
+            # A próxima etapa desta tarefa (barra "Avançar etapa").
+            "next": path["next"],
+            "back": path["back"],
+            "today": datetime.now(APP_TZ).date(),
             "addable": addable if manage else [],
             "can_manage": manage,
             "can_advance": fs.can_advance(

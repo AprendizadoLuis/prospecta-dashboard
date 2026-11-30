@@ -136,6 +136,65 @@ def upcoming_by_person(stages, current_stage_id):
     return result
 
 
+def _stage_ref(stage):
+    return {
+        "id": str(stage.get("id")),
+        "board_stage_id": str(stage.get("board_stage_id") or ""),
+        "name": stage.get("name"),
+        "kind": stage.get("kind"),
+        "responsible_id": str(stage.get("responsible_id") or "") or None,
+        "responsible_name": stage.get("responsible_name"),
+        "responsible_avatar_url": stage.get("responsible_avatar_url"),
+    }
+
+
+def stage_path(stages, current_stage_id):
+    """
+    Para onde a tarefa anda a partir da etapa atual, pelas etapas que
+    ELA tem (nem toda tarefa tem todas as colunas do board):
+
+      next   a próxima etapa ainda não concluída depois da atual (a
+             final, quando é a última); None se a tarefa já terminou
+      back   numa aprovação, a etapa de trabalho para onde ela devolve
+
+    `stages` na ordem do board, como vêm do banco.
+    """
+    stages = list(stages or [])
+    ids = [str(stage.get("id")) for stage in stages]
+
+    if not current_stage_id or str(current_stage_id) not in ids:
+        return {"next": None, "back": None}
+
+    index = ids.index(str(current_stage_id))
+    current = stages[index]
+
+    if current.get("kind") == "final":
+        return {"next": None, "back": None}
+
+    following = next(
+        (
+            stage for stage in stages[index + 1:]
+            if stage.get("kind") == "final" or not stage.get("completed_at")
+        ),
+        None,
+    )
+    back = None
+
+    if current.get("kind") == "approval":
+        back = next(
+            (
+                stage for stage in reversed(stages[:index])
+                if stage.get("kind") == "work"
+            ),
+            None,
+        )
+
+    return {
+        "next": _stage_ref(following) if following else None,
+        "back": _stage_ref(back) if back else None,
+    }
+
+
 def stage_on_time(stage):
     """True/False para etapa concluída com data planejada; None nos demais."""
     planned = as_date(stage.get("planned_date"))

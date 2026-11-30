@@ -2622,8 +2622,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function clearDropTargets() {
         columns.forEach(function (column) {
-            column.classList.remove("is-drop-target");
+            column.classList.remove("is-drop-target", "is-next-target", "is-back-target", "is-locked");
         });
+    }
+
+    /* Tarefa de board: a coluna da próxima etapa DESTA tarefa (pode
+       pular colunas, quando ela não tem todas as etapas do board) e,
+       numa aprovação, a coluna para onde ela devolve. */
+    function stageTargets(card) {
+        const set = card.closest("[data-board-kanban]") || document;
+
+        function columnOf(stageId) {
+            return stageId
+                ? set.querySelector('.kanban-column[data-kanban-column="' + stageId + '"]')
+                : null;
+        }
+
+        return {
+            next: columnOf(card.dataset.nextStage),
+            back: card.dataset.stageKind === "approval" ? columnOf(card.dataset.backStage) : null
+        };
     }
 
     function bindCardDrag(card) {
@@ -2636,6 +2654,23 @@ document.addEventListener("DOMContentLoaded", function () {
             card.classList.add("is-dragging");
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", card.dataset.taskId);
+
+            /* Mostra para onde dá para soltar: a próxima etapa acende,
+               as outras colunas ficam apagadas. */
+            if (card.dataset.boardId) {
+                const targets = stageTargets(card);
+                const from = card.closest(".kanban-column");
+
+                columns.forEach(function (column) {
+                    if (column === targets.next) {
+                        column.classList.add("is-next-target");
+                    } else if (column === targets.back) {
+                        column.classList.add("is-back-target");
+                    } else if (column !== from) {
+                        column.classList.add("is-locked");
+                    }
+                });
+            }
         });
 
         card.addEventListener("dragend", function () {
@@ -2679,25 +2714,28 @@ document.addEventListener("DOMContentLoaded", function () {
                 return;
             }
 
-            /* Etapas: só para a próxima coluna (conclui a etapa) ou, de uma
-               aprovação, para a anterior (devolve). */
+            /* Etapas: só para a próxima etapa desta tarefa (conclui a
+               atual, mesmo que ela pule colunas) ou, de uma aprovação,
+               para a etapa de trabalho anterior (devolve). */
             const from = dragged.closest(".kanban-column");
-            const delta = Number(column.dataset.columnIndex) -
-                Number(from.dataset.columnIndex);
+            const targets = stageTargets(dragged);
 
             if (column === from) {
                 return;
             }
 
-            if (delta === 1) {
+            if (column === targets.next) {
                 stageAction(dragged, "advance");
-            } else if (delta === -1 && dragged.dataset.stageKind === "approval") {
+            } else if (targets.back && column === targets.back) {
                 stageAction(dragged, "return");
-            } else {
+            } else if (dragged.dataset.nextStageName) {
                 showError(
-                    "Arraste para a próxima etapa para concluir a atual. " +
-                    "Pular etapas não é permitido."
+                    "A próxima etapa de \"" + dragged.dataset.title + "\" é " +
+                    dragged.dataset.nextStageName + ". Arraste para essa coluna " +
+                    "ou use o botão Avançar etapa no cartão."
                 );
+            } else {
+                showError("Esta tarefa já está na última etapa.");
             }
         });
 

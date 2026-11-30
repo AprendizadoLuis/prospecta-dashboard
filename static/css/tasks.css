@@ -2163,3 +2163,523 @@ button.tasks-tab {
     color: #1f7a4d;
     font-weight: 600;
 }
+
+
+/* ============================================================
+   TRILHA DAS ETAPAS (painel da etapa, tela da tarefa)
+   A foto de quem faz cada etapa: feitas com check, a atual em
+   destaque, a próxima marcada em verde, as outras apagadas.
+   ============================================================ */
+
+/* Coluna sem quebra: com wrap, a largura viraria a da trilha inteira
+   (e passaria da tela no celular). A trilha rola para o lado. */
+.task-stage-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    min-width: 0;
+}
+
+.task-stage-actions > * {
+    min-width: 0;
+}
+
+.journey-avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #1473ea;
+    color: #fff;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.journey-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.journey-avatar-sm {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    font-size: 12px;
+}
+
+.journey-avatar-md {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 15px;
+}
+
+.stage-journey {
+    display: flex;
+    margin: 4px 0 0;
+    padding: 6px 2px 2px;
+    overflow-x: auto;
+    list-style: none;
+}
+
+.stage-journey-step {
+    position: relative;
+    flex: 1 0 92px;
+    min-width: 92px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    text-align: center;
+}
+
+/* Linha entre as etapas. */
+.stage-journey-step + .stage-journey-step::before {
+    content: "";
+    position: absolute;
+    top: 24px;
+    right: calc(50% + 26px);
+    left: calc(-50% + 26px);
+    height: 3px;
+    border-radius: 3px;
+    background: #d9e3f2;
+}
+
+.stage-journey-step.is-done + .stage-journey-step::before {
+    background: #22b07d;
+}
+
+.stage-journey-node {
+    position: relative;
+    display: inline-flex;
+}
+
+.stage-journey-step .journey-avatar {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #d9e3f2;
+}
+
+.stage-journey-step.is-done .journey-avatar {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #22b07d;
+}
+
+.stage-journey-step.is-current .journey-avatar {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 5px #1769e0, 0 6px 16px rgba(23, 105, 224, .35);
+    animation: stage-pulse 2.4s ease-in-out infinite;
+}
+
+.stage-journey-step.is-next .journey-avatar {
+    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #22b07d;
+}
+
+.stage-journey-step.is-future .journey-avatar {
+    filter: grayscale(.6);
+    opacity: .55;
+}
+
+.stage-journey-step.is-final .journey-avatar {
+    background: #e3ecfb;
+    color: #1769e0;
+}
+
+.stage-journey-step.is-final.is-current .journey-avatar {
+    background: #22b07d;
+    color: #fff;
+}
+
+@keyframes stage-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #1769e0, 0 6px 16px rgba(23, 105, 224, .35); }
+    50% { box-shadow: 0 0 0 3px #fff, 0 0 0 7px rgba(23, 105, 224, .45), 0 6px 18px rgba(23, 105, 224, .45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stage-journey-step.is-current .journey-avatar {
+        animation: none;
+    }
+}
+
+.stage-journey-check {
+    position: absolute;
+    right: -4px;
+    bottom: -3px;
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #22b07d;
+    color: #fff;
+    font-size: 10px;
+}
+
+.stage-journey-name {
+    margin-top: 5px;
+    color: #14284b;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.stage-journey-step.is-future .stage-journey-name,
+.stage-journey-step.is-future .stage-journey-person {
+    color: #8a98b1;
+}
+
+.stage-journey-person {
+    color: #5b6a84;
+    font-size: 11px;
+}
+
+.stage-journey-now {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #1769e0;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+
+/* ============================================================
+   BARRA DA ETAPA (rodapé fixo da tela da tarefa)
+   ============================================================ */
+
+.stage-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    margin: 24px 0 0;
+    padding: 0 0 10px;
+}
+
+.stage-bar-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 16px;
+    border: 1px solid #dce6f5;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 -4px 24px rgba(16, 43, 99, .12);
+}
+
+.stage-bar-arrow {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    font-size: 20px;
+    cursor: pointer;
+    list-style: none;
+    transition: transform .12s ease, background .12s ease;
+}
+
+.stage-bar-arrow::-webkit-details-marker {
+    display: none;
+}
+
+.stage-bar-arrow-back {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    background: #eef3fb;
+    color: #52627f;
+    font-size: 15px;
+}
+
+.stage-bar-arrow-back:hover {
+    background: #fff1cc;
+    color: #8a5300;
+}
+
+.stage-bar-arrow-back.is-disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.stage-bar-arrow-back.is-disabled:hover {
+    background: #eef3fb;
+    color: #52627f;
+}
+
+.stage-bar-arrow-next {
+    background: #17a673;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(23, 166, 115, .35);
+}
+
+.stage-bar-arrow-next:hover,
+.stage-bar-arrow-next:focus-visible {
+    background: #128a5f;
+    transform: scale(1.06);
+}
+
+.stage-bar-arrow-next.is-last {
+    background: #1769e0;
+    box-shadow: 0 6px 16px rgba(23, 105, 224, .35);
+}
+
+.stage-bar-arrow-next.is-last:hover {
+    background: #1257bd;
+}
+
+.stage-bar-arrow-reopen {
+    background: #eef3fb;
+    color: #1769e0;
+}
+
+/* Pop-ups (lista das etapas, devolver) abrem para cima. */
+.stage-bar-pop {
+    position: relative;
+}
+
+.stage-bar-pop > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.stage-bar-pop > summary::-webkit-details-marker {
+    display: none;
+}
+
+.stage-bar-current > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 4px 4px;
+    border-radius: 999px;
+    transition: background .12s ease;
+}
+
+.stage-bar-current > summary:hover {
+    background: #f1f5fc;
+}
+
+.stage-bar-current .journey-avatar {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1769e0;
+}
+
+.stage-bar-current-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.stage-bar-current-text small,
+.stage-bar-date small,
+.stage-bar-next-text small {
+    color: #6b7a96;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.stage-bar-current-text strong {
+    max-width: 220px;
+    overflow: hidden;
+    color: #102b63;
+    font-size: 16px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stage-bar-caret {
+    color: #8a98b1;
+    font-size: 13px;
+    transition: transform .15s ease;
+}
+
+.stage-bar-current[open] .stage-bar-caret {
+    transform: rotate(180deg);
+}
+
+.stage-bar-popover {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 0;
+    z-index: 40;
+    width: 300px;
+    max-width: calc(100vw - 40px);
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid #dce6f5;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 14px 34px rgba(16, 43, 99, .18);
+}
+
+.stage-bar-pop-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #14284b;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.stage-bar-list ol {
+    display: grid;
+    gap: 2px;
+    max-height: 320px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.stage-bar-list li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 10px;
+}
+
+.stage-bar-list li.is-current {
+    background: #edf4ff;
+}
+
+.stage-bar-list li.is-done .stage-bar-list-text strong {
+    color: #5b6a84;
+}
+
+.stage-bar-list-text {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.stage-bar-list-text strong {
+    color: #14284b;
+    font-size: 13px;
+}
+
+.stage-bar-list-text small {
+    color: #6b7a96;
+    font-size: 11px;
+}
+
+.stage-bar-done {
+    color: #22b07d;
+}
+
+/* Seta verde + o balão "para onde vai". */
+.stage-bar-go {
+    position: relative;
+    display: inline-flex;
+    margin: 0;
+}
+
+.stage-bar-next {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid #dce6f5;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 10px 26px rgba(16, 43, 99, .16);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 4px);
+    transition: opacity .12s ease, transform .12s ease;
+}
+
+.stage-bar-go:hover .stage-bar-next,
+.stage-bar-go:focus-within .stage-bar-next {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.stage-bar-next-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.stage-bar-next-text strong {
+    color: #102b63;
+    font-size: 14px;
+}
+
+.stage-bar-go-label {
+    margin-left: -6px;
+    color: #128a5f;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.stage-bar-waiting {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #f1f5fc;
+    color: #52627f;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.stage-bar-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-left: auto;
+}
+
+.stage-bar-date {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.stage-bar-date strong {
+    color: #14284b;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.stage-bar-date.is-late strong {
+    color: #b42318;
+}
+
+.stage-bar-back .stage-bar-popover {
+    width: 320px;
+}
+
+/* No celular as datas descem para a linha de baixo. */
+@media (max-width: 640px) {
+    .stage-bar-current-text strong {
+        max-width: 150px;
+        font-size: 14px;
+    }
+
+    .stage-bar-dates {
+        flex-basis: 100%;
+        margin-left: 0;
+    }
+
+    .stage-bar-arrow-back.is-disabled,
+    .stage-bar-go-label {
+        display: none;
+    }
+}

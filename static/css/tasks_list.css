@@ -1880,3 +1880,277 @@
     text-decoration: line-through;
     text-decoration-color: #b8bfcc;
 }
+
+
+/* ============================================================
+   KANBAN: CARTÃO QUE CABE NA COLUNA
+   Colunas um pouco mais largas; no rodapé, quem faz (com o nome) e o
+   prazo numa linha só, e o resto (entrega, timer, alteração pendente)
+   embaixo, quebrando linha. Nada passa da borda do cartão.
+   ============================================================ */
+
+.kanban-board {
+    grid-auto-columns: minmax(250px, 1fr);
+}
+
+/* flex-shrink 0: na coluna com rolagem o cartão não encolhe (e não
+   corta o próprio rodapé). */
+.kanban-card {
+    flex-shrink: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.kanban-card > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.kanban-card-title-line .kanban-card-title {
+    flex: 1 1 auto;
+}
+
+.kanban-card-tags > * {
+    max-width: 100%;
+}
+
+.kanban-card-tags .task-tag,
+.kanban-card-tags .task-upcoming,
+.kanban-card-tags .task-product {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kanban-card-footer {
+    align-items: center;
+}
+
+.kanban-card-footer > .task-people,
+.kanban-card-footer > .task-cell-assignee {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.kanban-card-footer .task-people-toggle {
+    width: 100%;
+}
+
+.kanban-card-footer .task-assignee-name {
+    color: #40516f;
+    font-weight: 600;
+}
+
+.kanban-card-due {
+    flex: 0 0 auto;
+    max-width: 55%;
+    white-space: nowrap;
+}
+
+.kanban-card-due .task-due-note {
+    white-space: normal;
+    text-align: right;
+}
+
+.kanban-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: -3px;
+    font-size: 12px;
+}
+
+.kanban-card-meta:not(:has(*)) {
+    display: none;
+}
+
+.kanban-card-meta .task-delivery {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
+.kanban-card-meta .task-pending-change {
+    max-width: 100%;
+    white-space: normal;
+}
+
+
+/* Arrastar: a coluna da próxima etapa acende; as outras apagam. */
+.kanban-column.is-next-target {
+    border-color: #22b07d;
+    background: #eefaf4;
+    box-shadow: inset 0 0 0 1px #22b07d;
+}
+
+.kanban-column.is-next-target .kanban-column-header h2::after {
+    content: " ← solte aqui";
+    color: #168448;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.kanban-column.is-back-target {
+    border-color: #f2b600;
+    background: #fffaeb;
+}
+
+.kanban-column.is-locked {
+    opacity: .5;
+}
+
+
+/* ============================================================
+   AVANÇAR ETAPA (templates/components/task_advance.html)
+   ============================================================ */
+
+.stage-avatar {
+    display: inline-grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #1473ea;
+    color: #fff;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.stage-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.stage-avatar-sm {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    font-size: 11px;
+}
+
+.stage-advance {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px 10px 10px;
+    border: 1px solid #d5efe3;
+    border-radius: 10px;
+    background: #f3fbf7;
+    cursor: default;
+}
+
+.stage-advance.is-last {
+    border-color: #d8e4f7;
+    background: #f4f8ff;
+}
+
+.stage-advance-next {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.stage-advance-flag {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #e3ecfb;
+    color: #1769e0;
+    font-size: 12px;
+}
+
+.stage-advance-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.stage-advance-text small {
+    color: #6b7a96;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.stage-advance-text strong {
+    color: #102b63;
+    font-size: 12px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.stage-advance-button,
+.stage-advance-compact {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 0;
+    border-radius: 999px;
+    background: #17a673;
+    color: #fff;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .12s ease, transform .12s ease;
+}
+
+.stage-advance-button {
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
+.stage-advance-button:hover,
+.stage-advance-compact:hover {
+    background: #128a5f;
+}
+
+.stage-advance-button:hover .bi-arrow-right,
+.stage-advance-compact:hover .bi-arrow-right {
+    transform: translateX(2px);
+}
+
+.stage-advance-button .bi,
+.stage-advance-compact .bi {
+    transition: transform .12s ease;
+}
+
+.stage-advance.is-last .stage-advance-button,
+.stage-advance-compact.is-last {
+    background: #1769e0;
+}
+
+.stage-advance.is-last .stage-advance-button:hover,
+.stage-advance-compact.is-last:hover {
+    background: #1257bd;
+}
+
+/* Lista: embaixo da etapa, pequeno. */
+.task-cell-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.stage-advance-compact {
+    min-height: 24px;
+    padding: 0 10px;
+    font-size: 11px;
+}
+
+@media (max-width: 860px) {
+    .task-cell-status {
+        align-items: flex-end;
+    }
+}

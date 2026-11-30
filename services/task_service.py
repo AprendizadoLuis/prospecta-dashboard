@@ -27,6 +27,7 @@ from services.task_dates import (
     as_date,
     delivery_state,
     delivery_text,
+    stage_path,
     upcoming_by_person,
 )
 from services.subtask_service import (
@@ -836,9 +837,12 @@ _TASK_SELECT = """
                 json_agg(
                     json_build_object(
                         'id', ts.id,
+                        'board_stage_id', ts.board_stage_id,
                         'name', bs.name,
                         'kind', bs.kind,
                         'responsible_id', ts.responsible_id,
+                        'responsible_name', su.name,
+                        'responsible_avatar_url', su.avatar_url,
                         'planned_date', ts.planned_date,
                         'due_date', ts.due_date,
                         'completed_at',
@@ -851,6 +855,7 @@ _TASK_SELECT = """
             )
             FROM task_stages ts
             JOIN board_stages bs ON bs.id = ts.board_stage_id
+            LEFT JOIN users su ON su.id = ts.responsible_id
             WHERE ts.task_id = t.id
         ) AS stages_json,
         (
@@ -1062,6 +1067,7 @@ def _serialize_dates(row, due_date):
     state = delivery_state(planned, completed_on, row["status"], today)
     stages = row.get("stages_json") or []
     upcoming = upcoming_by_person(stages, row.get("current_stage_id"))
+    path = stage_path(stages, row.get("current_stage_id"))
     current = next(
         (
             stage for stage in stages
@@ -1086,6 +1092,10 @@ def _serialize_dates(row, due_date):
         "reschedule_count": row.get("reschedule_count") or 0,
         "upcoming": upcoming,
         "upcoming_people": " " + " ".join(upcoming) + " ",
+        # Botão "Avançar etapa" e o arrastar no Kanban: a próxima etapa
+        # DESTA tarefa (pode pular colunas do board).
+        "next_stage": path["next"],
+        "back_stage": path["back"],
     }
 
 

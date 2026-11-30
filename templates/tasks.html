@@ -9,6 +9,7 @@
 {% from "components/task_subtasks.html" import subtasks_chip %}
 {% from "components/task_dates.html" import upcoming_badge, delivery_line with context %}
 {% from "components/task_timer.html" import timer_button %}
+{% from "components/task_advance.html" import advance_strip, advance_compact %}
 
 {# Quem pode mexer nas pessoas de uma tarefa (mesma regra de routes/tasks.py). #}
 {% macro can_edit_people(task) -%}
@@ -68,6 +69,9 @@
     data-stage="{{ task.stage_board_stage_id or '' }}"
     data-stage-kind="{{ task.stage_kind or '' }}"
     data-stage-name="{{ task.stage_name or '' }}"
+    data-next-stage="{{ task.next_stage.board_stage_id if task.next_stage else '' }}"
+    data-next-stage-name="{{ task.next_stage.name if task.next_stage else '' }}"
+    data-back-stage="{{ task.back_stage.board_stage_id if task.back_stage else '' }}"
     data-stage-people="{{ task.stage_people or ' ' }}"
     data-upcoming="{{ task.upcoming_people or ' ' }}"
     data-delivery="{{ task.delivery_state or '' }}"
@@ -732,6 +736,7 @@
                     <!-- STATUS -->
                     <span class="task-cell-status">
                         {{ status_button(task) }}
+                        {{ advance_compact(task, current_user_id, can_manage_team) }}
                     </span>
 
                     <!-- AÇÕES -->
@@ -764,7 +769,8 @@
     </div>
 
     <!-- KANBAN: um board por vez (seletor de board); uma coluna por
-         etapa. Arrastar para a próxima coluna conclui a etapa. -->
+         etapa. Arrastar para a coluna da próxima etapa DA TAREFA (ou o
+         botão "Avançar etapa" do cartão) conclui a etapa atual. -->
     <div class="kanban-board" id="taskBoard" hidden>
 
         {% for item in board_columns %}
@@ -869,6 +875,8 @@
 
                     </div>
 
+                    {# Rodapé: quem faz e o prazo numa linha; o resto embaixo,
+                       quebrando linha (nada sai do cartão). #}
                     <div class="kanban-card-footer">
 
                         {{ assignee_cell(task, editable=can_edit_people(task)) }}
@@ -881,13 +889,20 @@
                                     {{ task.due_alert_text }}
                                 </span>
                             {% endif %}
-
-                            {{ delivery_line(task, long=False) }}
-                            {{ timer_button(task, current_user_id) }}
-                            {{ pending_change_badge(task) }}
                         </span>
 
                     </div>
+
+                    <div class="kanban-card-meta">
+                        {{ delivery_line(task, long=False) }}
+                        {{ timer_button(task, current_user_id) }}
+                        {{ pending_change_badge(task) }}
+                    </div>
+
+                    {# Avançar exatamente para a próxima etapa desta tarefa. #}
+                    {% if not my_approval %}
+                        {{ advance_strip(task, current_user_id, can_manage_team) }}
+                    {% endif %}
 
                     {# Quem aprova responde direto no cartão. Arrastar para
                        "Concluída" também aprova (resolve_status). #}
@@ -1113,8 +1128,8 @@
     <li data-needs-recurrence><hr class="dropdown-divider"></li>
     <li data-only-stage-kind="work">
         <button type="button" class="dropdown-item" data-stage-action="advance">
-            <i class="bi bi-check2-circle" aria-hidden="true"></i>
-            Concluir etapa
+            <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
+            Avançar etapa
         </button>
     </li>
     <li data-only-stage-kind="approval">

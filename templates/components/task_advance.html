@@ -1,0 +1,104 @@
+{# Avançar de etapa (tarefas de board).
+
+   O botão leva a tarefa exatamente para a próxima etapa que ELA tem
+   (nem toda tarefa tem todas as colunas do board). Na última etapa,
+   vira "Concluir". Quem pode: o responsável pela etapa atual, admin
+   ou coordenador (fs.can_advance); o servidor confere de novo.
+
+   A ação é a mesma do menu e do arrastar: data-stage-action="advance"
+   (static/js/tasks_list.js, stageAction). #}
+
+
+{% macro stage_avatar(name, avatar_url, size="sm") -%}
+<span class="stage-avatar stage-avatar-{{ size }}" aria-hidden="true">
+    {%- if avatar_url -%}
+        <img src="{{ avatar_url }}" alt="" loading="lazy">
+    {%- else -%}
+        {{ (name or "?")[0]|upper }}
+    {%- endif -%}
+</span>
+{%- endmacro %}
+
+
+{# Quem vê o botão: a mesma regra de fs.can_advance. #}
+{% macro can_advance(task, current_user_id, can_manage_team) -%}
+{{ "1" if task.board_id and task.next_stage and task.status not in ("not_done", "cancelled", "completed") and (can_manage_team or (task.assigned_to|string) == (current_user_id|string)) else "" }}
+{%- endmacro %}
+
+
+{% macro advance_label(task) -%}
+{%- if task.stage_kind == "approval" -%}
+    Aprovar
+{%- elif task.next_stage.kind == "final" -%}
+    Concluir
+{%- else -%}
+    Avançar etapa
+{%- endif -%}
+{%- endmacro %}
+
+
+{% macro advance_title(task) -%}
+{%- if task.next_stage.kind == "final" -%}
+    {{ "Aprovar e finalizar a tarefa" if task.stage_kind == "approval" else "Última etapa: concluir a tarefa" }}
+{%- else -%}
+    {{ "Aprovar e passar" if task.stage_kind == "approval" else "Concluir " ~ (task.stage_name or "a etapa") ~ " e passar" }} para {{ task.next_stage.name }}{% if task.next_stage.responsible_name %}, com {{ task.next_stage.responsible_name }}{% endif %}
+{%- endif -%}
+{%- endmacro %}
+
+
+{# Cartão do Kanban: "Próxima: [foto] Copy · Ester" + botão. #}
+{% macro advance_strip(task, current_user_id, can_manage_team) %}
+{% if can_advance(task, current_user_id, can_manage_team) %}
+{% set nxt = task.next_stage %}
+<div class="stage-advance {{ 'is-last' if nxt.kind == 'final' }}" data-stage-advance>
+    {% if nxt.kind == "final" %}
+        <span class="stage-advance-next">
+            <span class="stage-advance-flag" aria-hidden="true"><i class="bi bi-flag-fill"></i></span>
+            <span class="stage-advance-text">
+                <small>Última etapa</small>
+                <strong>{{ task.stage_name }}</strong>
+            </span>
+        </span>
+    {% else %}
+        <span class="stage-advance-next">
+            {{ stage_avatar(nxt.responsible_name, nxt.responsible_avatar_url) }}
+            <span class="stage-advance-text">
+                <small>Próxima etapa</small>
+                <strong title="{{ nxt.name }}{% if nxt.responsible_name %} · {{ nxt.responsible_name }}{% endif %}">{{ nxt.name }}{% if nxt.responsible_name %} · {{ nxt.responsible_name.split(" ")[0] }}{% endif %}</strong>
+            </span>
+        </span>
+    {% endif %}
+    <button
+        type="button"
+        class="stage-advance-button"
+        data-stage-action="advance"
+        draggable="false"
+        title="{{ advance_title(task) }}"
+    >
+        {% if nxt.kind == "final" or task.stage_kind == "approval" %}
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+        {% endif %}
+        <span>{{ advance_label(task) }}</span>
+        {% if nxt.kind != "final" and task.stage_kind != "approval" %}
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        {% endif %}
+    </button>
+</div>
+{% endif %}
+{% endmacro %}
+
+
+{# Lista: botão compacto embaixo da etapa. #}
+{% macro advance_compact(task, current_user_id, can_manage_team) %}
+{% if can_advance(task, current_user_id, can_manage_team) %}
+<button
+    type="button"
+    class="stage-advance-compact {{ 'is-last' if task.next_stage.kind == 'final' }}"
+    data-stage-action="advance"
+    title="{{ advance_title(task) }}"
+>
+    <span>{{ advance_label(task) }}</span>
+    <i class="bi {{ 'bi-check2' if task.next_stage.kind == 'final' or task.stage_kind == 'approval' else 'bi-arrow-right' }}" aria-hidden="true"></i>
+</button>
+{% endif %}
+{% endmacro %}

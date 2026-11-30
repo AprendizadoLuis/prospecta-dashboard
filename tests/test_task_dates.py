@@ -91,3 +91,49 @@ def test_stage_on_time():
     assert td.stage_on_time({"planned_date": date(2026, 12, 1),
                              "completed_at": "2026-12-02"}) is False
     assert td.stage_on_time({"planned_date": None, "completed_at": None}) is None
+
+
+# Avançar etapa: a próxima etapa é a da TAREFA, não a próxima coluna do
+# board (aqui a tarefa não tem Copy nem Design).
+SKIPPING = [
+    {"id": "a", "board_stage_id": "b1", "name": "À fazer", "kind": "work",
+     "responsible_id": "w", "responsible_name": "William", "completed_at": None},
+    {"id": "b", "board_stage_id": "b5", "name": "Aprovação do Design",
+     "kind": "approval", "responsible_id": "e", "responsible_name": "Ester Lima",
+     "responsible_avatar_url": "https://x/e.png", "completed_at": None},
+    {"id": "c", "board_stage_id": "b8", "name": "Finalizada", "kind": "final",
+     "responsible_id": None, "completed_at": None},
+]
+
+
+def test_next_stage_skips_board_columns_the_task_does_not_have():
+    path = td.stage_path(SKIPPING, "a")
+
+    assert path["next"]["board_stage_id"] == "b5"
+    assert path["next"]["name"] == "Aprovação do Design"
+    assert path["next"]["responsible_name"] == "Ester Lima"
+    assert path["next"]["responsible_avatar_url"] == "https://x/e.png"
+    assert path["back"] is None
+
+
+def test_last_stage_points_to_the_final_and_approval_goes_back():
+    path = td.stage_path(SKIPPING, "b")
+
+    assert path["next"]["kind"] == "final"
+    assert path["back"]["board_stage_id"] == "b1"
+
+
+def test_next_stage_ignores_stages_already_done():
+    assert td.stage_path(STAGES, "s2")["next"]["id"] == "s3"
+
+    # Design já concluído: a próxima aberta é a Aprovação do Design.
+    stages = [dict(stage) for stage in STAGES]
+    stages[2]["completed_at"] = "2026-12-01"
+
+    assert td.stage_path(stages, "s2")["next"]["id"] == "s4"
+
+
+def test_no_next_stage_at_the_end_or_without_stages():
+    assert td.stage_path(SKIPPING, "c") == {"next": None, "back": None}
+    assert td.stage_path([], None) == {"next": None, "back": None}
+    assert td.stage_path(SKIPPING, "outra") == {"next": None, "back": None}

@@ -19,6 +19,53 @@
 {%- endmacro %}
 
 
+{% macro journey_avatar(stage, size) -%}
+<span class="journey-avatar journey-avatar-{{ size }}" aria-hidden="true">
+    {%- if stage.kind == "final" -%}
+        <i class="bi bi-flag-fill"></i>
+    {%- elif stage.responsible_avatar_url -%}
+        <img src="{{ stage.responsible_avatar_url }}" alt="" loading="lazy">
+    {%- else -%}
+        {{ (stage.responsible_name or "?")[0]|upper }}
+    {%- endif -%}
+</span>
+{%- endmacro %}
+
+
+{# Trilha das etapas: a foto de quem faz cada uma. Feitas com check,
+   a atual em destaque, a próxima marcada, as outras apagadas. #}
+{% macro stage_journey(flow) %}
+<ol class="stage-journey" aria-label="Etapas da tarefa">
+    {% for stage in flow.stages %}
+    {% set done = stage.completed_at is not none and not stage.is_current %}
+    {% if stage.is_current %}
+        {% set state = "is-current" %}
+    {% elif done %}
+        {% set state = "is-done" %}
+    {% elif flow.next and stage.id == flow.next.id %}
+        {% set state = "is-next" %}
+    {% else %}
+        {% set state = "is-future" %}
+    {% endif %}
+    <li class="stage-journey-step {{ state }} {{ 'is-final' if stage.kind == 'final' }}" title="{{ stage.name }}{% if stage.kind != 'final' %} · {{ stage.responsible_name or 'sem responsável' }}{% endif %}">
+        <span class="stage-journey-node">
+            {{ journey_avatar(stage, "md") }}
+            {% if done or (stage.kind == "final" and stage.is_current) %}
+                <span class="stage-journey-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+            {% endif %}
+        </span>
+        <span class="stage-journey-name">{{ stage.name }}</span>
+        {% if stage.kind != "final" %}
+            <span class="stage-journey-person">{{ (stage.responsible_name or "—").split(" ")[0] }}</span>
+        {% endif %}
+        {% if stage.is_current and stage.kind != "final" %}<span class="stage-journey-now">Agora</span>{% endif %}
+        {% if done %}<span class="visually-hidden">(concluída)</span>{% elif stage.is_current %}<span class="visually-hidden">(etapa atual)</span>{% endif %}
+    </li>
+    {% endfor %}
+</ol>
+{% endmacro %}
+
+
 {% macro stage_actions(task, flow, back_url, max_reason) %}
 {% set current = flow.current %}
 <section class="task-stage-actions" aria-labelledby="stageActionsTitle">
@@ -39,7 +86,11 @@
             {% else %}
                 Com <strong>{{ current.responsible_name or "ninguém" }}</strong>,
                 prazo {{ current.due_date.strftime("%d/%m/%Y") if current.due_date else "sem data" }}.
-                {% if task.planned_due_date %}Entrega planejada da tarefa: {{ task.planned_due_date.strftime("%d/%m/%Y") }}.{% endif %}
+                {% if flow.next and flow.next.kind != "final" %}
+                    Depois vai para <strong>{{ flow.next.name }}</strong>{% if flow.next.responsible_name %}, com {{ flow.next.responsible_name }}{% endif %}.
+                {% elif flow.next %}
+                    É a última etapa.
+                {% endif %}
             {% endif %}
         </p>
         {% if task.delivery_state in ("on_time", "late", "overdue") or task.reschedule_count %}
@@ -54,46 +105,131 @@
         {% endif %}
     </div>
 
-    {% if flow.can_advance or current.kind == "final" %}
-    <div class="task-stage-actions-buttons">
-
-        {% if current.kind == "final" %}
-            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='reabrir') }}">
-                <input type="hidden" name="next" value="{{ back_url }}">
-                <button type="submit" class="btn btn-light">
-                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                    Reabrir
-                </button>
-            </form>
-        {% else %}
-            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='avancar') }}">
-                <input type="hidden" name="next" value="{{ back_url }}">
-                <button type="submit" class="btn btn-success">
-                    <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                    {{ "Aprovar" if current.kind == "approval" else "Concluir etapa" }}
-                </button>
-            </form>
-
-            {% if current.kind == "approval" %}
-            <details class="task-approval-reject">
-                <summary class="btn btn-light">
-                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-                    Devolver
-                </summary>
-                <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='devolver') }}">
-                    <input type="hidden" name="next" value="{{ back_url }}">
-                    <label for="stageReturnReason" class="form-label">O que precisa ser ajustado? *</label>
-                    <textarea id="stageReturnReason" name="reason" class="form-control" rows="3" maxlength="{{ max_reason }}" required></textarea>
-                    <button type="submit" class="btn btn-warning">Devolver para ajustes</button>
-                </form>
-            </details>
-            {% endif %}
-        {% endif %}
-
-    </div>
-    {% endif %}
+    {{ stage_journey(flow) }}
 
 </section>
+{% endmacro %}
+
+
+{# Barra fixa no rodapé da tarefa: a seta para devolver (aprovação),
+   quem está com a etapa (clique: todas as etapas), a seta verde para
+   avançar (passando o mouse, mostra para quem vai) e os prazos. Os
+   formulários são os mesmos de antes (acao_etapa_tarefa). #}
+{% macro stage_bar(task, flow, back_url, max_reason) %}
+{% set current = flow.current %}
+{% set nxt = flow.next %}
+{% set is_final = current.kind == "final" %}
+<div class="stage-bar" data-stage-bar>
+    <div class="stage-bar-inner">
+
+        {# Voltar: só uma aprovação devolve (com o motivo). #}
+        {% if current.kind == "approval" and flow.can_advance and flow.back %}
+            <details class="stage-bar-pop stage-bar-back">
+                <summary class="stage-bar-arrow stage-bar-arrow-back" title="Devolver para {{ flow.back.name }}{% if flow.back.responsible_name %}, com {{ flow.back.responsible_name }}{% endif %}" aria-label="Devolver para {{ flow.back.name }}">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </summary>
+                <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='devolver') }}" class="stage-bar-popover">
+                    <input type="hidden" name="next" value="{{ back_url }}">
+                    <span class="stage-bar-pop-title">
+                        {{ journey_avatar(flow.back, "sm") }}
+                        <span>Devolver para <strong>{{ flow.back.name }}</strong></span>
+                    </span>
+                    <label for="stageBarReason" class="form-label">O que precisa ser ajustado? *</label>
+                    <textarea id="stageBarReason" name="reason" class="form-control" rows="3" maxlength="{{ max_reason }}" required></textarea>
+                    <button type="submit" class="btn btn-warning btn-sm">Devolver para ajustes</button>
+                </form>
+            </details>
+        {% else %}
+            <span class="stage-bar-arrow stage-bar-arrow-back is-disabled" title="Só uma etapa de aprovação devolve a tarefa" aria-hidden="true">
+                <i class="bi bi-chevron-left"></i>
+            </span>
+        {% endif %}
+
+        {# Quem está com a etapa; clicando, a lista das etapas. #}
+        <details class="stage-bar-pop stage-bar-current">
+            <summary title="Ver todas as etapas">
+                {{ journey_avatar(current, "md") }}
+                <span class="stage-bar-current-text">
+                    <small>{% if is_final %}Tarefa{% else %}Etapa atual{% if current.responsible_name %} · {{ current.responsible_name.split(" ")[0] }}{% endif %}{% endif %}</small>
+                    <strong>{{ current.name }}</strong>
+                </span>
+                <i class="bi bi-chevron-up stage-bar-caret" aria-hidden="true"></i>
+            </summary>
+            <div class="stage-bar-popover stage-bar-list">
+                <span class="stage-bar-pop-title">Etapas desta tarefa</span>
+                <ol>
+                    {% for stage in flow.stages %}
+                    {% set done = stage.completed_at is not none and not stage.is_current %}
+                    <li class="{{ 'is-current' if stage.is_current }} {{ 'is-done' if done }}">
+                        {{ journey_avatar(stage, "sm") }}
+                        <span class="stage-bar-list-text">
+                            <strong>{{ stage.name }}</strong>
+                            {% if stage.kind != "final" %}<small>{{ stage.responsible_name or "sem responsável" }}{% if stage.due_date %} · {{ stage.due_date.strftime("%d/%m") }}{% endif %}</small>{% endif %}
+                        </span>
+                        {% if done %}<i class="bi bi-check-circle-fill stage-bar-done" aria-label="concluída"></i>{% elif stage.is_current and not is_final %}<span class="stage-journey-now">Agora</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </details>
+
+        {# Avançar (concluir, na última; reabrir, no fim). #}
+        {% if is_final %}
+            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='reabrir') }}" class="stage-bar-go">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <button type="submit" class="stage-bar-arrow stage-bar-arrow-reopen" title="Reabrir a tarefa" aria-label="Reabrir a tarefa">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                </button>
+            </form>
+            <span class="stage-bar-go-label">Reabrir</span>
+        {% elif flow.can_advance and nxt %}
+            <form method="POST" action="{{ url_for('acao_etapa_tarefa', task_id=task.id, action='avancar') }}" class="stage-bar-go">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <button
+                    type="submit"
+                    class="stage-bar-arrow stage-bar-arrow-next {{ 'is-last' if nxt.kind == 'final' }}"
+                    aria-label="{{ ('Aprovar e ' if current.kind == 'approval' else '') ~ ('concluir a tarefa' if nxt.kind == 'final' else 'avançar para ' ~ nxt.name) }}"
+                    data-stage-bar-next
+                >
+                    <i class="bi {{ 'bi-check-lg' if nxt.kind == 'final' else 'bi-chevron-right' }}" aria-hidden="true"></i>
+                </button>
+                {# Para onde vai: aparece ao passar o mouse na seta. #}
+                <span class="stage-bar-next" role="tooltip">
+                    {{ journey_avatar(nxt, "sm") }}
+                    <span class="stage-bar-next-text">
+                        {% if nxt.kind == "final" %}
+                            <small>{{ "Aprovar e concluir" if current.kind == "approval" else "Concluir a tarefa" }}</small>
+                            <strong>{{ nxt.name }}</strong>
+                        {% else %}
+                            <small>{{ "Aprovar e passar para" if current.kind == "approval" else "Avançar para" }}</small>
+                            <strong>{{ nxt.name }}{% if nxt.responsible_name %} · {{ nxt.responsible_name.split(" ")[0] }}{% endif %}</strong>
+                        {% endif %}
+                    </span>
+                </span>
+            </form>
+            <span class="stage-bar-go-label">{{ "Aprovar" if current.kind == "approval" else ("Concluir" if nxt.kind == "final" else "Avançar etapa") }}</span>
+        {% else %}
+            <span class="stage-bar-waiting" title="Só {{ current.responsible_name or 'o responsável' }}, admin ou coordenador avançam esta etapa">
+                <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                Com {{ (current.responsible_name or "o responsável").split(" ")[0] }}
+            </span>
+        {% endif %}
+
+        <span class="stage-bar-dates">
+            {% if not is_final %}
+            <span class="stage-bar-date {{ 'is-late' if current.due_date and flow.today and current.due_date < flow.today }}">
+                <small>Executar etapa até</small>
+                <strong><i class="bi bi-calendar3" aria-hidden="true"></i> {{ current.due_date.strftime("%d/%m/%Y") if current.due_date else "—" }}</strong>
+            </span>
+            {% endif %}
+            <span class="stage-bar-date">
+                <small>{{ "Planejada para" if is_final else "Concluir tarefa até" }}</small>
+                <strong><i class="bi bi-calendar-check" aria-hidden="true"></i> {{ task.planned_due_date.strftime("%d/%m/%Y") if task.planned_due_date else (task.due_date.strftime("%d/%m/%Y") if task.due_date else "—") }}</strong>
+            </span>
+        </span>
+
+    </div>
+</div>
 {% endmacro %}
 
 

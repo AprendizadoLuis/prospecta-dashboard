@@ -5,7 +5,7 @@
 {% from "components/task_assignees.html" import assignee_field %}
 {% from "components/task_block.html" import block_fields %}
 {% from "components/task_subtasks.html" import subtasks_field %}
-{% from "components/task_stages.html" import stage_actions, stage_editor %}
+{% from "components/task_stages.html" import stage_actions, stage_editor, stage_bar %}
 {% from "components/task_timer.html" import timer_panel %}
 {% from "components/task_change_requests.html" import change_requests_panel %}
 
@@ -736,6 +736,13 @@
 
     </section>
 
+    {% endif %}
+
+    {# Barra fixa no rodapé: etapa atual, quem está com ela e a seta
+       para avançar (templates/components/task_stages.html). Fica no fim
+       da página para grudar embaixo da tela enquanto rola. #}
+    {% if is_edit and flow %}
+        {{ stage_bar(task, flow, back_url, max_rejection_length) }}
     {% endif %}
 
 </div>

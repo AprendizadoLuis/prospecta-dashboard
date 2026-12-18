@@ -595,6 +595,124 @@
         }
     }
 
+    /* ---------- Feed do cronograma: Instagram embutido, Drive e popup ---------- */
+
+    function setupFeed(feed) {
+        let items = [];
+        try { items = JSON.parse(document.getElementById("smFeedData").textContent); } catch (error) { items = []; }
+
+        // Post do Instagram: o embed tem 400px; escala para o quadro.
+        const embeds = feed.querySelectorAll(".sm-feed-embed");
+        if (embeds.length && "ResizeObserver" in window) {
+            const observer = new ResizeObserver((entries) => {
+                entries.forEach((entry) => {
+                    entry.target.style.setProperty("--ig-scale", entry.contentRect.width / 400);
+                });
+            });
+            embeds.forEach((el) => observer.observe(el));
+        }
+
+        // Miniatura do Drive sem acesso: volta para o quadro com o título.
+        feed.querySelectorAll("[data-feed-thumb]").forEach((img) => {
+            img.addEventListener("error", () => {
+                img.closest(".sm-feed-cell").classList.add("is-empty");
+                img.remove();
+            });
+        });
+
+        const dialog = document.getElementById("smPreviewDialog");
+        if (!dialog || !items.length) return;
+        const media = dialog.querySelector("[data-preview-media]");
+        let current = 0;
+
+        function el(tag, attrs) {
+            const node = document.createElement(tag);
+            Object.entries(attrs || {}).forEach(([key, value]) => node.setAttribute(key, value));
+            return node;
+        }
+
+        function show(index) {
+            current = index;
+            const item = items[index];
+            const preview = item.preview || {};
+            media.innerHTML = "";
+
+            if (preview.kind === "instagram" || preview.kind === "drive" || preview.kind === "folder") {
+                const frame = el("iframe", {
+                    src: preview.embed_full,
+                    allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+                    allowfullscreen: "",
+                    title: `Criativo ${item.code}`,
+                });
+                if (preview.kind === "instagram") frame.className = "is-instagram";
+                media.appendChild(frame);
+            } else if (preview.kind === "image") {
+                media.appendChild(el("img", { src: preview.thumb, alt: item.title || item.code }));
+            } else {
+                const empty = el("div", { class: "sm-preview-empty" });
+                empty.innerHTML = '<i class="bi bi-image"></i>';
+                empty.append(preview.open
+                    ? "Este link não dá para mostrar aqui. Use o botão ao lado para abrir."
+                    : "Ainda sem arquivo. Coloque o link do Google Drive no criativo ou o link do post do Instagram.");
+                media.appendChild(empty);
+            }
+
+            const status = dialog.querySelector("[data-preview-status]");
+            status.textContent = item.status_label;
+            status.style.setProperty("--stage", item.status_color);
+            dialog.querySelector("[data-preview-code]").textContent = item.code;
+            dialog.querySelector("[data-preview-meta]").textContent = `${item.date} · ${item.format_label}`;
+            dialog.querySelector("[data-preview-title]").textContent = item.title;
+            const caption = dialog.querySelector("[data-preview-caption]");
+            caption.textContent = item.caption || "Sem legenda ainda.";
+            caption.classList.toggle("is-empty", !item.caption);
+            dialog.querySelector("[data-preview-url]").href = item.url;
+
+            const open = dialog.querySelector("[data-preview-open]");
+            open.hidden = !preview.open;
+            if (preview.open) {
+                open.href = preview.open;
+                open.innerHTML = preview.kind === "instagram"
+                    ? '<i class="bi bi-instagram"></i> Abrir no Instagram'
+                    : '<i class="bi bi-box-arrow-up-right"></i> Abrir o arquivo';
+            }
+
+            dialog.querySelector(".is-prev").disabled = index === 0;
+            dialog.querySelector(".is-next").disabled = index === items.length - 1;
+        }
+
+        function open(index) {
+            show(index);
+            if (!dialog.open) dialog.showModal();
+        }
+
+        feed.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-feed-open]");
+            const cell = event.target.closest("[data-feed-index]");
+            if (button) open(Number(button.dataset.feedOpen));
+            else if (cell && !cell.classList.contains("is-embed")) open(Number(cell.dataset.feedIndex));
+        });
+        feed.addEventListener("keydown", (event) => {
+            const cell = event.target.closest("[data-feed-index][role=button]");
+            if (cell && (event.key === "Enter" || event.key === " ")) {
+                event.preventDefault();
+                open(Number(cell.dataset.feedIndex));
+            }
+        });
+
+        dialog.addEventListener("click", (event) => {
+            if (event.target === dialog || event.target.closest("[data-preview-close]")) dialog.close();
+            const step = event.target.closest("[data-preview-step]");
+            if (step && !step.disabled) show(current + Number(step.dataset.previewStep));
+        });
+        dialog.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowLeft" && current > 0) show(current - 1);
+            if (event.key === "ArrowRight" && current < items.length - 1) show(current + 1);
+        });
+        // Fechar para o vídeo que estiver tocando.
+        dialog.addEventListener("close", () => { media.innerHTML = ""; });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
@@ -608,6 +726,8 @@
         if (page && document.querySelector("[data-sm-list]")) setupColumnResize(page);
 
         setupChat();
+        const feed = document.querySelector("[data-sm-feed]");
+        if (feed) setupFeed(feed);
         setupFormatToggle();
         setupGenerateForm();
         setupSideTabs();

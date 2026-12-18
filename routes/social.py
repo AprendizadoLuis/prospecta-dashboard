@@ -748,6 +748,7 @@ def register_social_routes(app, login_required):
                 )
 
         posts = ss.list_posts({"calendar_id": calendar["id"]})
+        feed = sorted(posts, key=lambda p: p["post_at"], reverse=True)
         previous, following = ss.calendar_neighbors(calendar)
         approver_id = sp.get_default_approver_id()
 
@@ -756,7 +757,22 @@ def register_social_routes(app, login_required):
             active_page="social",
             calendar=calendar,
             posts=posts,
-            feed=sorted(posts, key=lambda p: p["post_at"], reverse=True),
+            feed=feed,
+            feed_data=[
+                {
+                    "code": p["code"],
+                    "title": p["title"] or "",
+                    "date": p["post_at"].strftime("%d/%m %H:%M"),
+                    "status_label": p["status_label"],
+                    "status_color": p["status_color"],
+                    "format": p["format"],
+                    "format_label": p["format_label"],
+                    "caption": p["caption"] or "",
+                    "preview": p["preview"],
+                    "url": url_for("peca_social", post_id=p["id"], next=request.path),
+                }
+                for p in feed
+            ],
             progress=ss.progress_from_posts(posts),
             events=ss.list_events(calendar_id=calendar["id"]),
             messages=ss.list_messages(calendar_id=calendar["id"]),

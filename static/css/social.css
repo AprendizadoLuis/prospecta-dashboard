@@ -1526,3 +1526,102 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-chat-bubble p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .sm-chat-form textarea { resize: vertical; }
 .sm-chat-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+
+/* Feed: post do Instagram embutido (recortado na mídia) e miniatura do Drive */
+.sm-feed-cell { cursor: pointer; }
+.sm-feed-cell.is-embed { padding: 0; cursor: default; background: #fff; }
+.sm-feed-cell img[data-feed-thumb] { z-index: 1; background: #eef1f6; }
+.sm-feed-embed { position: absolute; inset: 0; overflow: hidden; --ig-scale: .4; --ig-head: 54px; }
+.sm-feed-embed iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400px;
+    height: 900px;
+    border: 0;
+    transform-origin: 0 0;
+    transform: scale(var(--ig-scale)) translateY(calc(var(--ig-head) * -1));
+}
+.sm-feed-date, .sm-feed-kind, .sm-feed-expand { z-index: 2; }
+.sm-feed-kind {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    color: #fff;
+    font-size: 16px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+}
+.sm-feed-kind i { color: #fff !important; font-size: 18px !important; }
+.sm-feed-expand {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(16, 43, 99, .75);
+    color: #fff;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .15s;
+}
+.sm-feed-cell:hover .sm-feed-expand, .sm-feed-expand:focus, .sm-feed-cell.is-embed .sm-feed-expand { opacity: 1; }
+.sm-feed-expand i { color: #fff !important; font-size: 13px !important; }
+
+/* Popup do criativo */
+.sm-preview-dialog {
+    width: min(1100px, 96vw);
+    max-height: 94vh;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    overflow: visible;
+}
+.sm-preview-dialog::backdrop { background: rgba(10, 20, 45, .7); }
+.sm-preview { position: relative; display: flex; background: #fff; border-radius: 14px; overflow: hidden; max-height: 94vh; }
+.sm-preview-media {
+    flex: 1 1 60%;
+    min-height: 60vh;
+    max-height: 94vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f1626;
+    overflow: auto;
+}
+.sm-preview-media iframe { width: 100%; height: 88vh; border: 0; background: #fff; }
+.sm-preview-media iframe.is-instagram { width: min(540px, 100%); }
+.sm-preview-media img { max-width: 100%; max-height: 88vh; object-fit: contain; }
+.sm-preview-empty { color: #c6cedd; text-align: center; padding: 30px; }
+.sm-preview-empty i { display: block; font-size: 40px; margin-bottom: 10px; }
+.sm-preview-side { flex: 0 0 340px; padding: 18px 20px; overflow-y: auto; max-height: 94vh; }
+.sm-preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.sm-preview-side h3 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+.sm-preview-side h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #66758e; margin: 16px 0 6px; }
+.sm-preview-meta { color: #66758e; font-size: 13px; margin: 0; }
+.sm-preview-title { font-weight: 600; margin: 8px 0 0; }
+.sm-preview-caption { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.5; }
+.sm-preview-caption.is-empty { color: #8a94a6; font-style: italic; }
+.sm-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.sm-preview-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 3;
+    width: 40px;
+    height: 40px;
+    margin-top: -20px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .9);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+}
+.sm-preview-nav.is-prev { left: 10px; }
+.sm-preview-nav.is-next { right: 350px; }
+.sm-preview-nav:disabled { opacity: .3; }
+@media (max-width: 800px) {
+    .sm-preview { flex-direction: column; overflow-y: auto; }
+    .sm-preview-side { flex-basis: auto; }
+    .sm-preview-nav.is-next { right: 10px; }
+}

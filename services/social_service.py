@@ -9,6 +9,7 @@ O "Gerar mês" e a integração com Tarefas ficam em social_planning.py.
 """
 
 import calendar as calmod
+import re
 from datetime import date, datetime, time, timedelta
 
 from psycopg.rows import dict_row
@@ -423,12 +424,82 @@ def next_calendar_status(status):
     return _NEXT_CALENDAR_STATUS.get(status)
 
 
+_DRIVE_FILE_RE = re.compile(
+    r"(?:drive|docs)\.google\.com/(?:file/d/|(?:open|uc)\?(?:.*&)?id=|"
+    r"(?:document|presentation|spreadsheets)/d/)([\w-]{10,})"
+)
+_DRIVE_FOLDER_RE = re.compile(r"drive\.google\.com/drive/(?:u/\d+/)?folders/([\w-]{10,})")
+_INSTAGRAM_RE = re.compile(
+    r"instagram\.com/(?:[\w.]+/)?(?:p|reel|reels|tv)/([\w-]+)", re.IGNORECASE
+)
+
+
+def drive_file_id(url):
+    match = _DRIVE_FILE_RE.search(url or "")
+    return match.group(1) if match else None
+
+
+def drive_folder_id(url):
+    match = _DRIVE_FOLDER_RE.search(url or "")
+    return match.group(1) if match else None
+
+
+def instagram_code(url):
+    match = _INSTAGRAM_RE.search(url or "")
+    return match.group(1) if match else None
+
+
 def cover_url(url):
-    """Link que dá para mostrar como imagem (capa no feed), ou None."""
+    """
+    Imagem que serve de capa no feed, ou None: link direto de imagem ou
+    miniatura de um arquivo do Google Drive (aparece para quem tem acesso
+    ao arquivo no Google).
+    """
     if not url:
         return None
+    file_id = drive_file_id(url)
+    if file_id:
+        return f"https://drive.google.com/thumbnail?id={file_id}&sz=w1000"
     path = url.split("?", 1)[0].split("#", 1)[0].lower()
     return url if path.endswith(IMAGE_EXTENSIONS) else None
+
+
+def media_preview(file_url, published_url):
+    """
+    Como mostrar o criativo no feed e no popup. O post publicado no
+    Instagram vale mais que o arquivo do Drive.
+    kind: instagram | drive | folder | image | None.
+    """
+    code = instagram_code(published_url)
+    if code:
+        base = f"https://www.instagram.com/p/{code}/embed"
+        return {
+            "kind": "instagram",
+            "embed": f"{base}/",
+            "embed_full": f"{base}/captioned/",
+            "open": published_url,
+        }
+    file_id = drive_file_id(file_url)
+    if file_id:
+        return {
+            "kind": "drive",
+            "thumb": f"https://drive.google.com/thumbnail?id={file_id}&sz=w1000",
+            "embed_full": f"https://drive.google.com/file/d/{file_id}/preview",
+            "open": file_url,
+        }
+    folder_id = drive_folder_id(file_url)
+    if folder_id:
+        return {
+            "kind": "folder",
+            "embed_full": f"https://drive.google.com/embeddedfolderview?id={folder_id}#grid",
+            "open": file_url,
+        }
+    image = cover_url(file_url)
+    if image:
+        return {"kind": "image", "thumb": image, "open": file_url}
+    if file_url or published_url:
+        return {"kind": None, "open": published_url or file_url}
+    return None
 
 
 # ============================================================
@@ -854,6 +925,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "approval_days": approval_days,
         "auto_approve_at": auto_approve_at,
         "cover_url": cover_url(row.get("file_url")),
+        "preview": media_preview(row.get("file_url"), row.get("published_url")),
     }
     post["milestones"] = post_milestones(post)
     return post

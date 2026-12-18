@@ -116,22 +116,33 @@
                 <h2>Visualização do feed</h2>
                 <small class="text-muted">Mais recente primeiro, como no perfil</small>
             </div>
-            <div class="sm-feed">
+            <div class="sm-feed" data-sm-feed>
                 {% for post in feed %}
-                <a class="sm-feed-cell {% if not post.cover_url %}is-empty{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" style="--stage: {{ post.status_color }}" title="{{ post.code }} · {{ post.post_at.strftime('%d/%m') }} · {{ post.status_label }}">
-                    {% if post.cover_url %}
-                    <img src="{{ post.cover_url }}" alt="{{ post.title or post.code }}" loading="lazy">
-                    {% else %}
+                {% set pv = post.preview %}
+                <div class="sm-feed-cell {% if not pv or pv.kind in (none, 'folder') %}is-empty{% endif %} {% if pv and pv.kind == 'instagram' %}is-embed{% endif %}"
+                     data-feed-index="{{ loop.index0 }}" style="--stage: {{ post.status_color }}"
+                     {% if not (pv and pv.kind == 'instagram') %}role="button" tabindex="0"{% endif %}
+                     title="{{ post.code }} · {{ post.post_at.strftime('%d/%m') }} · {{ post.status_label }}">
+                    {% if pv and pv.kind == 'instagram' %}
+                    <div class="sm-feed-embed"><iframe src="{{ pv.embed }}" loading="lazy" scrolling="no" allowtransparency="true" allow="autoplay; encrypted-media; picture-in-picture" title="Post {{ post.code }} no Instagram"></iframe></div>
+                    {% elif pv and pv.thumb %}
+                    <img src="{{ pv.thumb }}" alt="{{ post.title or post.code }}" loading="lazy" referrerpolicy="no-referrer" data-feed-thumb>
                     <i class="bi {{ post.format_icon }}"></i>
+                    <span>{{ post.title or post.code }}</span>
+                    {% if post.format == 'video' %}<span class="sm-feed-kind"><i class="bi bi-play-fill"></i></span>{% elif post.format == 'carousel' %}<span class="sm-feed-kind"><i class="bi bi-collection"></i></span>{% endif %}
+                    {% else %}
+                    <i class="bi {{ 'bi-folder2-open' if pv and pv.kind == 'folder' else post.format_icon }}"></i>
                     <span>{{ post.title or post.code }}</span>
                     {% endif %}
                     <span class="sm-feed-date">{{ post.post_at.strftime('%d/%m') }}</span>
-                </a>
+                    <button type="button" class="sm-feed-expand" data-feed-open="{{ loop.index0 }}" title="Ver maior" aria-label="Ver {{ post.code }} maior"><i class="bi bi-arrows-angle-expand"></i></button>
+                </div>
                 {% else %}
                 <p class="sm-hint">O feed aparece quando o cronograma tiver posts.</p>
                 {% endfor %}
             </div>
-            <p class="sm-hint">A capa aparece quando o link do arquivo aponta direto para uma imagem (.jpg, .png, .webp). Os outros posts ficam como quadro cinza com o título.</p>
+            <p class="sm-hint">Com o link do post do Instagram, aparece o post de verdade (dá para passar o carrossel e dar play). Antes disso, mostra o arquivo do Google Drive do campo "Link do arquivo". Clique no quadro para ver maior com a legenda.</p>
+            <script type="application/json" id="smFeedData">{{ feed_data|tojson }}</script>
         </section>
 
         {# Painel lateral #}
@@ -221,5 +232,27 @@
 {% endblock %}
 
 {% block page_scripts %}
+<dialog class="sm-preview-dialog" id="smPreviewDialog" aria-label="Pré-visualização do criativo">
+    <div class="sm-preview">
+        <button type="button" class="sm-preview-nav is-prev" data-preview-step="-1" aria-label="Post anterior"><i class="bi bi-chevron-left"></i></button>
+        <div class="sm-preview-media" data-preview-media></div>
+        <aside class="sm-preview-side">
+            <div class="sm-preview-head">
+                <span class="sm-stage-pill" data-preview-status></span>
+                <button type="button" class="btn-close" data-preview-close aria-label="Fechar"></button>
+            </div>
+            <h3 data-preview-code></h3>
+            <p class="sm-preview-meta" data-preview-meta></p>
+            <p class="sm-preview-title" data-preview-title></p>
+            <h4>Legenda</h4>
+            <div class="sm-preview-caption" data-preview-caption></div>
+            <div class="sm-preview-actions">
+                <a class="btn btn-primary btn-sm" data-preview-url href="#"><i class="bi bi-pencil"></i> Abrir criativo</a>
+                <a class="btn btn-light btn-sm" data-preview-open href="#" target="_blank" rel="noopener"></a>
+            </div>
+        </aside>
+        <button type="button" class="sm-preview-nav is-next" data-preview-step="1" aria-label="Próximo post"><i class="bi bi-chevron-right"></i></button>
+    </div>
+</dialog>
 <script src="{{ url_for('static', filename='js/social.js') }}"></script>
 {% endblock %}

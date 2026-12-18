@@ -1678,6 +1678,53 @@ def update_post(post, data, actor_id):
         conn.commit()
 
 
+INLINE_FIELDS = ("title", "format", "post_at", "owner_id")
+
+
+def update_post_field(post, field, value, actor_id, valid_user_ids):
+    """
+    Edição rápida de uma coluna na Lista por cliente: muda só o campo
+    pedido e salva pelo mesmo caminho do formulário (histórico, novo
+    código quando muda de mês). Retorna a mensagem de erro ou None.
+    """
+    if field not in INLINE_FIELDS:
+        return "Campo inválido."
+
+    data = {
+        f: post.get(f)
+        for f in (
+            "format",
+            "post_at",
+            "pillar",
+            "origin",
+            *POST_URL_FIELDS,
+            *POST_PERSON_FIELDS,
+            *POST_DUE_FIELDS,
+            *POST_FLAG_FIELDS,
+        )
+    }
+
+    if field == "title":
+        data["title"] = clean_text(value)
+    elif field == "format":
+        if value not in FORMATS:
+            return "Selecione o formato."
+        data["format"] = value
+    elif field == "post_at":
+        post_at = parse_post_at(value)
+        if not post_at:
+            return "Informe a data e a hora de postagem."
+        data["post_at"] = post_at
+    else:
+        owner = _uuid_or_none(value)
+        if owner and owner not in valid_user_ids:
+            return "Pessoa inválida."
+        data["owner_id"] = owner
+
+    update_post(post, data, actor_id)
+    return None
+
+
 def reschedule_post(post, new_day, actor_id):
     """Arrastar no calendário: muda o dia e mantém o horário."""
     post_at = datetime.combine(new_day, post["post_at"].timetz())

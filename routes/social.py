@@ -383,6 +383,8 @@ def register_social_routes(app, login_required):
             filters=filters,
             query_args=lambda **o: _query_args(filters, **o),
             periods=ss.PERIODS,
+            formats=ss.FORMATS,
+            post_statuses=ss.POST_STATUSES,
             users=users,
             clients=clients,
             can_edit=ss.can_edit(current_role()),
@@ -587,6 +589,40 @@ def register_social_routes(app, login_required):
             link=request.form.get("link"),
         )
         return _move_response(post, result, error, fallback)
+
+    @app.route("/social/pecas/<uuid:post_id>/campo", methods=["POST"])
+    @login_required
+    def campo_peca_social(post_id):
+        """Edição rápida de uma coluna da Lista por cliente (JSON)."""
+        if not ss.can_edit(current_role()):
+            return jsonify({"ok": False, "error": "Você não tem permissão para editar peças."}), 403
+        post = ss.get_post(post_id)
+        if not post:
+            return jsonify({"ok": False, "error": "Peça não encontrada."}), 404
+
+        users = list_active_users()
+        error = ss.update_post_field(
+            post,
+            request.form.get("field"),
+            request.form.get("value", ""),
+            current_user_id(),
+            _valid_user_ids(users),
+        )
+        if error:
+            return jsonify({"ok": False, "error": error}), 400
+
+        fresh = ss.get_post(post_id)
+        return jsonify(
+            {
+                "ok": True,
+                "code": fresh["code"],
+                "title": fresh["title"] or "",
+                "format": fresh["format"],
+                "post_at": fresh["post_at_input"],
+                "owner_id": fresh["owner_id"] or "",
+                "moved": fresh["code"] != post["code"],
+            }
+        )
 
     @app.route("/social/pecas/<uuid:post_id>/reprovar", methods=["POST"])
     @login_required

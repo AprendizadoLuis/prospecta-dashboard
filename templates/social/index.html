@@ -191,37 +191,87 @@
 
     {# ============================== LISTA POR CLIENTE ============================== #}
     {% if view == "lista" %}
+    {% if can_edit and groups %}<p class="sm-hint">Clique em qualquer campo para editar; salva sozinho ao sair do campo ou apertar Enter. Arraste a borda do cabeçalho para alargar uma coluna (duplo clique volta ao padrão).</p>{% endif %}
     {% for group in groups %}
     <section class="sm-group">
         <h2 class="sm-group-title" style="--client-color: {{ group.color }}">
             <span class="sm-dot"></span>{{ group.name }}
             <a class="sm-group-link" href="{{ url_for('cliente_social', client_id=group.id) }}">ver cliente</a>
         </h2>
-        {% for week in group.weeks %}
-        <div class="sm-week">
-            <h3>{{ week.label }}</h3>
-            <div class="table-responsive">
-            <table class="table sm-table">
-                <thead>
-                    <tr><th>Código</th><th>Título</th><th>Formato</th><th>Data</th><th>Status</th><th>Responsável</th><th></th></tr>
-                </thead>
-                <tbody>
-                    {% for post in week.posts %}
-                    <tr>
-                        <td><a href="{{ url_for('peca_social', post_id=post.id, next=here) }}">{{ post.code }}</a></td>
-                        <td>{{ post.title or "—" }}</td>
-                        <td>{{ format_icon(post) }} {{ post.format_label }}</td>
-                        <td>{{ post.post_at.strftime('%d/%m %H:%M') }}</td>
-                        <td>{{ status_pill(post.status, post.status_label) }}</td>
-                        <td>{{ post.owner_name or "—" }}</td>
-                        <td>{{ post_alerts(post) }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            </div>
+        <div class="table-responsive">
+        <table class="table sm-table sm-list-table{% if can_edit %} sm-table-inline{% endif %}" data-sm-list{% if can_edit %} data-sm-inline{% endif %}>
+            <colgroup>
+                <col data-col="code"><col data-col="title"><col data-col="format"><col data-col="date"><col data-col="status"><col data-col="owner"><col data-col="alerts">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th data-col="code">Código<span class="sm-col-resize" data-resize="code" aria-hidden="true"></span></th>
+                    <th data-col="title">Título<span class="sm-col-resize" data-resize="title" aria-hidden="true"></span></th>
+                    <th data-col="format">Formato<span class="sm-col-resize" data-resize="format" aria-hidden="true"></span></th>
+                    <th data-col="date">Data<span class="sm-col-resize" data-resize="date" aria-hidden="true"></span></th>
+                    <th data-col="status">Status<span class="sm-col-resize" data-resize="status" aria-hidden="true"></span></th>
+                    <th data-col="owner">Responsável<span class="sm-col-resize" data-resize="owner" aria-hidden="true"></span></th>
+                    <th data-col="alerts"></th>
+                </tr>
+            </thead>
+            {% for week in group.weeks %}
+            <tbody>
+                <tr class="sm-week-row"><th colspan="7">{{ week.label }}</th></tr>
+                {% for post in week.posts %}
+                {% if can_edit %}
+                <tr data-inline-post="{{ post.id }}"
+                    data-post-format="{{ post.format }}"
+                    data-calendar-approved="{{ '1' if post.calendar_approved else '0' }}">
+                    <td><a data-inline-code href="{{ url_for('peca_social', post_id=post.id, next=here) }}">{{ post.code }}</a></td>
+                    <td>
+                        <input type="text" class="sm-inline" data-field="title" value="{{ post.title or '' }}" data-saved="{{ post.title or '' }}" title="{{ post.title or '' }}" placeholder="—" aria-label="Título de {{ post.code }}">
+                    </td>
+                    <td>
+                        <select class="sm-inline" data-field="format" data-saved="{{ post.format }}" aria-label="Formato de {{ post.code }}">
+                            {% for key, label in formats.items() %}
+                            <option value="{{ key }}" {% if key == post.format %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td>
+                        <input type="datetime-local" class="sm-inline" data-field="post_at" value="{{ post.post_at_input }}" data-saved="{{ post.post_at_input }}" aria-label="Data de {{ post.code }}">
+                    </td>
+                    <td>
+                        <select class="sm-inline sm-inline-status" data-field="status" data-saved="{{ post.status }}" style="--stage: {{ social_status_colors.get(post.status, '#8a94a6') }}" aria-label="Status de {{ post.code }}">
+                            {% for key, label in post_statuses.items() %}
+                            <option value="{{ key }}" data-color="{{ social_status_colors.get(key, '#8a94a6') }}" {% if key == post.status %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td>
+                        <select class="sm-inline" data-field="owner_id" data-saved="{{ post.owner_id or '' }}" aria-label="Responsável de {{ post.code }}">
+                            <option value="">—</option>
+                            {% for user in users %}
+                            <option value="{{ user.id }}" {% if user.id == post.owner_id %}selected{% endif %}>{{ user.name }}</option>
+                            {% endfor %}
+                            {% if post.owner_id and post.owner_id not in users|map(attribute='id')|list %}
+                            <option value="{{ post.owner_id }}" selected>{{ post.owner_name }}</option>
+                            {% endif %}
+                        </select>
+                    </td>
+                    <td>{{ post_alerts(post) }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td><a href="{{ url_for('peca_social', post_id=post.id, next=here) }}">{{ post.code }}</a></td>
+                    <td title="{{ post.title or '' }}">{{ post.title or "—" }}</td>
+                    <td>{{ format_icon(post) }} {{ post.format_label }}</td>
+                    <td>{{ post.post_at.strftime('%d/%m %H:%M') }}</td>
+                    <td>{{ status_pill(post.status, post.status_label) }}</td>
+                    <td>{{ post.owner_name or "—" }}</td>
+                    <td>{{ post_alerts(post) }}</td>
+                </tr>
+                {% endif %}
+                {% endfor %}
+            </tbody>
+            {% endfor %}
+        </table>
         </div>
-        {% endfor %}
     </section>
     {% else %}
     <p class="sm-empty">Nenhuma peça com estes filtros.</p>

@@ -408,6 +408,168 @@
         });
     }
 
+    /* ---------- Lista por cliente: edição direto na tabela ---------- */
+
+    async function askStatusDetails(row, from, to) {
+        const data = { status: to };
+
+        if (to === "recording" && row.dataset.postFormat !== "video") {
+            showError("Gravação é só para vídeo; esta peça vai direto para Design e edição.");
+            return null;
+        }
+        if (from === "client" && to !== "adjustments" && to !== "approved") {
+            showError("De \"Com o cliente\" a peça só vai para Ajustes ou para Aprovado/Programado.");
+            return null;
+        }
+        if (to === "adjustments") {
+            const answer = await askDetails({
+                title: "Cliente pediu ajuste",
+                hint: "O que o cliente pediu? Fica registrado no histórico da peça.",
+                comment: true,
+                required: true,
+            });
+            if (!answer) return null;
+            data.comment = answer.comment;
+        }
+        if (to === "published") {
+            const answer = await askDetails({
+                title: "Publicado",
+                hint: "Link do post publicado (opcional). A data de hoje fica como data real de publicação.",
+                link: true,
+            });
+            if (!answer) return null;
+            data.link = answer.link;
+        }
+        if (from === "pauta" && row.dataset.calendarApproved !== "1") {
+            const ok = window.confirm(
+                "O cronograma deste mês ainda não foi aprovado pelo cliente. Tirar a peça da Pauta mesmo assim?"
+            );
+            if (!ok) return null;
+        }
+        return data;
+    }
+
+    function setupInlineTable(table) {
+        async function save(control) {
+            const row = control.closest("[data-inline-post]");
+            const field = control.dataset.field;
+            const value = control.value;
+            const saved = control.dataset.saved || "";
+            if (value === saved || control.classList.contains("is-saving")) return;
+
+            const code = row.querySelector("[data-inline-code]");
+            control.classList.add("is-saving");
+            control.classList.remove("is-saved", "is-error");
+
+            try {
+                if (field === "status") {
+                    const data = await askStatusDetails(row, saved, value);
+                    if (!data) {
+                        control.value = saved;
+                        return;
+                    }
+                    const result = await post(`/social/pecas/${row.dataset.inlinePost}/mover`, data);
+                    control.value = result.status;
+                    control.dataset.saved = result.status;
+                    const option = control.selectedOptions[0];
+                    if (option) control.style.setProperty("--stage", option.dataset.color);
+                    const parts = [`${code.textContent} → ${result.status_label}.`];
+                    if (result.tasks) parts.push(`${result.tasks} tarefa(s) criada(s) em Tarefas.`);
+                    if (result.warning) parts.push(result.warning);
+                    showInfo(parts.join(" "));
+                } else {
+                    const result = await post(`/social/pecas/${row.dataset.inlinePost}/campo`, { field, value });
+                    const fresh = result[field] ?? value;
+                    control.value = fresh;
+                    control.dataset.saved = fresh;
+                    if (field === "format") row.dataset.postFormat = result.format;
+                    if (result.moved) {
+                        code.textContent = result.code;
+                        showInfo(`A peça mudou de mês e agora é ${result.code}. Recarregue a página para ver na semana certa.`);
+                    }
+                }
+                control.classList.add("is-saved");
+                setTimeout(() => control.classList.remove("is-saved"), 1500);
+            } catch (error) {
+                control.value = saved;
+                control.classList.add("is-error");
+                showError(`${code.textContent}: ${error.message}`);
+            } finally {
+                control.classList.remove("is-saving");
+            }
+        }
+
+        table.addEventListener("change", (event) => {
+            const control = event.target.closest("select.sm-inline");
+            if (control) save(control);
+        });
+
+        table.addEventListener("focusout", (event) => {
+            const control = event.target.closest("input.sm-inline");
+            if (control) save(control);
+        });
+
+        table.addEventListener("keydown", (event) => {
+            const control = event.target.closest("input.sm-inline");
+            if (!control) return;
+            if (event.key === "Enter") {
+                event.preventDefault();
+                control.blur();
+            } else if (event.key === "Escape") {
+                control.value = control.dataset.saved || "";
+                control.blur();
+            }
+        });
+    }
+
+    /* ---------- Lista por cliente: largura das colunas (arrastar) ---------- */
+
+    const WIDTHS_KEY = "smListColumnWidths";
+    const MIN_WIDTH = 60;
+
+    function setupColumnResize(page) {
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem(WIDTHS_KEY) || "{}"); } catch (error) { saved = {}; }
+        Object.entries(saved).forEach(([col, width]) => {
+            page.style.setProperty(`--w-${col}`, `${width}px`);
+        });
+
+        page.addEventListener("mousedown", (event) => {
+            const handle = event.target.closest("[data-resize]");
+            if (!handle) return;
+            event.preventDefault();
+            const col = handle.dataset.resize;
+            const startX = event.clientX;
+            const startWidth = handle.parentElement.getBoundingClientRect().width;
+            handle.classList.add("is-active");
+            document.body.classList.add("sm-resizing");
+
+            function onMove(moveEvent) {
+                const width = Math.max(MIN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
+                page.style.setProperty(`--w-${col}`, `${width}px`);
+                saved[col] = width;
+            }
+            function onUp() {
+                document.removeEventListener("mousemove", onMove);
+                document.removeEventListener("mouseup", onUp);
+                handle.classList.remove("is-active");
+                document.body.classList.remove("sm-resizing");
+                try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(saved)); } catch (error) { /* sem espaço */ }
+            }
+            document.addEventListener("mousemove", onMove);
+            document.addEventListener("mouseup", onUp);
+        });
+
+        // Duplo clique na borda volta a coluna ao tamanho padrão.
+        page.addEventListener("dblclick", (event) => {
+            const handle = event.target.closest("[data-resize]");
+            if (!handle) return;
+            page.style.removeProperty(`--w-${handle.dataset.resize}`);
+            delete saved[handle.dataset.resize];
+            try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(saved)); } catch (error) { /* sem espaço */ }
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
@@ -416,6 +578,9 @@
         const grid = document.querySelector("[data-sm-calendar]");
         const page = document.querySelector("[data-social-page]");
         if (grid && page && page.dataset.canEdit === "1") setupCalendar(grid);
+
+        document.querySelectorAll("[data-sm-inline]").forEach(setupInlineTable);
+        if (page && document.querySelector("[data-sm-list]")) setupColumnResize(page);
 
         setupFormatToggle();
         setupGenerateForm();

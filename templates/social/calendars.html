@@ -78,6 +78,7 @@
     <form method="GET" action="{{ url_for('cronogramas_social') }}" class="sm-filters">
         <input type="hidden" name="visao" value="{{ view }}">
         {% if filters.late %}<input type="hidden" name="atrasados" value="1">{% endif %}
+        {% if filters.period and filters.period != "abertos" %}<input type="hidden" name="periodo" value="{{ filters.period }}">{% endif %}
 
         <select name="cliente" class="form-select form-select-sm" aria-label="Cliente" onchange="this.form.submit()">
             <option value="">Todos os clientes</option>
@@ -94,7 +95,7 @@
         </select>
 
         {% if view != "aprovacao" %}
-        <input type="month" name="mes" class="form-control form-control-sm sm-month-input" aria-label="Mês do cronograma" value="{{ filters.month.strftime('%Y-%m') if filters.month else '' }}" onchange="this.form.submit()">
+        <input type="month" name="mes" class="form-control form-control-sm sm-month-input" aria-label="Outro mês" title="Ver um mês específico" value="{{ filters.month.strftime('%Y-%m') if filters.month else '' }}" onchange="this.form.submit()">
         {% endif %}
 
         <a href="{{ url_for('cronogramas_social', **query_args(visao=view, responsavel=None if filters.owner_id == current_user_id else current_user_id)) }}"
@@ -104,14 +105,26 @@
            class="sm-period {% if filters.late %}active{% endif %}"><i class="bi bi-exclamation-triangle"></i> Atrasados</a>
         {% endif %}
 
-        {% if filters.client_id or filters.owner_id or filters.month or filters.late %}
+        {% if filters.client_id or filters.owner_id or filters.month or filters.late or (filters.period and filters.period != "abertos") %}
         <a href="{{ url_for('cronogramas_social', visao=view) }}" class="btn btn-sm btn-link">Limpar</a>
         {% endif %}
     </form>
 
+    {% if view in ("kanban", "lista") %}
+    <div class="sm-periods" role="group" aria-label="Período">
+        {% for key, label in periods.items() %}
+        <a href="{{ url_for('cronogramas_social', **query_args(visao=view, periodo=None if key == 'abertos' else key, mes=None)) }}"
+           class="sm-period {% if filters.period == key %}active{% endif %}"
+           {% if key == "abertos" %}title="Todos que ainda não foram concluídos (concluído = aprovado e com todas as peças publicadas)"{% elif key == "concluidos" %}title="Aprovados e com todas as peças publicadas"{% endif %}>{{ label }}</a>
+        {% endfor %}
+        {% if filters.month %}
+        <span class="sm-period active">{{ filters.month.strftime('%m/%Y') }}</span>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {# ============================== KANBAN ============================== #}
     {% if view == "kanban" %}
-    {% if not filters.month %}<p class="sm-hint">Cronogramas do mês passado em diante. Escolha um mês no filtro para ver outros.</p>{% endif %}
     <div class="sm-kanban" data-sm-kanban data-kind="calendar">
         {% for column in columns %}
         <section class="sm-column" data-column-status="{{ column.status }}" style="--stage: {{ column.color }}">

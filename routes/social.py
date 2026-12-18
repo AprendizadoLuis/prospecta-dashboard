@@ -155,10 +155,15 @@ def _auto_approve():
 
 def _calendar_filters_from_request():
     args = request.args
+    month = ss.parse_competence(args.get("mes"))
+    period = args.get("periodo")
+    if period not in ss.CALENDAR_PERIODS:
+        period = ss.DEFAULT_CALENDAR_PERIOD
     return {
         "client_id": args.get("cliente") or "",
         "owner_id": args.get("responsavel") or "",
-        "month": ss.parse_competence(args.get("mes")),
+        "month": month,
+        "period": None if month else period,
         "late": args.get("atrasados") == "1",
     }
 
@@ -168,6 +173,9 @@ def _calendar_query_args(filters, **overrides):
         "cliente": filters.get("client_id") or None,
         "responsavel": filters.get("owner_id") or None,
         "mes": filters["month"].strftime("%Y-%m") if filters.get("month") else None,
+        "periodo": filters["period"]
+        if filters.get("period") not in (None, ss.DEFAULT_CALENDAR_PERIOD)
+        else None,
         "atrasados": "1" if filters.get("late") else None,
     }
     args.update(overrides)
@@ -210,13 +218,16 @@ def register_social_routes(app, login_required):
         }
         context = {}
 
-        if view == "kanban":
-            # Sem mês escolhido: do mês passado em diante, para a coluna
-            # Aprovado não crescer para sempre.
+        def by_period():
+            # Mês escolhido no campo de mês vale mais do que o período.
             if filters["month"]:
-                calendars = ss.list_calendars(competences=[filters["month"]], **base)
-            else:
-                calendars = ss.list_calendars(since=ss.add_months(current, -1), **base)
+                return ss.list_calendars(competences=[filters["month"]], **base)
+            return ss.filter_calendar_period(
+                ss.list_calendars(**base), filters["period"], today
+            )
+
+        if view == "kanban":
+            calendars = by_period()
             context["columns"] = ss.calendar_kanban(calendars)
             context["calendar_total"] = len(calendars)
 
@@ -245,8 +256,7 @@ def register_social_routes(app, login_required):
             )
 
         elif view == "lista":
-            competences = [filters["month"]] if filters["month"] else None
-            context["calendars"] = ss.list_calendars(competences=competences, **base)
+            context["calendars"] = by_period()
 
         else:
             context["queue"] = ss.calendar_approval_queue(
@@ -259,6 +269,7 @@ def register_social_routes(app, login_required):
             tab="cronogramas",
             view=view,
             views=CALENDAR_VIEWS,
+            periods=ss.CALENDAR_PERIODS,
             filters=filters,
             query_args=lambda **o: _calendar_query_args(filters, **o),
             users=users,

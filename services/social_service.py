@@ -1082,6 +1082,38 @@ def serialize_calendar(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     }
 
 
+CALENDAR_PERIODS = {
+    "abertos": "Em aberto",
+    "atual": "Mês atual",
+    "proximo": "Próximo mês",
+    "concluidos": "Concluídos",
+}
+DEFAULT_CALENDAR_PERIOD = "abertos"
+
+
+def calendar_is_done(calendar):
+    """Concluído: aprovado e com 100% (todas as peças publicadas)."""
+    progress = calendar.get("progress") or {}
+    return bool(
+        calendar.get("approved")
+        and progress.get("total")
+        and progress.get("percent", 0) >= 100
+    )
+
+
+def filter_calendar_period(calendars, period, today):
+    """Aplica o período (Em aberto, Mês atual, Próximo mês, Concluídos)."""
+    current = month_start(today)
+    if period == "atual":
+        return [c for c in calendars if c["competence"] == current]
+    if period == "proximo":
+        nxt = add_months(current, 1)
+        return [c for c in calendars if c["competence"] == nxt]
+    if period == "concluidos":
+        return [c for c in calendars if calendar_is_done(c)]
+    return [c for c in calendars if not calendar_is_done(c)]
+
+
 def list_calendars(
     client_id=None,
     competences=None,

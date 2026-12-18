@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import post_card, format_icon, status_pill, calendar_pill, post_alerts, module_tabs with context %}
+{% from "social/_macros.html" import post_card, format_icon, status_pill, calendar_pill, post_alerts with context %}
 
 {% block title %}Social media | Prospecte OS{% endblock %}
 
@@ -15,8 +15,8 @@
 
     <div class="tasks-header">
         <div>
-            <span class="page-eyebrow">CONTEÚDO</span>
-            <h1>Social media</h1>
+            <span class="page-eyebrow">SOCIAL MEDIA</span>
+            <h1>Conteúdos</h1>
             <p>Conteúdos (peças) de todos os clientes: produção, calendário de postagem e aprovação.</p>
         </div>
 
@@ -34,8 +34,6 @@
             {% endif %}
         </div>
     </div>
-
-    {{ module_tabs(tab) }}
 
     <nav class="tasks-tabs sm-tabs" aria-label="Visões dos conteúdos">
         {% for key, (label, icon) in views.items() %}

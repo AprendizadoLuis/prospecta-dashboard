@@ -405,6 +405,43 @@ body.sidebar-collapsed .main {
 }
 
 
+/* Submenu (ex.: Social media -> Cronogramas e Conteúdos) */
+
+.menu-sub {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    margin: 2px 0 6px 22px;
+    padding-left: 10px;
+
+    border-left: 1px solid rgba(255,255,255,0.14);
+}
+
+.menu-subitem {
+    min-height: 36px;
+    padding: 8px 11px;
+
+    color: #b8c6e3;
+    font-size: 12.5px;
+}
+
+.menu-subitem .menu-icon {
+    font-size: 14px;
+}
+
+.menu-subitem.current {
+    background: rgba(255,255,255,0.12);
+    color: #ffffff;
+}
+
+body.sidebar-collapsed .menu-sub {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+}
+
+
 /* ============================================================
    SIDEBAR COLLAPSED
    ============================================================ */

@@ -25,18 +25,6 @@
 </span>
 {%- endmacro %}
 
-{# Abas do módulo: Cronogramas e Conteúdos. #}
-{% macro module_tabs(tab) -%}
-<nav class="sm-module-tabs" aria-label="Social media">
-    <a href="{{ url_for('cronogramas_social') }}" class="sm-module-tab {% if tab == 'cronogramas' %}active{% endif %}" {% if tab == 'cronogramas' %}aria-current="page"{% endif %}>
-        <i class="bi bi-calendar2-range"></i> Cronogramas
-    </a>
-    <a href="{{ url_for('social') }}" class="sm-module-tab {% if tab == 'conteudos' %}active{% endif %}" {% if tab == 'conteudos' %}aria-current="page"{% endif %}>
-        <i class="bi bi-images"></i> Conteúdos
-    </a>
-</nav>
-{%- endmacro %}
-
 {# Barra de progresso do cronograma (5 marcos de 20%, divididos pelas peças). #}
 {% macro progress_bar(progress, compact=false) -%}
 <div class="sm-progress {% if compact %}is-compact{% endif %}" title="{% for m in progress.milestones %}{{ m.label }}: {{ m.done }}/{{ m.total }}{% if not loop.last %} · {% endif %}{% endfor %}">

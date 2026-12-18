@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import module_tabs, calendar_card, calendar_pill, calendar_alerts, progress_bar, initials, auto_tag with context %}
+{% from "social/_macros.html" import calendar_card, calendar_pill, calendar_alerts, progress_bar, initials, auto_tag with context %}
 
 {% block title %}Cronogramas · Social media | Prospecte OS{% endblock %}
 
@@ -15,8 +15,8 @@
 
     <div class="tasks-header">
         <div>
-            <span class="page-eyebrow">CONTEÚDO</span>
-            <h1>Social media</h1>
+            <span class="page-eyebrow">SOCIAL MEDIA</span>
+            <h1>Cronogramas</h1>
             <p>Cronogramas do mês: planejamento, aprovação e andamento de cada cliente.</p>
         </div>
 
@@ -54,8 +54,6 @@
             {% endif %}
         </div>
     </div>
-
-    {{ module_tabs(tab) }}
 
     <nav class="tasks-tabs sm-tabs" aria-label="Visões dos cronogramas">
         {% for key, (label, icon) in views.items() %}

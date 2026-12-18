@@ -808,38 +808,6 @@
    (POST_STATUS_COLORS e CALENDAR_STATUS_COLORS).
    ============================================================ */
 
-/* ABAS DO MÓDULO */
-
-.sm-module-tabs {
-    display: inline-flex;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: 14px;
-    background: #eef2f8;
-    border-radius: 12px;
-}
-
-.sm-module-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 16px;
-    border-radius: 9px;
-    color: #42506b;
-    font-weight: 700;
-    font-size: 14px;
-    text-decoration: none;
-}
-
-.sm-module-tab:hover { color: #102b63; }
-
-.sm-module-tab.active {
-    background: #fff;
-    color: #102b63;
-    box-shadow: 0 2px 8px rgba(25, 54, 95, .08);
-}
-
-
 /* ETAPA (cor) */
 
 .sm-stage-pill {

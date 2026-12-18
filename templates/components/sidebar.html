@@ -104,6 +104,34 @@
             <span class="menu-text">Social media</span>
         </a>
 
+        {% if active_page == 'social' %}
+        {% set social_sub = 'conteudos' if request.endpoint in ('social', 'peca_social', 'nova_peca_social') else ('cronogramas' if request.endpoint in ('cronogramas_social', 'cronograma_social', 'novo_cronograma_social') else '') %}
+        <div class="menu-sub" aria-label="Social media">
+            <a
+                href="{{ url_for('cronogramas_social') }}"
+                class="nav-link menu-item menu-subitem {% if social_sub == 'cronogramas' %}current{% endif %}"
+                {% if social_sub == 'cronogramas' %}aria-current="page"{% endif %}
+                title="Cronogramas"
+                data-bs-toggle="tooltip"
+                data-bs-placement="right"
+            >
+                <i class="bi bi-calendar2-range menu-icon"></i>
+                <span class="menu-text">Cronogramas</span>
+            </a>
+            <a
+                href="{{ url_for('social') }}"
+                class="nav-link menu-item menu-subitem {% if social_sub == 'conteudos' %}current{% endif %}"
+                {% if social_sub == 'conteudos' %}aria-current="page"{% endif %}
+                title="Conteúdos"
+                data-bs-toggle="tooltip"
+                data-bs-placement="right"
+            >
+                <i class="bi bi-images menu-icon"></i>
+                <span class="menu-text">Conteúdos</span>
+            </a>
+        </div>
+        {% endif %}
+
 
         <!-- CAMPANHAS -->
 

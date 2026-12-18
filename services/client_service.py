@@ -33,7 +33,8 @@ CLIENT_COLUMNS = """
     c.kpi_type,
     c.kpi_target,
     c.meta_monthly_budget,
-    c.google_monthly_budget
+    c.google_monthly_budget,
+    c.optimization_weekday
 """
 
 
@@ -63,6 +64,7 @@ def _serialize_client(row):
         "kpi_target": row[18],
         "meta_monthly_budget": row[19],
         "google_monthly_budget": row[20],
+        "optimization_weekday": row[21],
     }
 
 
@@ -136,6 +138,7 @@ def save_client(data, client_id=None, products=None):
         data.get("kpi_target") or None,
         data.get("meta_monthly_budget"),
         data.get("google_monthly_budget"),
+        data.get("optimization_weekday"),
     )
 
     with get_db_connection() as conn:
@@ -161,7 +164,8 @@ def save_client(data, client_id=None, products=None):
                         kpi_type = %s,
                         kpi_target = %s,
                         meta_monthly_budget = %s,
-                        google_monthly_budget = %s
+                        google_monthly_budget = %s,
+                        optimization_weekday = %s
                     WHERE id = %s
                     RETURNING id
                     """,
@@ -187,11 +191,12 @@ def save_client(data, client_id=None, products=None):
                         kpi_type,
                         kpi_target,
                         meta_monthly_budget,
-                        google_monthly_budget
+                        google_monthly_budget,
+                        optimization_weekday
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     RETURNING id
                     """,

@@ -635,6 +635,14 @@ def _stage_message(stage):
     return f"Etapa concluída. A tarefa passou para {stage['name']}, com {name}."
 
 
+def _is_earlier(task, due_date):
+    """Antecipar (prazo novo no mesmo dia ou antes) não precisa de aprovação."""
+    current = task.get("due_date")
+    if not (current and due_date):
+        return False
+    return due_date.astimezone(APP_TZ).date() <= current.astimezone(APP_TZ).date()
+
+
 def _split_proposal(task, data):
     """
     Ticket #8: para quem não edita direto, tira de `data` as mudanças de
@@ -644,7 +652,8 @@ def _split_proposal(task, data):
     changes = [
         change for change in (
             cr.assignee_change(task, data["assigned_to"], data["assignee_ids"]),
-            cr.due_change(task, data["due_date"]),
+            None if _is_earlier(task, data["due_date"])
+            else cr.due_change(task, data["due_date"]),
             cr.approver_change(
                 task, data["requires_approval"], data["approver_id"]
             ),
@@ -1017,7 +1026,34 @@ def register_task_routes(app, login_required):
             board, client, products, current_user_id(), start, active
         )
 
-        return jsonify({"ok": True, "plan": plan})
+        return jsonify({
+            "ok": True,
+            "plan": plan,
+            # Tarefa de tráfego: o prazo vai para o próximo dia de
+            # otimização do cliente (task_stage_planner.js).
+            "optimization_weekday": _optimization_weekday(
+                client_id, request.args.get("produto", "")
+            ),
+        })
+
+    def _optimization_weekday(client_id, product_id):
+        """Dia de otimização do cliente, se o produto é de tráfego."""
+        if not (is_uuid(client_id) and is_uuid(product_id)):
+            return None
+        with get_db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT c.optimization_weekday
+                    FROM clients c, products p
+                    WHERE c.id = %s AND p.id = %s
+                      AND (lower(p.name) LIKE '%%tráfego%%'
+                           OR lower(p.name) LIKE '%%trafego%%')
+                    """,
+                    (client_id, product_id),
+                )
+                row = cur.fetchone()
+        return row[0] if row else None
 
     def _criar_recorrencia(data):
         """
@@ -2185,8 +2221,9 @@ def register_task_routes(app, login_required):
 
         pending = None
 
-        if not can_edit_directly():
+        if not can_edit_directly() and not _is_earlier(task, due_date):
             # Ticket #8: vira um pedido; a linha continua com o prazo atual.
+            # Antecipar não precisa de aprovação (cai no else abaixo).
             if task.get("board_id"):
                 pending = _propose_current_stage(task, {
                     "due_date": due_date.astimezone(APP_TZ).date().isoformat(),

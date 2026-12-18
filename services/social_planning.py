@@ -875,6 +875,20 @@ def create_post_tasks(cur, post, actor_id):
     return created
 
 
+def business_due(start, hours):
+    """
+    Prazo de N horas contando só dias úteis: 24h = próximo dia útil no
+    mesmo horário, 48h = dois dias úteis (sábado, domingo e feriados
+    não contam).
+    """
+    due = start
+    for _ in range(max(1, round(hours / 24))):
+        due += timedelta(days=1)
+        while not ss.is_business_day(due.date()):
+            due += timedelta(days=1)
+    return due
+
+
 def create_adjust_task(cur, post, comment, actor_id, hours=ADJUST_TASK_HOURS, source="internal"):
     """
     Reprovação na Revisão interna: tarefa de ajuste para quem faz a peça
@@ -917,7 +931,7 @@ def create_adjust_task(cur, post, comment, actor_id, hours=ADJUST_TASK_HOURS, so
         title=f"{post['code']} · {'Ajuste do cliente' if source == 'client' else 'Ajuste'}: {label}",
         task_type="creative" if post["format"] == "video" else "design",
         hours="1",
-        due_at=ss.now_local() + timedelta(hours=hours),
+        due_at=business_due(ss.now_local(), hours),
         description="\n".join(lines),
         needs_approval=False,
         actor_id=actor_id,

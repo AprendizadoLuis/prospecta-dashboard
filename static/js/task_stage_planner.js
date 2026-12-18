@@ -73,6 +73,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         let boardChosenByHand = false;
         let request = 0;
+        /* Tarefa de tráfego: dia de otimização do cliente (0 = segunda). */
+        let optimizationWeekday = null;
 
         function board() {
             return boards.find(function (item) {
@@ -87,6 +89,32 @@ document.addEventListener("DOMContentLoaded", function () {
 
         function rows() {
             return Array.prototype.slice.call(list.querySelectorAll("[data-plan-stage]"));
+        }
+
+        /* Tarefa de tráfego: a última etapa vai para o próximo dia de
+           otimização do cliente (a partir da data calculada). */
+        function toOptimizationDay() {
+            const hint = planner.querySelector("[data-planner-optimization]");
+            const work = rows().filter(function (row) {
+                return row.dataset.include === "1" && row.dataset.kind !== "final";
+            });
+            const last = work[work.length - 1];
+
+            if (hint) {
+                hint.hidden = optimizationWeekday === null || !last;
+            }
+            if (optimizationWeekday === null || !last) {
+                return;
+            }
+
+            const input = last.querySelector("[data-stage-date]");
+            const day = parse(input.value) || new Date();
+            /* getDay: 0 = domingo; o cadastro usa 0 = segunda. */
+            const target = (optimizationWeekday + 1) % 7;
+            while (day.getDay() !== target) {
+                day.setDate(day.getDate() + 1);
+            }
+            input.value = iso(day);
         }
 
         /* Data da última etapa incluída -> due_date (e o resumo do Repetir). */
@@ -115,6 +143,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 input.value = iso(current);
             });
 
+            toOptimizationDay();
             syncDue();
         }
 
@@ -228,6 +257,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             });
 
+            toOptimizationDay();
             syncDue();
         }
 
@@ -244,6 +274,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const params = new URLSearchParams({
                 board: current.id,
                 cliente: client ? client.value : "",
+                produto: product ? product.value : "",
                 inicio: start.value
             });
 
@@ -263,6 +294,9 @@ document.addEventListener("DOMContentLoaded", function () {
                         throw new Error(result.error);
                     }
 
+                    optimizationWeekday = typeof result.optimization_weekday === "number"
+                        ? result.optimization_weekday
+                        : null;
                     render(result.plan);
                 })
                 .catch(function () {
@@ -307,9 +341,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (product) {
             product.addEventListener("change", function () {
-                if (!boardChosenByHand && boardForProduct()) {
-                    load();
+                if (!boardChosenByHand) {
+                    boardForProduct();
                 }
+                /* Recarrega também para saber se é tarefa de tráfego. */
+                load();
             });
         }
 

@@ -714,6 +714,29 @@
 
 
                 <!-- ==================================================
+                     DIA DE OTIMIZAÇÃO DO TRÁFEGO
+                     Tarefa nova de tráfego já vem com o prazo neste dia.
+                     ================================================== -->
+
+                <label class="client-field">
+
+                    <span>Dia de otimização do tráfego</span>
+
+                    <select name="optimization_weekday">
+                        <option value="">Sem dia definido</option>
+                        {% for label in optimization_weekdays %}
+                        <option value="{{ loop.index0 }}" {% if client.optimization_weekday == loop.index0 %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <small style="display:block;margin-top:6px;">
+                        Tarefa nova de tráfego deste cliente já vem com o
+                        prazo no próximo dia de otimização.
+                    </small>
+
+                </label>
+
+                <!-- ==================================================
                      KPI DO CLIENTE
                      Define como o cliente é avaliado no Overview.
                      ================================================== -->

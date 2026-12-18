@@ -623,6 +623,26 @@ def upload_user_avatar():
 # CLIENTES
 # ============================================================
 
+OPTIMIZATION_WEEKDAYS = (
+    "Segunda-feira",
+    "Terça-feira",
+    "Quarta-feira",
+    "Quinta-feira",
+    "Sexta-feira",
+    "Sábado",
+    "Domingo",
+)
+
+
+def parse_optimization_weekday(value):
+    """Dia da semana da otimização (0 = segunda ... 6 = domingo) ou None."""
+    try:
+        day = int(value)
+    except (TypeError, ValueError):
+        return None
+    return day if 0 <= day <= 6 else None
+
+
 def parse_kpi_target(value):
     """
     Meta do KPI: aceita "12,50" e "12.50".
@@ -667,6 +687,9 @@ def get_client_form_data():
         ),
         "google_monthly_budget": parse_monthly_budget(
             request.form.get("google_monthly_budget")
+        ),
+        "optimization_weekday": parse_optimization_weekday(
+            request.form.get("optimization_weekday")
         ),
     }
     
@@ -792,6 +815,7 @@ def novo_cliente():
         "kpi_target": None,
         "meta_monthly_budget": None,
         "google_monthly_budget": None,
+        "optimization_weekday": None,
     }
 
     error = None
@@ -854,6 +878,7 @@ def novo_cliente():
         products=products,
         selected_products=selected_products or {},
         kpi_types=KPI_TYPES,
+        optimization_weekdays=OPTIMIZATION_WEEKDAYS,
         supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/"),
         supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", ""),
     )
@@ -945,6 +970,7 @@ def editar_cliente(client_id):
         products=products,
         selected_products=selected_products,
         kpi_types=KPI_TYPES,
+        optimization_weekdays=OPTIMIZATION_WEEKDAYS,
         meta_connection=get_client_connection(client_id),
         meta_message=request.args.get("meta_message"),
         meta_error=request.args.get("meta_error"),

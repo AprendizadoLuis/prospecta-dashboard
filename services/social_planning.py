@@ -48,7 +48,9 @@ CALENDAR_TASK_HOURS = "2"
 CALENDAR_TASK_OPEN_STATUSES = ("to_develop", "developing")
 ROUTINE_LOOKAHEAD_DAY = 25
 
-POST_TASK_KINDS = ("post_design", "post_edit")
+POST_TASK_KINDS = ("post_design", "post_edit", "post_adjust")
+ADJUST_TASK_HOURS = 24
+CLIENT_ADJUST_TASK_HOURS = 48
 CLOSED_TASK_STATUSES = ("completed", "cancelled", "not_done")
 
 
@@ -873,6 +875,57 @@ def create_post_tasks(cur, post, actor_id):
     return created
 
 
+def create_adjust_task(cur, post, comment, actor_id, hours=ADJUST_TASK_HOURS, source="internal"):
+    """
+    Reprovação na Revisão interna: tarefa de ajuste para quem faz a peça
+    (editor no vídeo, designer nos outros formatos), com prazo de 24h e
+    o motivo na descrição. Concluir a tarefa devolve a peça para a
+    Revisão interna (on_task_completed). Retorna 1 se criou, senão 0.
+    """
+    if post["format"] == "video":
+        person = post.get("editor_id") or post.get("designer_id")
+    else:
+        person = post.get("designer_id") or post.get("editor_id")
+    person = person or post.get("owner_id")
+    if not person:
+        return 0
+
+    label = post["title"] or post["format_label"]
+    lines = [
+        f"Ajuste pedido {'pelo cliente' if source == 'client' else 'na Revisão interna'} "
+        f"na peça {post['code']} "
+        f"({post['format_label']}) de {post['client_name']}.",
+        f"\nO que ajustar:\n{comment}",
+        f"\nPostagem: {post['post_at'].strftime('%d/%m/%Y %H:%M')}.",
+    ]
+    for field, name in (
+        ("file_url", "Pasta do Drive"),
+        ("cover_link", "Capa"),
+        ("video_url", "Vídeo"),
+        ("edit_card_url", "Card de edição"),
+    ):
+        if post.get(field):
+            lines.append(f"{name}: {post[field]}")
+    lines.append("\nConcluir esta tarefa devolve a peça para a Revisão interna.")
+
+    _create_task(
+        cur,
+        client_id=post["client_id"],
+        product_id=_social_product(cur),
+        owner_id=person,
+        approver_id=None,
+        title=f"{post['code']} · {'Ajuste do cliente' if source == 'client' else 'Ajuste'}: {label}",
+        task_type="creative" if post["format"] == "video" else "design",
+        hours="1",
+        due_at=ss.now_local() + timedelta(hours=hours),
+        description="\n".join(lines),
+        needs_approval=False,
+        actor_id=actor_id,
+        link={"post_id": post["id"], "kind": "post_adjust"},
+    )
+    return 1
+
+
 def _open_post_tasks(cur, post_id):
     cur.execute(
         """
@@ -889,7 +942,7 @@ def _open_post_tasks(cur, post_id):
     return cur.fetchall()
 
 
-def sync_post_tasks(cur, post, old, new, actor_id):
+def sync_post_tasks(cur, post, old, new, actor_id, comment=None):
     """
     Chamado ao mudar a etapa da peça (mesma transação):
       - entrou em Design e edição: cria as tarefas de designer/editor;
@@ -902,7 +955,22 @@ def sync_post_tasks(cur, post, old, new, actor_id):
     if new == "design" and ss.status_index(old) < design:
         created = create_post_tasks(cur, post, actor_id)
 
-    if ss.status_index(new) > design >= 0 and ss.status_index(old) <= design:
+    leaving_design = ss.status_index(new) > design >= 0 and ss.status_index(old) <= design
+    # Saiu de Ajustes sem a tarefa concluída (ex.: "Ajuste enviado ao
+    # cliente"): a tarefa de ajuste fecha junto.
+    leaving_adjustments = old == "adjustments" and new != "adjustments"
+
+    if new == "adjustments" and old != "adjustments":
+        created += create_adjust_task(
+            cur,
+            post,
+            comment or "Veja o pedido no histórico da peça.",
+            actor_id,
+            hours=CLIENT_ADJUST_TASK_HOURS,
+            source="client",
+        )
+
+    if leaving_design or leaving_adjustments:
         from services.task_service import _set_status
 
         for task in _open_post_tasks(cur, post["id"]):
@@ -944,7 +1012,10 @@ def on_task_completed(conn, task_id, actor_id):
         )
         row = cur.fetchone()
 
-        if not row or row["status"] != "design":
+        # Design e edição (tarefas de design ou ajuste da revisão interna) ou
+        # Ajustes (ajuste pedido pelo cliente): tudo feito, volta para a
+        # Revisão interna.
+        if not row or row["status"] not in ("design", "adjustments"):
             return False
 
         if _open_post_tasks(cur, row["post_id"]):
@@ -955,19 +1026,22 @@ def on_task_completed(conn, task_id, actor_id):
             UPDATE social_posts
             SET status = 'internal_review',
                 status_changed_at = now(),
-                updated_at = now()
-            WHERE id = %s AND status = 'design'
+                updated_at = now(),
+                client_since = NULL
+            WHERE id = %s AND status = %s
             """,
-            (row["post_id"],),
+            (row["post_id"], row["status"]),
         )
         if cur.rowcount:
             ss._insert_event(
                 cur,
                 actor_id,
                 "status_changed",
-                "Tarefas de design/edição concluídas.",
+                "Ajuste do cliente feito."
+                if row["status"] == "adjustments"
+                else "Tarefas de design/edição concluídas.",
                 post_id=str(row["post_id"]),
-                from_value="design",
+                from_value=row["status"],
                 to_value="internal_review",
             )
         return True

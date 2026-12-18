@@ -2092,7 +2092,9 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
                 cur, actor_id, events, old, new_status, comment, post_id=post["id"]
             )
 
-            tasks = sp.sync_post_tasks(cur, post, old, new_status, actor_id)
+            tasks = sp.sync_post_tasks(
+                cur, post, old, new_status, actor_id, comment=comment
+            )
 
         conn.commit()
 
@@ -2133,9 +2135,19 @@ def reject_review(post, actor_id, role, comment):
                 """,
                 (back, post["id"]),
             )
+
+            from services import social_planning as sp
+
+            tasks = sp.create_adjust_task(cur, post, comment, actor_id)
         conn.commit()
 
-    return {"status": back, "warning": None}, None
+    warning = None
+    if not tasks:
+        warning = (
+            "A peça não tem designer, editor nem responsável: "
+            "a tarefa de ajuste não foi criada."
+        )
+    return {"status": back, "warning": warning, "tasks": tasks}, None
 
 
 # ============================================================

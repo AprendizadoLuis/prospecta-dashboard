@@ -141,7 +141,9 @@ POST_FIELD_LABELS = {
     "hashtags": "Hashtags",
     "cta": "CTA",
     "references_text": "Referências",
-    "file_url": "Arquivo / criativo",
+    "file_url": "Pasta do Drive",
+    "cover_link": "Capa",
+    "video_url": "Vídeo",
     "edit_card_url": "Card de edição",
     "published_url": "Link do post publicado",
     "script_due": "Prazo do roteiro",
@@ -464,11 +466,41 @@ def cover_url(url):
     return url if path.endswith(IMAGE_EXTENSIONS) else None
 
 
-def media_preview(file_url, published_url, is_video=False):
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".webm", ".m4v")
+
+
+def _media_from_link(url):
+    """Um link (Drive, imagem ou vídeo direto) como mídia mostrável."""
+    if not url:
+        return None
+    file_id = drive_file_id(url)
+    if file_id:
+        return {
+            "kind": "drive",
+            "thumb": f"https://drive.google.com/thumbnail?id={file_id}&sz=w1000",
+            "embed_full": f"https://drive.google.com/file/d/{file_id}/preview",
+            "open": url,
+        }
+    folder_id = drive_folder_id(url)
+    if folder_id:
+        return {
+            "kind": "folder",
+            "embed_full": f"https://drive.google.com/embeddedfolderview?id={folder_id}#grid",
+            "open": url,
+        }
+    path = url.split("?", 1)[0].split("#", 1)[0].lower()
+    if path.endswith(IMAGE_EXTENSIONS):
+        return {"kind": "image", "thumb": url, "open": url}
+    if path.endswith(VIDEO_EXTENSIONS):
+        return {"kind": "video", "src": url, "open": url}
+    return None
+
+
+def media_preview(file_url, published_url, is_video=False, cover_link=None, video_url=None):
     """
-    Como mostrar o criativo no feed e no popup. O post publicado no
-    Instagram vale mais que o arquivo do Drive.
-    kind: instagram | drive | folder | image | None.
+    Como mostrar o criativo no feed e no popup. Ordem: post publicado no
+    Instagram, vídeo (com a capa como miniatura), capa, pasta do Drive.
+    kind: instagram | drive | video | image | folder | None.
     """
     code = instagram_code(published_url)
     if code:
@@ -484,27 +516,27 @@ def media_preview(file_url, published_url, is_video=False):
             "reel": bool(re.search(r"/(?:reels?|tv)/", published_url, re.IGNORECASE))
             or is_video,
         }
-    file_id = drive_file_id(file_url)
-    if file_id:
-        return {
-            "kind": "drive",
-            "thumb": f"https://drive.google.com/thumbnail?id={file_id}&sz=w1000",
-            "embed_full": f"https://drive.google.com/file/d/{file_id}/preview",
-            "open": file_url,
-        }
-    folder_id = drive_folder_id(file_url)
-    if folder_id:
-        return {
-            "kind": "folder",
-            "embed_full": f"https://drive.google.com/embeddedfolderview?id={folder_id}#grid",
-            "open": file_url,
-        }
-    image = cover_url(file_url)
-    if image:
-        return {"kind": "image", "thumb": image, "open": file_url}
-    if file_url or published_url:
-        return {"kind": None, "open": published_url or file_url}
-    return None
+
+    cover = _media_from_link(cover_link)
+    cover_thumb = cover.get("thumb") if cover else None
+
+    video = _media_from_link(video_url) if is_video else None
+    if video and video["kind"] in ("drive", "video"):
+        if cover_thumb:
+            video["thumb"] = cover_thumb
+        video["is_video"] = True
+        return video
+
+    if cover and cover["kind"] != "folder":
+        return cover
+
+    media = _media_from_link(file_url)
+    if media:
+        return media
+    if video or cover:
+        return video or cover
+    links = published_url or video_url or cover_link or file_url
+    return {"kind": None, "open": links} if links else None
 
 
 # ============================================================
@@ -748,7 +780,10 @@ def post_milestones(post):
     published = post["status"] == "published"
     scheduled = bool(post.get("scheduled")) or published
     return {
-        "art": bool(post.get("file_url")) or published,
+        "art": bool(
+            post.get("file_url") or post.get("cover_link") or post.get("video_url")
+        )
+        or published,
         "caption": bool(post.get("caption_ready")) or published,
         "sent": scheduled or post["status"] in SENT_STATUSES,
         "scheduled": scheduled,
@@ -929,11 +964,18 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "auto_approved": bool(row.get("auto_approved")),
         "approval_days": approval_days,
         "auto_approve_at": auto_approve_at,
-        "cover_url": cover_url(row.get("file_url")),
+        "cover_link": row.get("cover_link"),
+        "video_url": row.get("video_url"),
         "preview": media_preview(
-            row.get("file_url"), row.get("published_url"), row["format"] == "video"
+            row.get("file_url"),
+            row.get("published_url"),
+            row["format"] == "video",
+            row.get("cover_link"),
+            row.get("video_url"),
         ),
     }
+    # Miniatura nas listas (capa, vídeo do Drive ou arquivo).
+    post["cover_url"] = (post["preview"] or {}).get("thumb")
     post["milestones"] = post_milestones(post)
     return post
 
@@ -1058,7 +1100,8 @@ _CALENDAR_SELECT = """
             )::int AS approved,
             count(*) FILTER (WHERE status = 'published')::int AS published,
             count(*) FILTER (
-                WHERE file_url IS NOT NULL OR status = 'published'
+                WHERE file_url IS NOT NULL OR cover_link IS NOT NULL
+                   OR video_url IS NOT NULL OR status = 'published'
             )::int AS m_art,
             count(*) FILTER (
                 WHERE caption_ready OR status = 'published'
@@ -1589,7 +1632,13 @@ POST_TEXT_FIELDS = (
     "references_text",
 )
 POST_HIDDEN_TEXT_FIELDS = ("hashtags", "cta")
-POST_URL_FIELDS = ("file_url", "edit_card_url", "published_url")
+POST_URL_FIELDS = (
+    "file_url",
+    "cover_link",
+    "video_url",
+    "edit_card_url",
+    "published_url",
+)
 POST_PERSON_FIELDS = ("owner_id", "designer_id", "editor_id", "approver_id")
 POST_DUE_FIELDS = ("script_due", "recording_due", "design_due", "client_due")
 POST_FLAG_FIELDS = ("caption_ready", "scheduled")

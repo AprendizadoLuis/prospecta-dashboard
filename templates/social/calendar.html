@@ -119,7 +119,7 @@
             <div class="sm-feed" data-sm-feed>
                 {% for post in feed %}
                 {% set pv = post.preview %}
-                <div class="sm-feed-cell {% if not pv or pv.kind in (none, 'folder') %}is-empty{% endif %} {% if pv and pv.kind == 'instagram' %}is-embed{% endif %}"
+                <div class="sm-feed-cell {% if not pv or not (pv.thumb or pv.kind == 'instagram') %}is-empty{% endif %} {% if pv and pv.kind == 'instagram' %}is-embed{% endif %}"
                      data-feed-index="{{ loop.index0 }}" style="--stage: {{ post.status_color }}"
                      {% if not (pv and pv.kind == 'instagram') %}role="button" tabindex="0"{% endif %}
                      title="{{ post.code }} · {{ post.post_at.strftime('%d/%m') }} · {{ post.status_label }}">

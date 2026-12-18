@@ -155,19 +155,25 @@
 
         <section class="sm-panel">
             <h2>Arte, programação e links</h2>
-            <p class="sm-hint">A arte conta como pronta quando o link do arquivo é preenchido, mesmo que ainda esteja em ajuste. Link de arquivo do Google Drive (ou de imagem .jpg/.png/.webp) aparece no feed do cronograma; depois de publicado, o link do post do Instagram mostra o post de verdade.</p>
+            <p class="sm-hint">A arte conta como pronta quando algum link de arquivo é preenchido, mesmo que ainda esteja em ajuste. Antes de publicar, o feed do cronograma mostra o vídeo e a capa (ou a imagem); depois de publicado, o link do post do Instagram passa a valer. Os arquivos do Drive aparecem para quem tem acesso a eles no Google.</p>
             <label class="form-check sm-ready-check">
                 <input class="form-check-input" type="checkbox" name="scheduled" value="1" {% if post.scheduled %}checked{% endif %} {% if not can_edit %}disabled{% endif %}>
                 <span class="form-check-label"><strong>Programado</strong> <small class="text-muted">(post agendado na plataforma)</small></span>
             </label>
             <div class="sm-grid">
-                {% for name, label in [("file_url", "Arquivo / criativo final (Drive, Canva, Figma)"), ("edit_card_url", "Card de edição de vídeo (Trello)"), ("published_url", "Post publicado")] %}
-                <div class="sm-field">
+                {% for name, label, placeholder, video_only in [
+                    ("file_url", "Pasta do Drive", "https://drive.google.com/drive/folders/...", false),
+                    ("cover_link", "Capa (link da imagem)", "Link do arquivo da capa no Drive", false),
+                    ("video_url", "Vídeo (link do arquivo)", "Link do arquivo do vídeo no Drive", true),
+                    ("edit_card_url", "Card de edição de vídeo (Trello)", "https://", true),
+                    ("published_url", "Post publicado", "https://instagram.com/p/...", false),
+                ] %}
+                <div class="sm-field" {% if video_only %}data-video-only {% if post.format != 'video' %}hidden{% endif %}{% endif %}>
                     <label for="f-{{ name }}" class="form-label">
                         {{ label }}
                         {% if post[name] %}<a href="{{ post[name] }}" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
                     </label>
-                    <input id="f-{{ name }}" type="url" name="{{ name }}" class="form-control" value="{{ post[name] or '' }}" placeholder="https://" {% if not can_edit %}disabled{% endif %}>
+                    <input id="f-{{ name }}" type="url" name="{{ name }}" class="form-control" value="{{ post[name] or '' }}" placeholder="{{ placeholder }}" {% if not can_edit %}disabled{% endif %}>
                 </div>
                 {% endfor %}
             </div>

@@ -646,6 +646,11 @@
                 });
                 if (preview.kind === "instagram") frame.className = "is-instagram";
                 media.appendChild(frame);
+            } else if (preview.kind === "video") {
+                media.appendChild(el("video", Object.assign(
+                    { src: preview.src, controls: "", playsinline: "" },
+                    preview.thumb ? { poster: preview.thumb } : {}
+                )));
             } else if (preview.kind === "image") {
                 media.appendChild(el("img", { src: preview.thumb, alt: item.title || item.code }));
             } else {

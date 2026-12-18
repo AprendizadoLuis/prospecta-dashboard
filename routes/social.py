@@ -128,8 +128,12 @@ def _shown_month(filters):
     return start or ss.month_start(ss.now_local().date())
 
 
-def _people_and_clients():
+def _people_and_clients(social_only=False):
+    """Usuários ativos e clientes ativos; com social_only, só os clientes
+    que têm Social media contratado no cadastro."""
     users = list_active_users()
+    if social_only:
+        return users, ss.social_clients()
     clients = [c for c in list_clients() if c.get("is_active") is not False]
     return users, clients
 
@@ -208,7 +212,7 @@ def register_social_routes(app, login_required):
             view = "kanban"
 
         filters = _calendar_filters_from_request()
-        users, clients = _people_and_clients()
+        users, clients = _people_and_clients(social_only=True)
         today = ss.now_local().date()
         current = ss.month_start(today)
         base = {
@@ -293,6 +297,14 @@ def register_social_routes(app, login_required):
             return redirect(
                 url_for("cronogramas_social", error="Escolha o cliente do cronograma.")
             )
+        if client_id not in {c["id"] for c in ss.social_clients()}:
+            return redirect(
+                url_for(
+                    "cronogramas_social",
+                    error="Esse cliente não tem Social media contratado. "
+                    "Marque o produto no cadastro do cliente.",
+                )
+            )
         return redirect(
             url_for(
                 "gerar_mes_social",
@@ -314,7 +326,7 @@ def register_social_routes(app, login_required):
             view = "kanban"
 
         filters = _filters_from_request()
-        users, clients = _people_and_clients()
+        users, clients = _people_and_clients(social_only=True)
         service_filters = _service_filters(filters)
         context = {}
 
@@ -400,7 +412,7 @@ def register_social_routes(app, login_required):
                 url_for("social", error="Você não tem permissão para criar peças.")
             )
 
-        users, clients = _people_and_clients()
+        users, clients = _people_and_clients(social_only=True)
         error = None
         client_id = request.values.get("cliente") or ""
         settings = (

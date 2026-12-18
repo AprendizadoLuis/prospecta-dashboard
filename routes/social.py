@@ -999,7 +999,7 @@ def register_social_routes(app, login_required):
             competence=competence.strftime("%Y-%m"),
             existing=[m.strftime("%Y-%m") for m in existing],
             weekday_names=ss.WEEKDAY_NAMES,
-            develop_on=sp.default_develop_on(
+            develop_on=sp.manual_develop_on(
                 competence, settings.get("develop_day")
             ).isoformat(),
             form=form,

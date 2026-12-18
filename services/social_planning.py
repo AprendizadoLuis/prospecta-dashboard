@@ -43,7 +43,9 @@ DEFAULT_APPROVER_NAME = "ester"
 TASK_DUE_TIME = time(18, 0)
 
 CALENDAR_TASK = "calendar"
-CALENDAR_TASK_HOURS = "2"
+CALENDAR_TASK_HOURS = "4"
+# Cronograma gerado na hora (fora da rotina): prazo de 3 dias úteis.
+MANUAL_DEVELOP_BUSINESS_DAYS = 3
 # Etapas em que o cronograma ainda está sendo feito (a tarefa fica aberta).
 CALENDAR_TASK_OPEN_STATUSES = ("to_develop", "developing")
 ROUTINE_LOOKAHEAD_DAY = 25
@@ -475,7 +477,12 @@ def _generate(cur, client_id, params, actor_id, source):
     if error:
         return None, None, error
 
-    develop_on = params.get("develop_on") or default_develop_on(competence)
+    develop_on = params.get("develop_on")
+    if source == "Gerar mês" and (
+        not develop_on or develop_on < ss.now_local().date()
+    ):
+        develop_on = manual_develop_on(competence)
+    develop_on = develop_on or default_develop_on(competence)
     cur.execute(
         """
         INSERT INTO social_calendars
@@ -572,6 +579,18 @@ def default_develop_on(competence, develop_day=None):
     if develop_day:
         return routine_develop_on(competence, develop_day)
     return fridays(ss.add_months(competence, -1))[0]
+
+
+def manual_develop_on(competence, develop_day=None, today=None):
+    """
+    Cronograma gerado na hora: o dia padrão, mas nunca antes de 3 dias
+    úteis a partir de hoje (o dia padrão costuma já ter passado).
+    """
+    today = today or ss.now_local().date()
+    minimum = business_due(
+        datetime.combine(today, time.min), MANUAL_DEVELOP_BUSINESS_DAYS * 24
+    ).date()
+    return max(default_develop_on(competence, develop_day), minimum)
 
 
 def routine_competences(today):

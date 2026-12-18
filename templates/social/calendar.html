@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import format_icon, status_pill, calendar_pill, calendar_alerts, post_alerts, progress_bar, milestone_dots, stage_button, initials, auto_tag, event_item with context %}
+{% from "social/_macros.html" import format_icon, status_pill, calendar_pill, calendar_alerts, post_alerts, progress_bar, milestone_dots, stage_button, initials, auto_tag, event_item, chat_box with context %}
 
 {% block title %}Cronograma {{ calendar.competence_label }} · {{ calendar.client_name }} | Social media{% endblock %}
 
@@ -137,8 +137,8 @@
         {# Painel lateral #}
         <aside class="sm-panel sm-pack-side" data-side-tabs>
             <div class="sm-side-tabs" role="tablist">
-                {% for key, label in [("detalhes", "Detalhes"), ("historico", "Histórico"), ("tarefas", "Tarefas")] %}
-                <button type="button" role="tab" class="sm-side-tab {% if side_tab == key %}active{% endif %}" data-tab="{{ key }}" aria-selected="{{ 'true' if side_tab == key else 'false' }}">{{ label }}{% if key == "historico" %} <span class="sm-column-count">{{ events|length }}</span>{% endif %}</button>
+                {% for key, label in [("detalhes", "Detalhes"), ("chat", "Chat"), ("historico", "Histórico"), ("tarefas", "Tarefas")] %}
+                <button type="button" role="tab" class="sm-side-tab {% if side_tab == key %}active{% endif %}" data-tab="{{ key }}" aria-selected="{{ 'true' if side_tab == key else 'false' }}">{{ label }}{% if key == "historico" %} <span class="sm-column-count">{{ events|length }}</span>{% elif key == "chat" and messages %} <span class="sm-column-count">{{ messages|length }}</span>{% endif %}</button>
                 {% endfor %}
             </div>
 
@@ -182,6 +182,10 @@
                     <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash"></i> Excluir cronograma</button>
                 </form>
                 {% endif %}
+            </div>
+
+            <div class="sm-side-pane" data-pane="chat" {% if side_tab != "chat" %}hidden{% endif %}>
+                {{ chat_box(messages, url_for('chat_cronograma_social', calendar_id=calendar.id)) }}
             </div>
 
             <div class="sm-side-pane" data-pane="historico" {% if side_tab != "historico" %}hidden{% endif %}>

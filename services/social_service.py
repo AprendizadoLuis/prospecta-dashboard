@@ -1271,6 +1271,91 @@ def list_events(post_id=None, calendar_id=None):
     ]
 
 
+# ============================================================
+# CHAT INTERNO (peça e cronograma)
+# ============================================================
+
+MAX_MESSAGE = 4000
+
+
+def _message_target(post_id=None, calendar_id=None):
+    if post_id:
+        return "post_id", str(post_id)
+    return "calendar_id", str(calendar_id)
+
+
+def list_messages(post_id=None, calendar_id=None):
+    """Mensagens do chat, da mais antiga para a mais recente."""
+    column, value = _message_target(post_id, calendar_id)
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                f"""
+                SELECT m.id, m.body, m.created_at, m.author_id,
+                       u.name AS author_name, u.avatar_url AS author_avatar
+                FROM social_messages m
+                LEFT JOIN users u ON u.id = m.author_id
+                WHERE m.{column} = %s
+                ORDER BY m.created_at, m.id
+                """,
+                (value,),
+            )
+            rows = cur.fetchall()
+
+    return [
+        {
+            "id": str(row["id"]),
+            "body": row["body"],
+            "author_id": str(row["author_id"]) if row["author_id"] else None,
+            "author_name": row["author_name"] or "Usuário removido",
+            "author_avatar": row["author_avatar"],
+            "created_at": local(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def add_message(body, author_id, post_id=None, calendar_id=None):
+    """Grava a mensagem. Retorna a mensagem de erro ou None."""
+    body = (body or "").strip()
+    if not body:
+        return "Escreva a mensagem."
+    if len(body) > MAX_MESSAGE:
+        return f"A mensagem passou de {MAX_MESSAGE} caracteres."
+
+    column, value = _message_target(post_id, calendar_id)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                INSERT INTO social_messages ({column}, author_id, body)
+                VALUES (%s, %s, %s)
+                """,
+                (value, author_id, body),
+            )
+        conn.commit()
+    return None
+
+
+def delete_message(message_id, user_id, role):
+    """Apaga a mensagem: o autor ou quem administra. Retorna o alvo."""
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                "SELECT post_id, calendar_id, author_id FROM social_messages WHERE id = %s",
+                (str(message_id),),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None, "Mensagem não encontrada."
+            is_author = row["author_id"] and str(row["author_id"]) == str(user_id)
+            if not is_author and role not in FALLBACK_APPROVER_ROLES:
+                return row, "Só quem escreveu pode apagar a mensagem."
+            cur.execute("DELETE FROM social_messages WHERE id = %s", (str(message_id),))
+        conn.commit()
+    return row, None
+
+
 def days_with_client(events, now=None):
     """
     Dias (com fração) que a peça passou com o cliente: de cada envio até

@@ -570,6 +570,31 @@
         });
     }
 
+    /* ---------- Chat interno: Ctrl+Enter envia, abre na última mensagem ---------- */
+
+    function setupChat() {
+        document.querySelectorAll("[data-sm-chat-list]").forEach((list) => {
+            list.scrollTop = list.scrollHeight;
+        });
+        document.querySelectorAll("[data-sm-chat-form]").forEach((form) => {
+            const box = form.querySelector("textarea");
+            box.addEventListener("keydown", (event) => {
+                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    if (box.value.trim()) form.requestSubmit();
+                }
+            });
+            form.addEventListener("submit", () => {
+                const button = form.querySelector("button");
+                if (button) button.disabled = true;
+            });
+        });
+        if (window.location.hash === "#chat") {
+            const box = document.querySelector("[data-sm-chat-form] textarea");
+            if (box) box.focus();
+        }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
@@ -582,6 +607,7 @@
         document.querySelectorAll("[data-sm-inline]").forEach(setupInlineTable);
         if (page && document.querySelector("[data-sm-list]")) setupColumnResize(page);
 
+        setupChat();
         setupFormatToggle();
         setupGenerateForm();
         setupSideTabs();

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import format_icon, status_pill, post_alerts, stage_button, milestone_dots, event_item with context %}
+{% from "social/_macros.html" import format_icon, status_pill, post_alerts, stage_button, milestone_dots, event_item, chat_box, initials with context %}
 
 {% block title %}{{ "Nova peça" if is_new else post.code }} | Social media{% endblock %}
 
@@ -263,6 +263,11 @@
             {% endif %}
             <p class="sm-hint">Para outras etapas, use o botão de etapa no topo: o nome abre a lista, a seta avança.</p>
             {% endif %}
+        </section>
+
+        <section class="sm-panel">
+            <h2>Chat da equipe {% if messages %}<span class="sm-column-count">{{ messages|length }}</span>{% endif %}</h2>
+            {{ chat_box(messages, url_for('chat_peca_social', post_id=post.id), next_url) }}
         </section>
 
         <section class="sm-panel" id="historico">

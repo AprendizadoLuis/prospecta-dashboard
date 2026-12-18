@@ -204,3 +204,47 @@
     <div class="sm-event-meta">{{ event.created_at.strftime('%d/%m/%Y %H:%M') }}{% if event.created_by_name %} · {{ event.created_by_name }}{% endif %}</div>
 </li>
 {% endmacro %}
+
+
+{# Chat interno da peça ou do cronograma. #}
+{% macro chat_box(messages, action, next_url="") %}
+<div class="sm-chat" id="chat">
+    {% if messages %}
+    <ul class="sm-chat-list" data-sm-chat-list>
+        {% for message in messages %}
+        {% set mine = chat_user_id and message.author_id == chat_user_id|string %}
+        <li class="sm-chat-message {% if mine %}is-mine{% endif %}">
+            {% if message.author_avatar %}
+            <img class="sm-avatar sm-avatar-person" src="{{ message.author_avatar }}" alt="">
+            {% else %}
+            <span class="sm-avatar sm-avatar-person">{{ initials(message.author_name) }}</span>
+            {% endif %}
+            <div class="sm-chat-bubble">
+                <div class="sm-chat-meta">
+                    <strong>{{ message.author_name }}</strong>
+                    <time datetime="{{ message.created_at.isoformat() }}">{{ message.created_at.strftime('%d/%m %H:%M') }}</time>
+                    {% if mine or chat_role in ('admin', 'coordenador', 'manager') %}
+                    <form method="POST" action="{{ url_for('excluir_mensagem_social', message_id=message.id) }}" onsubmit="return confirm('Apagar esta mensagem?')">
+                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                        <button class="sm-chat-delete" title="Apagar mensagem" aria-label="Apagar mensagem"><i class="bi bi-trash"></i></button>
+                    </form>
+                    {% endif %}
+                </div>
+                <p>{{ message.body }}</p>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="sm-hint">Nenhuma mensagem ainda. Use o chat para pedidos de alteração, lembretes e combinados da equipe.</p>
+    {% endif %}
+    <form method="POST" action="{{ action }}" class="sm-chat-form" data-sm-chat-form>
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+        <textarea name="body" class="form-control" rows="2" maxlength="4000" placeholder="Escreva uma mensagem para a equipe…" required></textarea>
+        <div class="sm-chat-actions">
+            <small class="text-muted">Ctrl+Enter envia</small>
+            <button class="btn btn-primary btn-sm"><i class="bi bi-send"></i> Enviar</button>
+        </div>
+    </form>
+</div>
+{% endmacro %}

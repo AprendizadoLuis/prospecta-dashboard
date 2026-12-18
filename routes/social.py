@@ -207,6 +207,9 @@ def register_social_routes(app, login_required):
             "social_milestones": ss.MILESTONES,
             "social_formats": ss.FORMATS,
             "social_format_icons": ss.FORMAT_ICONS,
+            # Chat: destacar as próprias mensagens e liberar o apagar.
+            "chat_user_id": current_user_id(),
+            "chat_role": current_role(),
         }
 
     # ========================================================
@@ -514,7 +517,7 @@ def register_social_routes(app, login_required):
             is_new=False,
             users=users,
             clients=clients,
-            error=error,
+            error=error or request.args.get("error"),
             message=request.args.get("message"),
             pillars=ss.PILLARS,
             origins=ss.ORIGINS,
@@ -524,6 +527,7 @@ def register_social_routes(app, login_required):
             arrow_status=ss.arrow_status(post),
             previous_status=ss.previous_status(post),
             events=events,
+            messages=ss.list_messages(post_id=post["id"]),
             rounds=post["rounds"],
             days_with_client=ss.days_with_client(events),
             tasks=sp.linked_tasks(post_id=post["id"]),
@@ -624,6 +628,45 @@ def register_social_routes(app, login_required):
             }
         )
 
+    # ========================================================
+    # CHAT INTERNO
+    # ========================================================
+
+    def _chat_back(post_id=None, calendar_id=None, error=None):
+        if post_id:
+            url = url_for("peca_social", post_id=post_id, next=request.form.get("next") or None)
+        else:
+            url = url_for("cronograma_social", calendar_id=calendar_id, aba="chat")
+        return redirect(_with(url, error=error) + "#chat")
+
+    @app.route("/social/pecas/<uuid:post_id>/chat", methods=["POST"])
+    @login_required
+    def chat_peca_social(post_id):
+        if not ss.get_post(post_id):
+            return redirect(url_for("social", error="Peça não encontrada."))
+        error = ss.add_message(request.form.get("body"), current_user_id(), post_id=post_id)
+        return _chat_back(post_id=post_id, error=error)
+
+    @app.route("/social/cronogramas/<uuid:calendar_id>/chat", methods=["POST"])
+    @login_required
+    def chat_cronograma_social(calendar_id):
+        if not ss.get_calendar(calendar_id):
+            return redirect(url_for("cronogramas_social", error="Cronograma não encontrado."))
+        error = ss.add_message(
+            request.form.get("body"), current_user_id(), calendar_id=calendar_id
+        )
+        return _chat_back(calendar_id=calendar_id, error=error)
+
+    @app.route("/social/chat/<uuid:message_id>/excluir", methods=["POST"])
+    @login_required
+    def excluir_mensagem_social(message_id):
+        row, error = ss.delete_message(message_id, current_user_id(), current_role())
+        if not row:
+            return redirect(url_for("social", error=error))
+        return _chat_back(
+            post_id=row["post_id"], calendar_id=row["calendar_id"], error=error
+        )
+
     @app.route("/social/pecas/<uuid:post_id>/reprovar", methods=["POST"])
     @login_required
     def reprovar_peca_social(post_id):
@@ -716,6 +759,7 @@ def register_social_routes(app, login_required):
             feed=sorted(posts, key=lambda p: p["post_at"], reverse=True),
             progress=ss.progress_from_posts(posts),
             events=ss.list_events(calendar_id=calendar["id"]),
+            messages=ss.list_messages(calendar_id=calendar["id"]),
             tasks=sp.linked_tasks(calendar_id=calendar["id"]),
             users=users,
             previous_calendar=previous,

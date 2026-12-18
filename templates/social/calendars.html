@@ -32,13 +32,26 @@
                 <form method="GET" action="{{ url_for('novo_cronograma_social') }}" class="sm-popover-body">
                     <div class="sm-field">
                         <label for="n-client" class="form-label">Cliente</label>
-                        <select id="n-client" name="cliente" class="form-select" required>
+                        <select id="n-client" name="cliente" class="form-select">
                             <option value="">Selecione</option>
                             {% for client in clients %}
                             <option value="{{ client.id }}" {% if filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
                             {% endfor %}
                         </select>
+                        <span class="sm-hint">Clientes com Social media contratado.</span>
                     </div>
+                    {% if other_clients %}
+                    <details class="sm-other-clients">
+                        <summary>Outros clientes</summary>
+                        <select name="cliente_outro" class="form-select" aria-label="Outro cliente">
+                            <option value="">Selecione</option>
+                            {% for client in other_clients %}
+                            <option value="{{ client.id }}">{{ client.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="sm-hint">Para posts avulsos ou de brinde, sem Social contratado.</span>
+                    </details>
+                    {% endif %}
                     <div class="sm-field">
                         <label for="n-month" class="form-label">Mês</label>
                         <select id="n-month" name="mes" class="form-select">

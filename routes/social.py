@@ -138,6 +138,16 @@ def _people_and_clients(social_only=False):
     return users, clients
 
 
+def _other_clients(social):
+    """Clientes ativos sem Social media contratado (para cronograma avulso)."""
+    social_ids = {c["id"] for c in social}
+    return [
+        c
+        for c in list_clients()
+        if c.get("is_active") is not False and str(c["id"]) not in social_ids
+    ]
+
+
 def _valid_user_ids(users):
     return {user["id"] for user in users}
 
@@ -278,6 +288,7 @@ def register_social_routes(app, login_required):
             query_args=lambda **o: _calendar_query_args(filters, **o),
             users=users,
             clients=clients,
+            other_clients=_other_clients(clients),
             month_choices=sp.first_competence_choices(),
             can_edit=ss.can_edit(current_role()),
             can_configure=can_manage_team(),
@@ -291,19 +302,15 @@ def register_social_routes(app, login_required):
     @app.route("/social/cronogramas/novo")
     @login_required
     def novo_cronograma_social():
-        client_id = request.args.get("cliente") or ""
+        # "Outros clientes" (sem Social contratado, ex.: posts de brinde)
+        # vem num campo à parte e vale mais quando foi escolhido.
+        client_id = (
+            request.args.get("cliente_outro") or request.args.get("cliente") or ""
+        )
         month = ss.parse_competence(request.args.get("mes"))
         if not ss._uuid_or_none(client_id) or not get_client(client_id):
             return redirect(
                 url_for("cronogramas_social", error="Escolha o cliente do cronograma.")
-            )
-        if client_id not in {c["id"] for c in ss.social_clients()}:
-            return redirect(
-                url_for(
-                    "cronogramas_social",
-                    error="Esse cliente não tem Social media contratado. "
-                    "Marque o produto no cadastro do cliente.",
-                )
             )
         return redirect(
             url_for(

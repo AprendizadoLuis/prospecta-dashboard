@@ -1367,3 +1367,14 @@
     .sm-milestones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sm-stage-list { right: auto; left: 0; }
 }
+
+/* Novo cronograma: clientes sem Social contratado ficam recolhidos. */
+.sm-other-clients { margin-bottom: .75rem; }
+.sm-other-clients summary {
+    cursor: pointer;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--bs-primary, #0d6efd);
+    margin-bottom: .4rem;
+}
+.sm-other-clients .form-select { margin-bottom: .25rem; }

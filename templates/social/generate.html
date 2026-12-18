@@ -33,7 +33,7 @@
         <div>
             <span class="page-eyebrow">CLIENTE</span>
             <h1>{{ client.name }}</h1>
-            <p>Novo cronograma: o sistema cria o mês com as peças em Pauta e as tarefas do playbook.</p>
+            <p>Novo cronograma: o sistema cria o mês com as peças em Pauta e a tarefa do cronograma para o responsável.</p>
         </div>
     </div>
 
@@ -99,11 +99,11 @@
         <section class="sm-panel">
             <h2>Pessoas</h2>
             <div class="sm-grid">
-                {{ person_select("owner_id", "Social media responsável", settings.owner_id, "Responsável pelo cronograma. Padrão: responsável pelo Social media no cadastro do cliente. Recebe as tarefas do playbook.") }}
+                {{ person_select("owner_id", "Social media responsável", settings.owner_id, "Responsável pelo cronograma. Padrão: responsável pelo Social media no cadastro do cliente. Recebe a tarefa do cronograma.") }}
                 <div class="sm-field">
                     <label for="g-develop" class="form-label">Dia de desenvolvimento do cronograma</label>
                     <input id="g-develop" type="date" name="develop_on" class="form-control" value="{{ val('develop_on', develop_on) }}">
-                    <small class="text-muted">Aparece no Calendário da aba Cronogramas. Sugestão: 1ª sexta do mês anterior (tarefa de planejamento).</small>
+                    <small class="text-muted">Aparece no Calendário da aba Cronogramas. Sugestão: o dia do cronograma do cliente (Configurações do Social media) ou, sem ele, a 1ª sexta do mês anterior. É o prazo da tarefa do cronograma.</small>
                 </div>
                 {{ person_select("approver_id", "Aprovador interno", settings.approver_id, "Padrão do módulo (Ester).") }}
                 {{ person_select("designer_id", "Designer", settings.designer_id) }}
@@ -134,7 +134,7 @@
             <input type="hidden" name="create_tasks" value="0">
             <label class="form-check">
                 <input class="form-check-input" type="checkbox" name="create_tasks" value="1" {% if not form or '1' in form.getlist('create_tasks') %}checked{% endif %}>
-                <span class="form-check-label">Criar as tarefas do playbook em Tarefas (planejamento, legendas, aprovação, programação e check-in)</span>
+                <span class="form-check-label">Criar a tarefa do cronograma em Tarefas (para o social media responsável, com prazo no dia de desenvolvimento)</span>
             </label>
         </section>
 

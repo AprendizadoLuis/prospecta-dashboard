@@ -1868,6 +1868,16 @@ def cron_refresh_overview():
     except Exception as exc:
         print(f"ERRO CRON APROVAÇÃO AUTOMÁTICA SOCIAL: {exc}")
 
+    # E a rotina mensal dos cronogramas (dia do cronograma de cada cliente).
+    social_calendars_created = None
+
+    try:
+        from services.social_planning import run_calendar_routine
+
+        social_calendars_created = run_calendar_routine(force=True)
+    except Exception as exc:
+        print(f"ERRO CRON ROTINA DE CRONOGRAMAS: {exc}")
+
     # E os números do Google Ads. Um erro aqui não impede a Meta.
     google_ads = None
 
@@ -1885,6 +1895,7 @@ def cron_refresh_overview():
             "archived_tasks": archived,
             "recurring_tasks": recurring,
             "social_auto_approved": social_auto_approved,
+            "social_calendars_created": social_calendars_created,
             "google_ads": google_ads,
             **result
         }), 200

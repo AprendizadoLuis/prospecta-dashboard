@@ -1928,6 +1928,17 @@ def update_calendar(calendar, data, actor_id, role):
             ]
             if notes:
                 _insert_event(cur, actor_id, "edited", ", ".join(notes), **target)
+
+            from services import social_planning as sp
+
+            sp.sync_calendar_task(
+                cur,
+                calendar["id"],
+                actor_id,
+                owner=(calendar.get("owner_id") or None)
+                != (data.get("owner_id") or None),
+                due=data["develop_on"] != calendar["develop_on"],
+            )
         conn.commit()
 
     return None
@@ -1957,6 +1968,10 @@ def set_develop_on(calendar, day, actor_id, role):
                 from_value=_fmt_day(calendar["develop_on"]),
                 to_value=_fmt_day(day),
             )
+
+            from services import social_planning as sp
+
+            sp.sync_calendar_task(cur, calendar["id"], actor_id, due=True)
         conn.commit()
 
     return None
@@ -2077,13 +2092,17 @@ def move_calendar(calendar, new_status, actor_id, role, comment=None):
                 comment,
                 calendar_id=calendar["id"],
             )
+            sp.sync_calendar_task(cur, calendar["id"], actor_id)
         conn.commit()
 
     return {"status": new_status}, None
 
 
 def delete_calendar(calendar_id):
-    """Apaga o cronograma e as peças. As tarefas criadas continuam."""
+    """
+    Apaga o cronograma e as peças. As tarefas criadas continuam, e a
+    rotina mensal não cria de novo o mesmo mês.
+    """
     with get_db_connection() as conn:
         conn.execute("DELETE FROM social_calendars WHERE id = %s", (str(calendar_id),))
         conn.commit()

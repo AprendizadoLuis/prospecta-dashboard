@@ -17,7 +17,7 @@ Duas abas:
                                             feed, detalhes e histórico)
   /social/cronogramas/<id>/mover            mudar a etapa
   /social/cronogramas/<id>/dia              mudar o dia de desenvolvimento
-  /social/cronogramas/<id>/tarefas          criar as tarefas do playbook
+  /social/cronogramas/<id>/tarefas          criar a tarefa do cronograma
   /social/cronogramas/<id>/excluir
   /social/pecas/nova                        nova peça avulsa
   /social/pecas/<id>                        ver/editar a peça
@@ -139,11 +139,18 @@ def _valid_user_ids(users):
 
 
 def _auto_approve():
-    """Aprovação automática antes de mostrar as telas (falha não derruba)."""
+    """
+    Aprovação automática e rotina mensal dos cronogramas antes de
+    mostrar as telas (falha não derruba).
+    """
     try:
         ss.apply_auto_approvals()
     except Exception as exc:  # noqa: BLE001
         print(f"ERRO APROVAÇÃO AUTOMÁTICA SOCIAL: {exc}")
+    try:
+        sp.run_calendar_routine()
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERRO NA ROTINA DE CRONOGRAMAS: {exc}")
 
 
 def _calendar_filters_from_request():
@@ -718,18 +725,17 @@ def register_social_routes(app, login_required):
         if not calendar or not ss.can_edit(current_role()):
             return redirect(_with(back, error="Não foi possível criar as tarefas."))
 
-        created, note = sp.create_missing_playbook_tasks(
-            calendar, None, current_user_id()
-        )
+        created, note = sp.create_missing_calendar_task(calendar, current_user_id())
         if note:
-            return redirect(_with(back, error=note))
+            return redirect(_with(back, error=note, aba="tarefas"))
         return redirect(
             _with(
                 back,
+                aba="tarefas",
                 message=(
-                    f"{created} tarefa(s) criada(s) em Tarefas."
+                    "Tarefa do cronograma criada em Tarefas."
                     if created
-                    else "As tarefas do mês já existiam."
+                    else "A tarefa do cronograma já existia."
                 ),
             )
         )
@@ -782,6 +788,7 @@ def register_social_routes(app, login_required):
             calendars=calendars,
             approval_days=ss.get_client_approval_days(client_id),
             default_approval_days=ss.get_default_approval_days(),
+            develop_day=sp.get_client_settings(str(client_id))["develop_day"],
             can_configure=can_manage_team(),
             can_edit=ss.can_edit(current_role()),
             message=request.args.get("message"),
@@ -835,7 +842,7 @@ def register_social_routes(app, login_required):
             if not error:
                 message = f"Cronograma criado com {summary['posts']} peça(s)"
                 message += (
-                    f" e {summary['tasks']} tarefa(s) em Tarefas."
+                    " e a tarefa do cronograma em Tarefas."
                     if summary["tasks"]
                     else "."
                 )
@@ -866,7 +873,9 @@ def register_social_routes(app, login_required):
             competence=competence.strftime("%Y-%m"),
             existing=[m.strftime("%Y-%m") for m in existing],
             weekday_names=ss.WEEKDAY_NAMES,
-            develop_on=sp.playbook_dues(competence)["planning"].isoformat(),
+            develop_on=sp.default_develop_on(
+                competence, settings.get("develop_day")
+            ).isoformat(),
             form=form,
             error=error,
         )
@@ -890,7 +899,26 @@ def register_social_routes(app, login_required):
         message = None
         error = None
 
-        if request.method == "POST":
+        routine_clients = sp.list_routine_clients()
+
+        if request.method == "POST" and request.form.get("form") == "routine":
+            days = {}
+            for client in routine_clients:
+                day, error = sp.parse_develop_day(
+                    request.form.get(f"day_{client['id']}")
+                )
+                if error:
+                    error = f"{client['name']}: {error}"
+                    break
+                days[client["id"]] = day
+            if not error:
+                sp.save_develop_days(days, current_user_id())
+                created = sp.run_calendar_routine(force=True)
+                message = "Dias do cronograma salvos."
+                if created:
+                    message += f" {created} cronograma(s) criado(s) com a tarefa."
+                routine_clients = sp.list_routine_clients()
+        elif request.method == "POST":
             approver = request.form.get("approver_id") or None
             if approver and approver not in _valid_user_ids(users):
                 approver = None
@@ -907,6 +935,8 @@ def register_social_routes(app, login_required):
             approver_id=sp.get_default_approver_id(),
             approval_days=ss.get_default_approval_days(),
             max_approval_days=ss.MAX_APPROVAL_DAYS,
+            routine_clients=routine_clients,
+            lookahead_day=sp.ROUTINE_LOOKAHEAD_DAY,
             message=message,
             error=error,
         )

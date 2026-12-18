@@ -64,15 +64,32 @@ def test_slots_spread_over_the_chosen_weekdays():
     assert len(sp.plan_slots(date(2026, 12, 1), [1], time(9, 0), 7)) == 7
 
 
-def test_playbook_dues_are_fridays_of_the_previous_month():
-    dues = sp.playbook_dues(date(2027, 1, 1))
-    assert dues == {
-        "planning": date(2026, 12, 4),
-        "captions": date(2026, 12, 11),
-        "approval": date(2026, 12, 18),
-        "scheduling": date(2026, 12, 25),
-        "checkin": date(2027, 1, 1),
-    }
+def test_routine_develop_day_is_in_the_previous_month():
+    # Dia 1 -> o cronograma de janeiro é feito em 1º de dezembro.
+    assert sp.routine_develop_on(date(2027, 1, 1), 1) == date(2026, 12, 1)
+    # Dia 31 em mês curto: último dia (fevereiro de 2027 tem 28).
+    assert sp.routine_develop_on(date(2027, 3, 1), 31) == date(2027, 2, 28)
+
+
+def test_default_develop_on_without_client_day_is_first_friday():
+    assert sp.default_develop_on(date(2027, 1, 1)) == date(2026, 12, 4)
+    assert sp.default_develop_on(date(2027, 1, 1), 3) == date(2026, 12, 3)
+
+
+def test_routine_competences_look_ahead_from_day_25():
+    assert sp.routine_competences(date(2026, 12, 18)) == [date(2027, 1, 1)]
+    assert sp.routine_competences(date(2026, 12, 25)) == [
+        date(2027, 1, 1),
+        date(2027, 2, 1),
+    ]
+
+
+def test_parse_develop_day():
+    assert sp.parse_develop_day("") == (None, None)
+    assert sp.parse_develop_day(" 5 ") == (5, None)
+    assert sp.parse_develop_day("0")[1]
+    assert sp.parse_develop_day("32")[1]
+    assert sp.parse_develop_day("x")[1]
 
 
 def test_late_due_moves_to_the_next_6pm():

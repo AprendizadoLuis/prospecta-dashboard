@@ -121,6 +121,16 @@
     </section>
 
     <section class="sm-panel sm-settings">
+        <h2>Dia do cronograma</h2>
+        {% if develop_day %}
+        <p class="sm-hint">Todo mês o cronograma do mês seguinte é criado sozinho, com a tarefa para o social media no dia <strong>{{ develop_day }}</strong> (ex.: o de janeiro é feito em {{ develop_day }} de dezembro).</p>
+        {% else %}
+        <p class="sm-hint">Sem dia definido: os cronogramas deste cliente não são criados automaticamente.</p>
+        {% endif %}
+        {% if can_configure %}<a href="{{ url_for('configuracoes_social') }}" class="btn btn-sm btn-light">Mudar nas Configurações do Social media</a>{% endif %}
+    </section>
+
+    <section class="sm-panel sm-settings">
         <h2>Aprovação automática</h2>
         <p class="sm-hint">Se o cliente não responder um cronograma ou uma peça em {{ approval_days or default_approval_days }} dia(s) útil(eis), o sistema aprova sozinho e marca com a etiqueta "Aprovado automaticamente". {% if not approval_days %}Este cliente usa o padrão do módulo ({{ default_approval_days }}).{% endif %}</p>
         {% if can_configure %}

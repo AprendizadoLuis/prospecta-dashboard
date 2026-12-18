@@ -6,14 +6,22 @@ Tarefas criadas aqui são tarefas comuns do Hub (cliente, produto Social
 media, prazo às 18h, "Planejada"): aparecem na lista, nos filtros por
 pessoa e no Sprint. O vínculo com o módulo fica em social_task_links.
 
-Playbook (mês anterior à competência):
-  1ª sexta   Planejamento e linha editorial    (entrega: aprovação)
-  2ª sexta   Legendas e criativos              (entrega: aprovação)
-  3ª sexta   Aprovação com o cliente
-  última     Programação das postagens         (entrega: aprovação)
-  e, no mês da competência, 1ª sexta: Check-in de insights e crescimento.
+Rotina mensal: cada cliente tem um "dia do cronograma". O sistema cria
+sozinho o cronograma do mês seguinte (com as peças, pelos padrões do
+cliente) e a tarefa "Cronograma de <mês>" para o social media, com
+prazo nesse dia do mês anterior à competência. Todos os cronogramas do
+mês aparecem de uma vez; a partir do dia ROUTINE_LOOKAHEAD_DAY já
+aparecem também os do mês seguinte.
+
+A tarefa acompanha o cronograma: muda de responsável e de prazo junto
+com ele e é concluída quando ele vai para a aprovação interna; concluir
+a tarefa em Tarefas leva o cronograma para a aprovação interna.
+
+As tarefas fixas do antigo playbook (planejamento, legendas, aprovação,
+programação e check-in) não são mais criadas.
 """
 
+import calendar as calendar_module
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
@@ -34,14 +42,11 @@ DEFAULT_APPROVER_NAME = "ester"
 
 TASK_DUE_TIME = time(18, 0)
 
-# kind -> (título, tipo da tarefa, horas, entrega com aprovação)
-PLAYBOOK = (
-    ("planning", "Planejamento e linha editorial", "other", "2", True),
-    ("captions", "Legendas e criativos", "creative", "4", True),
-    ("approval", "Aprovação do cronograma com o cliente", "other", "1", False),
-    ("scheduling", "Programação das postagens", "other", "1", True),
-)
-CHECKIN = ("checkin", "Check-in de insights e crescimento", "report", "1", False)
+CALENDAR_TASK = "calendar"
+CALENDAR_TASK_HOURS = "2"
+# Etapas em que o cronograma ainda está sendo feito (a tarefa fica aberta).
+CALENDAR_TASK_OPEN_STATUSES = ("to_develop", "developing")
+ROUTINE_LOOKAHEAD_DAY = 25
 
 POST_TASK_KINDS = ("post_design", "post_edit")
 CLOSED_TASK_STATUSES = ("completed", "cancelled", "not_done")
@@ -173,6 +178,7 @@ def get_client_settings(client_id):
             "approver_id": approver,
             "hashtags": None,
             "drive_folder_url": None,
+            "develop_day": None,
         }
 
     return {
@@ -191,6 +197,7 @@ def get_client_settings(client_id):
         "approver_id": approver,
         "hashtags": row["hashtags"],
         "drive_folder_url": row["drive_folder_url"],
+        "develop_day": row.get("develop_day"),
     }
 
 
@@ -433,101 +440,104 @@ def plan_posts(cur, client_id, params):
 def generate_month(client_id, params, actor_id):
     """
     Cria o cronograma, as peças (em Pauta, com códigos e datas) e, se
-    pedido, as tarefas do playbook. Retorna (calendar_id, resumo, erro).
+    pedido, a tarefa do cronograma. Retorna (calendar_id, resumo, erro).
     """
-    competence = params["competence"]
-
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
-            if ss.find_calendar(client_id, competence, cur):
-                return (
-                    None,
-                    None,
-                    (
-                        f"Já existe um cronograma de {ss.competence_name(competence)} "
-                        "para este cliente."
-                    ),
-                )
-
-            planned, error = plan_posts(cur, client_id, params)
-            if error:
-                return None, None, error
-
-            develop_on = params.get("develop_on") or playbook_dues(competence)[
-                "planning"
-            ]
-            cur.execute(
-                """
-                INSERT INTO social_calendars
-                    (client_id, competence, status, editorial_line_url,
-                     owner_id, develop_on, created_by)
-                VALUES (%s, %s, 'to_develop', %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (
-                    str(client_id),
-                    competence,
-                    params.get("editorial_line_url"),
-                    params.get("owner_id"),
-                    develop_on,
-                    actor_id,
-                ),
-            )
-            calendar_id = str(cur.fetchone()["id"])
-            ss._insert_event(
-                cur,
-                actor_id,
-                "created",
-                "Gerar mês",
-                calendar_id=calendar_id,
-                to_value="to_develop",
-            )
-
-            # Peças avulsas que já existiam no mês passam a ser do cronograma.
-            start = datetime.combine(competence, time.min, APP_TZ)
-            end = datetime.combine(ss.add_months(competence, 1), time.min, APP_TZ)
-            cur.execute(
-                """
-                UPDATE social_posts SET calendar_id = %s
-                WHERE client_id = %s AND calendar_id IS NULL
-                  AND post_at >= %s AND post_at < %s
-                """,
-                (calendar_id, str(client_id), start, end),
-            )
-
-            number = ss.next_number(cur, client_id, competence)
-            for post in sorted(planned, key=lambda p: p["post_at"]):
-                ss.insert_post(
-                    cur,
-                    {
-                        **post,
-                        "client_id": str(client_id),
-                        "calendar_id": calendar_id,
-                        "number": number,
-                        "code": ss.post_code(number, competence),
-                        "status": "pauta",
-                    },
-                    actor_id,
-                    comment="Gerar mês",
-                )
-                number += 1
-
-            if params.get("save_defaults"):
-                save_client_settings(cur, client_id, params, actor_id)
-
-            tasks, task_note = 0, None
-            if params.get("create_tasks", True):
-                tasks, task_note = create_playbook_tasks(
-                    cur,
-                    client_id,
-                    calendar_id,
-                    competence,
-                    params.get("owner_id"),
-                    params.get("approver_id"),
-                    actor_id,
-                )
-
+            result = _generate(cur, client_id, params, actor_id, "Gerar mês")
+            if result[2]:
+                return result
         conn.commit()
+
+    return result
+
+
+def _generate(cur, client_id, params, actor_id, source):
+    """generate_month dentro de uma transação aberta (quem chama faz o commit)."""
+    competence = params["competence"]
+
+    if ss.find_calendar(client_id, competence, cur):
+        return (
+            None,
+            None,
+            (
+                f"Já existe um cronograma de {ss.competence_name(competence)} "
+                "para este cliente."
+            ),
+        )
+
+    planned, error = plan_posts(cur, client_id, params)
+    if error:
+        return None, None, error
+
+    develop_on = params.get("develop_on") or default_develop_on(competence)
+    cur.execute(
+        """
+        INSERT INTO social_calendars
+            (client_id, competence, status, editorial_line_url,
+             owner_id, develop_on, created_by)
+        VALUES (%s, %s, 'to_develop', %s, %s, %s, %s)
+        RETURNING id
+        """,
+        (
+            str(client_id),
+            competence,
+            params.get("editorial_line_url"),
+            params.get("owner_id"),
+            develop_on,
+            actor_id,
+        ),
+    )
+    calendar_id = str(cur.fetchone()["id"])
+    ss._insert_event(
+        cur,
+        actor_id,
+        "created",
+        source,
+        calendar_id=calendar_id,
+        to_value="to_develop",
+    )
+
+    # Peças avulsas que já existiam no mês passam a ser do cronograma.
+    start = datetime.combine(competence, time.min, APP_TZ)
+    end = datetime.combine(ss.add_months(competence, 1), time.min, APP_TZ)
+    cur.execute(
+        """
+        UPDATE social_posts SET calendar_id = %s
+        WHERE client_id = %s AND calendar_id IS NULL
+          AND post_at >= %s AND post_at < %s
+        """,
+        (calendar_id, str(client_id), start, end),
+    )
+
+    number = ss.next_number(cur, client_id, competence)
+    for post in sorted(planned, key=lambda p: p["post_at"]):
+        ss.insert_post(
+            cur,
+            {
+                **post,
+                "client_id": str(client_id),
+                "calendar_id": calendar_id,
+                "number": number,
+                "code": ss.post_code(number, competence),
+                "status": "pauta",
+            },
+            actor_id,
+            comment=source,
+        )
+        number += 1
+
+    if params.get("save_defaults"):
+        save_client_settings(cur, client_id, params, actor_id)
+
+    tasks, task_note = 0, None
+    if params.get("create_tasks", True):
+        tasks = ensure_calendar_task(cur, calendar_id, actor_id)
+        if not tasks and not params.get("owner_id"):
+            task_note = (
+                "A tarefa do cronograma não foi criada: falta o social media "
+                "responsável (defina no cadastro do cliente ou no cronograma)."
+            )
 
     return (
         calendar_id,
@@ -545,16 +555,30 @@ def fridays(first_day):
     return ss.month_days_on(first_day, {5})
 
 
-def playbook_dues(competence):
-    """{kind: data} dos prazos do playbook (sextas do mês anterior)."""
-    previous = fridays(ss.add_months(competence, -1))
-    return {
-        "planning": previous[0],
-        "captions": previous[1],
-        "approval": previous[2],
-        "scheduling": previous[-1],
-        "checkin": fridays(competence)[0],
-    }
+def routine_develop_on(competence, develop_day):
+    """Dia de desenvolvimento da rotina: `develop_day` do mês anterior."""
+    previous = ss.add_months(competence, -1)
+    last = calendar_module.monthrange(previous.year, previous.month)[1]
+    return previous.replace(day=min(int(develop_day), last))
+
+
+def default_develop_on(competence, develop_day=None):
+    """Sem dia do cliente: a 1ª sexta do mês anterior."""
+    if develop_day:
+        return routine_develop_on(competence, develop_day)
+    return fridays(ss.add_months(competence, -1))[0]
+
+
+def routine_competences(today):
+    """
+    Meses que a rotina garante hoje: o próximo (feito neste mês) e, a
+    partir do dia ROUTINE_LOOKAHEAD_DAY, também o seguinte.
+    """
+    first = ss.month_start(today)
+    months = [ss.add_months(first, 1)]
+    if today.day >= ROUTINE_LOOKAHEAD_DAY:
+        months.append(ss.add_months(first, 2))
+    return months
 
 
 def _due_at(day, now=None):
@@ -620,55 +644,165 @@ def _create_task(
     return task_id
 
 
-def create_playbook_tasks(
-    cur, client_id, calendar_id, competence, owner_id, approver_id, actor_id
-):
-    """As 4 tarefas do playbook + o Check-in. Retorna (quantas, aviso)."""
-    if not owner_id:
-        return 0, (
-            "As tarefas não foram criadas: o cliente não tem social media "
-            "responsável (defina no cadastro do cliente ou no Gerar mês)."
-        )
-
-    product_id = _social_product(cur)
+def _calendar_row(cur, calendar_id):
     cur.execute(
-        "SELECT kind FROM social_task_links WHERE calendar_id = %s AND post_id IS NULL",
-        (calendar_id,),
+        """
+        SELECT c.id, c.client_id, c.competence, c.status, c.owner_id,
+               c.develop_on, cl.name AS client_name
+        FROM social_calendars c
+        JOIN clients cl ON cl.id = c.client_id
+        WHERE c.id = %s
+        """,
+        (str(calendar_id),),
     )
-    existing = {row["kind"] for row in cur.fetchall()}
-    cur.execute("SELECT name FROM clients WHERE id = %s", (str(client_id),))
-    client_name = cur.fetchone()["name"]
+    return cur.fetchone()
 
-    dues = playbook_dues(competence)
-    month = ss.competence_name(competence)
-    label = ss.competence_label(competence)
-    created = 0
 
-    for kind, title, task_type, hours, needs_approval in (*PLAYBOOK, CHECKIN):
-        if kind in existing:
+def _calendar_tasks(cur, calendar_id, open_only=True):
+    cur.execute(
+        """
+        SELECT t.id, t.status, t.requires_approval, t.approver_id,
+               t.created_by, t.assigned_to, t.due_date
+        FROM tasks t
+        JOIN social_task_links l ON l.task_id = t.id
+        WHERE l.calendar_id = %s AND l.kind = %s
+          AND (NOT %s OR t.status <> ALL(%s))
+        """,
+        (
+            str(calendar_id),
+            CALENDAR_TASK,
+            open_only,
+            list(CLOSED_TASK_STATUSES),
+        ),
+    )
+    return cur.fetchall()
+
+
+def calendar_task_title(competence):
+    return f"Cronograma de {ss.competence_name(competence)} · Social media"
+
+
+def ensure_calendar_task(cur, calendar_id, actor_id=None):
+    """
+    Cria a tarefa "Cronograma de <mês>" para o responsável, se o
+    cronograma ainda está sendo feito e não tem a tarefa. Retorna 1 ou 0.
+    """
+    row = _calendar_row(cur, calendar_id)
+    if (
+        not row
+        or not row["owner_id"]
+        or row["status"] not in CALENDAR_TASK_OPEN_STATUSES
+        or _calendar_tasks(cur, calendar_id, open_only=False)
+    ):
+        return 0
+
+    owner_id = str(row["owner_id"])
+    month = ss.competence_name(row["competence"])
+    _create_task(
+        cur,
+        client_id=row["client_id"],
+        product_id=_social_product(cur),
+        owner_id=owner_id,
+        approver_id=None,
+        title=calendar_task_title(row["competence"]),
+        task_type="other",
+        hours=CALENDAR_TASK_HOURS,
+        due_at=_due_at(row["develop_on"] or ss.now_local().date()),
+        description=(
+            f"Desenvolver o cronograma de Social media de {month} "
+            f"({row['client_name']}).\n\n"
+            f"Cronograma: /social/cronogramas/{row['id']}\n\n"
+            "Concluir esta tarefa leva o cronograma para a aprovação interna."
+        ),
+        needs_approval=False,
+        actor_id=actor_id or owner_id,
+        link={"calendar_id": str(row["id"]), "kind": CALENDAR_TASK},
+    )
+    return 1
+
+
+def sync_calendar_task(cur, calendar_id, actor_id, owner=False, due=False):
+    """
+    Depois de mudar o cronograma (mesma transação), a tarefa acompanha:
+      - foi para a aprovação interna ou adiante: conclui a tarefa aberta;
+      - ainda em desenvolvimento: cria a tarefa se faltar e, se `owner`
+        ou `due` mudaram no cronograma, leva a mudança para a tarefa.
+    """
+    from services.task_service import (
+        _insert_events,
+        _replace_assignees,
+        _set_status,
+        diff_events,
+    )
+
+    row = _calendar_row(cur, calendar_id)
+    if not row:
+        return
+
+    open_tasks = _calendar_tasks(cur, calendar_id)
+
+    if row["status"] not in CALENDAR_TASK_OPEN_STATUSES:
+        for task in open_tasks:
+            _set_status(
+                cur,
+                {
+                    "id": str(task["id"]),
+                    "status": task["status"],
+                    "requires_approval": False,
+                    "approver_id": None,
+                    "created_by": task["created_by"],
+                    "assigned_to": task["assigned_to"],
+                },
+                "completed",
+                actor_id,
+            )
+        return
+
+    if not open_tasks:
+        ensure_calendar_task(cur, calendar_id, actor_id)
+        return
+
+    owner_id = str(row["owner_id"]) if owner and row["owner_id"] else None
+    due_at = (
+        datetime.combine(row["develop_on"], TASK_DUE_TIME, APP_TZ)
+        if due and row["develop_on"]
+        else None
+    )
+
+    for task in open_tasks:
+        old = {
+            "assigned_to": str(task["assigned_to"]),
+            "assignee_ids": [str(task["assigned_to"])],
+            "due_date": task["due_date"],
+        }
+        new = dict(old)
+        if owner_id and owner_id != old["assigned_to"]:
+            new["assigned_to"] = owner_id
+            new["assignee_ids"] = [owner_id]
+        if due_at and ss.local(task["due_date"]).date() != due_at.date():
+            new["due_date"] = due_at
+
+        events = diff_events(old, new)
+        if not events:
             continue
 
-        _create_task(
-            cur,
-            client_id=client_id,
-            product_id=product_id,
-            owner_id=owner_id,
-            approver_id=approver_id,
-            title=f"{title} · Social {label}",
-            task_type=task_type,
-            hours=hours,
-            due_at=_due_at(dues[kind]),
-            description=(
-                f"{title} do cronograma de Social media de {month} "
-                f"({client_name}).\n\nCriada pelo módulo Social media."
+        cur.execute(
+            """
+            UPDATE tasks
+            SET assigned_to = %s, due_date = %s, planned_due_date = %s,
+                updated_at = now()
+            WHERE id = %s
+            """,
+            (
+                new["assigned_to"],
+                new["due_date"],
+                ss.local(new["due_date"]).date(),
+                str(task["id"]),
             ),
-            needs_approval=needs_approval,
-            actor_id=actor_id,
-            link={"calendar_id": calendar_id, "kind": kind},
         )
-        created += 1
-
-    return created, None
+        if new["assigned_to"] != old["assigned_to"]:
+            _replace_assignees(cur, str(task["id"]), new["assignee_ids"])
+        _insert_events(cur, str(task["id"]), actor_id, events)
 
 
 def _post_task_specs(post):
@@ -796,6 +930,9 @@ def on_task_completed(conn, task_id, actor_id):
     para a Revisão interna.
     """
     with conn.cursor(row_factory=dict_row) as cur:
+        if _calendar_task_completed(cur, task_id, actor_id):
+            return True
+
         cur.execute(
             """
             SELECT l.post_id, p.status
@@ -836,6 +973,247 @@ def on_task_completed(conn, task_id, actor_id):
         return True
 
 
+def _calendar_task_completed(cur, task_id, actor_id):
+    """Concluir a tarefa do cronograma leva-o para a aprovação interna."""
+    cur.execute(
+        """
+        SELECT c.id, c.status
+        FROM social_task_links l
+        JOIN social_calendars c ON c.id = l.calendar_id
+        WHERE l.task_id = %s AND l.kind = %s
+        """,
+        (str(task_id), CALENDAR_TASK),
+    )
+    row = cur.fetchone()
+    if not row or row["status"] not in CALENDAR_TASK_OPEN_STATUSES:
+        return False
+
+    cur.execute(
+        """
+        UPDATE social_calendars
+        SET status = 'internal_review', status_changed_at = now(),
+            updated_at = now()
+        WHERE id = %s AND status = ANY(%s)
+        """,
+        (row["id"], list(CALENDAR_TASK_OPEN_STATUSES)),
+    )
+    if cur.rowcount:
+        ss._insert_event(
+            cur,
+            actor_id,
+            "status_changed",
+            "Tarefa do cronograma concluída.",
+            calendar_id=str(row["id"]),
+            from_value=row["status"],
+            to_value="internal_review",
+        )
+    return True
+
+
+# ============================================================
+# ROTINA MENSAL (dia do cronograma de cada cliente)
+# ============================================================
+
+_last_routine_run = None
+
+
+def list_routine_clients():
+    """
+    Clientes de Social media (produto no cadastro ou padrões salvos),
+    com o dia do cronograma e o responsável.
+    """
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT c.id, c.name, s.develop_day,
+                       u.name AS owner_name
+                FROM clients c
+                LEFT JOIN social_client_settings s ON s.client_id = c.id
+                LEFT JOIN LATERAL (
+                    SELECT cp.responsible_user_id
+                    FROM client_products cp
+                    JOIN products p ON p.id = cp.product_id
+                    WHERE cp.client_id = c.id
+                      AND (p.default_role = 'social_media'
+                           OR lower(p.name) LIKE '%%social%%')
+                    LIMIT 1
+                ) sp ON TRUE
+                LEFT JOIN users u
+                       ON u.id = COALESCE(s.owner_id, sp.responsible_user_id)
+                WHERE c.is_active
+                  AND (s.client_id IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM client_products cp
+                      JOIN products p ON p.id = cp.product_id
+                      WHERE cp.client_id = c.id
+                        AND (p.default_role = 'social_media'
+                             OR lower(p.name) LIKE '%%social%%')
+                  ))
+                ORDER BY s.develop_day NULLS LAST, lower(c.name)
+                """
+            )
+            rows = cur.fetchall()
+
+    return [
+        {
+            "id": str(row["id"]),
+            "name": row["name"],
+            "develop_day": row["develop_day"],
+            "owner_name": row["owner_name"],
+        }
+        for row in rows
+    ]
+
+
+def parse_develop_day(value):
+    """'' -> (None, None); '5' -> (5, None); inválido -> (None, erro)."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None, None
+    if not raw.isdigit() or not 1 <= int(raw) <= 31:
+        return None, "O dia do cronograma vai de 1 a 31."
+    return int(raw), None
+
+
+def save_develop_days(days, actor_id):
+    """{client_id: dia ou None}: grava o dia do cronograma de cada cliente."""
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            for client_id, day in days.items():
+                cur.execute(
+                    """
+                    INSERT INTO social_client_settings
+                        (client_id, develop_day, updated_by, updated_at)
+                    VALUES (%s, %s, %s, now())
+                    ON CONFLICT (client_id) DO UPDATE SET
+                        develop_day = EXCLUDED.develop_day,
+                        updated_by = EXCLUDED.updated_by,
+                        updated_at = now()
+                    WHERE social_client_settings.develop_day
+                          IS DISTINCT FROM EXCLUDED.develop_day
+                    """,
+                    (client_id, day, actor_id),
+                )
+        conn.commit()
+
+
+def _routine_params(cur, row, competence, approver_id):
+    return {
+        "competence": competence,
+        "counts": {
+            "video": row["video_count"],
+            "static": row["static_count"],
+            "carousel": row["carousel_count"],
+            "stories": row["stories_count"],
+        },
+        "weekdays": sorted(row["weekdays"] or DEFAULT_WEEKDAYS),
+        "post_time": row["post_time"],
+        "duplicate": False,
+        "save_defaults": False,
+        "create_tasks": True,
+        "hashtags": row["hashtags"],
+        "drive_folder_url": row["drive_folder_url"],
+        "editorial_line_url": None,
+        "develop_on": routine_develop_on(competence, row["develop_day"]),
+        "owner_id": str(row["owner_id"])
+        if row["owner_id"]
+        else _client_social_responsible(cur, row["client_id"]),
+        "designer_id": str(row["designer_id"]) if row["designer_id"] else None,
+        "editor_id": str(row["editor_id"]) if row["editor_id"] else None,
+        "approver_id": approver_id,
+    }
+
+
+def run_calendar_routine(today=None, force=False):
+    """
+    Cria os cronogramas (e as tarefas) dos clientes com dia do
+    cronograma. Roda na rotina diária, ao abrir as telas do módulo e a
+    lista de tarefas (no máximo uma vez por minuto) e ao salvar os dias.
+    Cada mês de cada cliente é criado uma vez só: excluir o cronograma
+    não o traz de volta. Retorna quantos cronogramas foram criados.
+    """
+    global _last_routine_run
+    now = ss.now_local()
+    if (
+        not force
+        and _last_routine_run
+        and (now - _last_routine_run).total_seconds() < 60
+    ):
+        return 0
+    _last_routine_run = now
+    today = today or now.date()
+    created = 0
+
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT s.*
+                FROM social_client_settings s
+                JOIN clients c ON c.id = s.client_id
+                WHERE s.develop_day IS NOT NULL AND c.is_active
+                """
+            )
+            rows = cur.fetchall()
+            approver_id = get_default_approver_id(cur)
+
+            for row in rows:
+                for competence in routine_competences(today):
+                    cur.execute("SAVEPOINT social_routine")
+                    try:
+                        created += _routine_month(cur, row, competence, approver_id)
+                    except Exception as exc:  # noqa: BLE001
+                        cur.execute("ROLLBACK TO SAVEPOINT social_routine")
+                        print(f"ERRO NA ROTINA DE CRONOGRAMAS: {exc}")
+                    else:
+                        cur.execute("RELEASE SAVEPOINT social_routine")
+        conn.commit()
+
+    return created
+
+
+def _routine_month(cur, row, competence, approver_id):
+    client_id = str(row["client_id"])
+    cur.execute(
+        """
+        INSERT INTO social_calendar_routine_runs (client_id, competence)
+        VALUES (%s, %s)
+        ON CONFLICT DO NOTHING
+        """,
+        (client_id, competence),
+    )
+    if not cur.rowcount:
+        return 0
+
+    existing = ss.find_calendar(client_id, competence, cur)
+    if existing:
+        # Cronograma feito à mão antes da rotina: só garante a tarefa.
+        calendar_id = existing
+        ensure_calendar_task(cur, calendar_id)
+        created = 0
+    else:
+        params = _routine_params(cur, row, competence, approver_id)
+        calendar_id, _, error = _generate(
+            cur,
+            client_id,
+            params,
+            None,
+            f"Criado automaticamente (dia {row['develop_day']} do cliente)",
+        )
+        if error:
+            raise RuntimeError(error)
+        created = 1
+
+    cur.execute(
+        """
+        UPDATE social_calendar_routine_runs SET calendar_id = %s
+        WHERE client_id = %s AND competence = %s
+        """,
+        (calendar_id, client_id, competence),
+    )
+    return created
+
+
 def linked_tasks(calendar_id=None, post_id=None):
     """Tarefas vinculadas a um cronograma ou peça (para mostrar na tela)."""
     column = "l.post_id" if post_id else "l.calendar_id"
@@ -873,24 +1251,19 @@ def linked_tasks(calendar_id=None, post_id=None):
     ]
 
 
-def create_missing_playbook_tasks(calendar, owner_id, actor_id):
-    """Botão "Criar tarefas do mês" na tela do cronograma."""
+def create_missing_calendar_task(calendar, actor_id):
+    """Botão "Criar a tarefa" na tela do cronograma. Retorna (criadas, aviso)."""
+    if not calendar.get("owner_id"):
+        return 0, "Defina o responsável pelo cronograma para criar a tarefa."
+    if calendar["status"] not in CALENDAR_TASK_OPEN_STATUSES:
+        return 0, "O cronograma já passou do desenvolvimento."
+
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
-            approver_id = get_default_approver_id(cur)
-            owner = owner_id or _client_social_responsible(cur, calendar["client_id"])
-            created, note = create_playbook_tasks(
-                cur,
-                calendar["client_id"],
-                calendar["id"],
-                calendar["competence"],
-                owner,
-                approver_id,
-                actor_id,
-            )
+            created = ensure_calendar_task(cur, calendar["id"], actor_id)
         conn.commit()
 
-    return created, note
+    return created, None
 
 
 def first_competence_choices(today=None):

@@ -2339,7 +2339,18 @@ def _run_safety_net(cur):
 
     _archive_completed(cur)
     _generate_recurring(cur)
+    _social_calendar_routine()
     _safety_net_ran_at = now
+
+
+def _social_calendar_routine():
+    """Cronogramas mensais do Social media (conexão própria; falha não derruba)."""
+    try:
+        from services.social_planning import run_calendar_routine
+
+        run_calendar_routine()
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERRO NA ROTINA DE CRONOGRAMAS: {exc}")
 
 
 def _generate_recurring(cur):

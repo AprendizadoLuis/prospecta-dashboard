@@ -476,7 +476,9 @@ def media_preview(file_url, published_url, is_video=False):
         return {
             "kind": "instagram",
             "embed": f"{base}/",
-            "embed_full": f"{base}/captioned/",
+            # No popup a legenda já fica ao lado: sem a do Instagram o post
+            # cabe inteiro na altura da tela.
+            "embed_full": f"{base}/",
             "open": published_url,
             # Vídeo vertical (9:16) aparece com faixas pretas no quadro 4:5.
             "reel": bool(re.search(r"/(?:reels?|tv)/", published_url, re.IGNORECASE))

@@ -1592,7 +1592,9 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
     overflow: auto;
 }
 .sm-preview-media iframe { width: 100%; height: 88vh; border: 0; background: #fff; }
-.sm-preview-media iframe.is-instagram { width: min(540px, 100%); }
+/* Largura que faz o post inteiro (cabeçalho + mídia 4:5 + curtidas)
+   caber na altura do popup, sem rolar nem cortar. */
+.sm-preview-media iframe.is-instagram { width: min(540px, 100%, calc((88vh - 230px) / 1.25)); min-width: 326px; }
 .sm-preview-media img { max-width: 100%; max-height: 88vh; object-fit: contain; }
 .sm-preview-empty { color: #c6cedd; text-align: center; padding: 30px; }
 .sm-preview-empty i { display: block; font-size: 40px; margin-bottom: 10px; }

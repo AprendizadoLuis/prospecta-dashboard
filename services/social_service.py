@@ -2474,39 +2474,37 @@ def kanban_columns(posts):
     return columns
 
 
-def group_by_client_week(posts):
-    """Lista por cliente: [{client, weeks: [{label, posts}]}]."""
-    clients = {}
+SHORT_WEEKDAYS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+
+
+def group_by_date(posts, today=None):
+    """
+    Lista por data: as peças em aberto em ordem de postagem, separadas
+    por dia (todos os clientes juntos), e as publicadas à parte, da mais
+    recente para a mais antiga.
+    """
+    today = today or now_local().date()
+    days = {}
 
     for post in sorted(
-        posts, key=lambda p: ((p["client_name"] or "").lower(), p["post_at"])
+        (p for p in posts if p["status"] != "published"), key=lambda p: p["post_at"]
     ):
-        client = clients.setdefault(
-            post["client_id"],
-            {
-                "id": post["client_id"],
-                "name": post["client_name"],
-                "color": post["client_color"],
-                "weeks": {},
-            },
-        )
-        key = (post["competence"], post["week"])
-        week = client["weeks"].setdefault(
-            key,
-            {
-                "label": (
-                    f"Semana {post['week']} · "
-                    f"{competence_label(post['competence'])}"
-                ),
-                "posts": [],
-            },
-        )
-        week["posts"].append(post)
+        day = post["post_date"]
+        label = f"{SHORT_WEEKDAYS[day.weekday()]}, {day.strftime('%d/%m')}"
+        if day == today:
+            label += " · Hoje"
+        elif day == today + timedelta(days=1):
+            label += " · Amanhã"
+        days.setdefault(
+            day, {"label": label, "is_today": day == today, "is_past": day < today, "posts": []}
+        )["posts"].append(post)
 
-    return [
-        {**client, "weeks": list(client["weeks"].values())}
-        for client in clients.values()
-    ]
+    published = sorted(
+        (p for p in posts if p["status"] == "published"),
+        key=lambda p: p["post_at"],
+        reverse=True,
+    )
+    return {"days": list(days.values()), "published": published}
 
 
 def month_grid(first_day):

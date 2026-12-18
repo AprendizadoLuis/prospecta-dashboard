@@ -1427,7 +1427,8 @@ select.sm-inline {
    alinhadas e com largura ajustável (arrastar a borda do cabeçalho). */
 .sm-page {
     --w-code: 130px;
-    --w-title: 360px;
+    --w-client: 180px;
+    --w-title: 280px;
     --w-format: 140px;
     --w-date: 175px;
     --w-status: 190px;
@@ -1437,9 +1438,10 @@ select.sm-inline {
 .sm-list-table {
     table-layout: fixed;
     width: 100%;
-    min-width: calc(var(--w-code) + var(--w-title) + var(--w-format) + var(--w-date) + var(--w-status) + var(--w-owner) + var(--w-alerts));
+    min-width: calc(var(--w-code) + var(--w-client) + var(--w-title) + var(--w-format) + var(--w-date) + var(--w-status) + var(--w-owner) + var(--w-alerts));
 }
 .sm-list-table col[data-col="code"] { width: var(--w-code); }
+.sm-list-table col[data-col="client"] { width: var(--w-client); }
 .sm-list-table col[data-col="title"] { width: var(--w-title); }
 .sm-list-table col[data-col="format"] { width: var(--w-format); }
 .sm-list-table col[data-col="date"] { width: var(--w-date); }
@@ -1693,3 +1695,19 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-chip-cover.is-adjusting img,
 .sm-chip-cover.is-adjusting .sm-feed-embed { filter: grayscale(1) opacity(.55); }
 .sm-chip-large.has-cover .sm-chip-cover { grid-column: 1 / -1; max-height: 220px; }
+
+/* Lista por data: cliente com a cor, dia de hoje em destaque, passados
+   apagados e as publicadas recolhidas no fim. */
+.sm-list-client { font-weight: 600; color: #243352; }
+.sm-list-client .sm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--client-color); margin-right: 6px; vertical-align: middle; }
+.sm-week-row.is-today th { background: #e8f0ff; color: #1769ff; }
+.sm-week-row.is-past th { color: #b4412f; }
+.sm-published-list { margin-top: 18px; }
+.sm-published-list > summary {
+    cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 10px; background: #eef1f6; color: #3b4a66; font-weight: 700;
+}
+.sm-published-list > summary::-webkit-details-marker { display: none; }
+.sm-published-list > summary span { font-weight: 400; color: #7a879c; font-size: 13px; }
+.sm-published-list[open] > summary { margin-bottom: 10px; }
+.sm-published-list .sm-list-table { opacity: .85; }

@@ -8,7 +8,7 @@ Duas abas:
                                             desenvolvimento), Lista e Fila
                                             de aprovação (?visao=)
   /social                                   aba Conteúdos: Kanban,
-                                            Calendário, Lista por cliente e
+                                            Calendário, Lista (por data) e
                                             Fila de aprovação das peças
 
   /social/cronogramas/novo                  escolhe cliente e mês e vai
@@ -48,7 +48,7 @@ from services.user_service import list_active_users
 VIEWS = {
     "kanban": ("Kanban", "bi-kanban"),
     "calendario": ("Calendário", "bi-calendar3"),
-    "lista": ("Lista por cliente", "bi-list-ul"),
+    "lista": ("Lista", "bi-list-ul"),
     "aprovacao": ("Fila de aprovação", "bi-hourglass-split"),
 }
 
@@ -374,7 +374,7 @@ def register_social_routes(app, login_required):
             if view == "kanban":
                 context["columns"] = ss.kanban_columns(posts)
             else:
-                context["groups"] = ss.group_by_client_week(posts)
+                context["by_date"] = ss.group_by_date(posts)
             context["post_total"] = len(posts)
 
         return render_template(

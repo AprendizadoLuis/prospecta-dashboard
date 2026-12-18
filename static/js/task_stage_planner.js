@@ -71,6 +71,19 @@ document.addEventListener("DOMContentLoaded", function () {
         const due = form.querySelector("[data-planner-due]");
         const modal = planner.closest(".modal");
 
+        /* Modo simples (padrão): responsável, entrega e aprovador. Os
+           campos escrevem nas linhas de etapa (escondidas): só a primeira
+           etapa e, com aprovador, a última etapa de aprovação. */
+        const simpleBox = planner.querySelector("[data-planner-simple]");
+        const fullBox = planner.querySelector("[data-planner-full]");
+        const boardCol = form.querySelector("[data-planner-board-col]");
+        const simpleResponsible = planner.querySelector("[data-simple-responsible]");
+        const simpleDate = planner.querySelector("[data-simple-date]");
+        const simpleApprover = planner.querySelector("[data-simple-approver]");
+        let simple = Boolean(simpleBox);
+        let responsibleTouched = false;
+        let dateTouched = false;
+
         let boardChosenByHand = false;
         let request = 0;
         /* Tarefa de tráfego: dia de otimização do cliente (0 = segunda). */
@@ -180,6 +193,102 @@ document.addEventListener("DOMContentLoaded", function () {
             });
         }
 
+        function fillUsers(select, emptyLabel) {
+            if (!select) {
+                return;
+            }
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = emptyLabel;
+            select.replaceChildren(empty);
+            users.forEach(function (user) {
+                const option = document.createElement("option");
+                option.value = user.id;
+                option.textContent = user.name;
+                select.appendChild(option);
+            });
+        }
+
+        fillUsers(simpleResponsible, "Escolha…");
+        fillUsers(simpleApprover, "Sem aprovação");
+
+        function setRowIncluded(row, included) {
+            const box = row.querySelector(".stage-plan-include input");
+            const hidden = row.querySelector('input[type="hidden"]');
+            if (box) {
+                box.checked = included;
+            }
+            if (hidden) {
+                hidden.value = included ? "1" : "";
+            }
+            setIncluded(row, included);
+        }
+
+        function approvalRow() {
+            const approvals = rows().filter(function (row) {
+                return row.dataset.kind === "approval";
+            });
+            return approvals[approvals.length - 1] || null;
+        }
+
+        /* Leva os campos simples para as linhas de etapa. */
+        function applySimple() {
+            if (!simple) {
+                return;
+            }
+
+            const all = rows();
+            const first = all[0];
+            if (!first) {
+                return;
+            }
+            const approval = simpleApprover.value ? approvalRow() : null;
+
+            all.forEach(function (row) {
+                if (row.dataset.kind !== "final") {
+                    setRowIncluded(row, row === first || row === approval);
+                }
+            });
+
+            /* Sem data escolhida: a sugestão do board (com o dia de
+               otimização, na tarefa de tráfego). */
+            if (!dateTouched || !simpleDate.value) {
+                recompute();
+                simpleDate.value = first.querySelector("[data-stage-date]").value;
+            }
+            if (!responsibleTouched) {
+                simpleResponsible.value = first.querySelector("select").value;
+            }
+
+            first.querySelector("select").value = simpleResponsible.value;
+            first.querySelector("[data-stage-date]").value = simpleDate.value;
+
+            if (approval) {
+                approval.querySelector("select").value = simpleApprover.value;
+                const day = parse(simpleDate.value) || new Date();
+                approval.querySelector("[data-stage-date]").value =
+                    iso(addBusiness(day, Number(approval.dataset.days) || 0));
+            }
+
+            syncDue();
+        }
+
+        function setMode(isSimple) {
+            simple = isSimple && Boolean(simpleBox);
+            if (simpleBox) {
+                simpleBox.hidden = !simple;
+            }
+            if (fullBox) {
+                fullBox.hidden = simple;
+            }
+            if (boardCol) {
+                boardCol.hidden = simple;
+            }
+            if (simple) {
+                applySimple();
+            }
+        }
+
         function render(plan) {
             list.replaceChildren();
 
@@ -259,6 +368,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             toOptimizationDay();
             syncDue();
+            applySimple();
         }
 
         /* Sugestão do servidor (responsáveis padrão do cliente). */
@@ -351,6 +461,24 @@ document.addEventListener("DOMContentLoaded", function () {
 
         start.addEventListener("change", recompute);
 
+        if (simpleBox) {
+            simpleResponsible.addEventListener("change", function () {
+                responsibleTouched = true;
+                applySimple();
+            });
+            simpleDate.addEventListener("change", function () {
+                dateTouched = true;
+                applySimple();
+            });
+            simpleApprover.addEventListener("change", applySimple);
+            planner.querySelector("[data-planner-advanced]").addEventListener("click", function () {
+                setMode(false);
+            });
+            planner.querySelector("[data-planner-simple-back]").addEventListener("click", function () {
+                setMode(true);
+            });
+        }
+
         /* Não envia com etapa incluída sem responsável ou data. */
         form.addEventListener("submit", function (event) {
             const missing = rows().find(function (row) {
@@ -361,7 +489,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     !row.querySelector("[data-stage-date]").value;
             });
 
-            if (missing) {
+            if (missing && simple) {
+                event.preventDefault();
+                setError("Escolha o responsável e a data de entrega.");
+                (simpleResponsible.value ? simpleDate : simpleResponsible).focus();
+            } else if (missing) {
                 event.preventDefault();
                 setError("Escolha o responsável e a data da etapa " +
                     missing.querySelector(".stage-plan-name").firstChild.textContent + ".");
@@ -371,6 +503,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
         function reset() {
             boardChosenByHand = false;
+            responsibleTouched = false;
+            dateTouched = false;
+            if (simpleBox) {
+                simpleResponsible.value = "";
+                simpleDate.value = "";
+                simpleApprover.value = "";
+                setMode(true);
+            }
             start.value = iso(new Date());
             boardForProduct();
             load();

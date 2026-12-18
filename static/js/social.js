@@ -597,20 +597,23 @@
 
     /* ---------- Feed do cronograma: Instagram embutido, Drive e popup ---------- */
 
+    // Post do Instagram embutido (feed e miniaturas): o embed tem 400px de
+    // largura; escala para o tamanho do quadro.
+    function setupInstagramEmbeds() {
+        const embeds = document.querySelectorAll(".sm-feed-embed");
+        if (!embeds.length || !("ResizeObserver" in window)) return;
+        const observer = new ResizeObserver((entries) => {
+            entries.forEach((entry) => {
+                entry.target.style.setProperty("--ig-scale", entry.contentRect.width / 400);
+            });
+        });
+        embeds.forEach((el) => observer.observe(el));
+    }
+
     function setupFeed(feed) {
         let items = [];
         try { items = JSON.parse(document.getElementById("smFeedData").textContent); } catch (error) { items = []; }
 
-        // Post do Instagram: o embed tem 400px; escala para o quadro.
-        const embeds = feed.querySelectorAll(".sm-feed-embed");
-        if (embeds.length && "ResizeObserver" in window) {
-            const observer = new ResizeObserver((entries) => {
-                entries.forEach((entry) => {
-                    entry.target.style.setProperty("--ig-scale", entry.contentRect.width / 400);
-                });
-            });
-            embeds.forEach((el) => observer.observe(el));
-        }
 
         // Miniatura do Drive sem acesso: volta para o quadro com o título.
         feed.querySelectorAll("[data-feed-thumb]").forEach((img) => {
@@ -758,6 +761,7 @@
 
         setupChat();
         setupAskLink();
+        setupInstagramEmbeds();
         const feed = document.querySelector("[data-sm-feed]");
         if (feed) setupFeed(feed);
         setupFormatToggle();

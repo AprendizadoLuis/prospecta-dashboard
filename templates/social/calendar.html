@@ -94,7 +94,7 @@
                 <li style="--stage: {{ post.status_color }}">
                     <a href="{{ url_for('peca_social', post_id=post.id, next=here) }}" class="sm-post-row">
                         <span class="sm-post-thumb">
-                            {% if post.cover_url %}<img src="{{ post.cover_url }}" alt="" loading="lazy">{% else %}<i class="bi {{ post.format_icon }}"></i>{% endif %}
+                            {% if post.cover_url %}<img src="{{ post.cover_url }}" alt="" loading="lazy">{% elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true"><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span>{% else %}<i class="bi {{ post.format_icon }}"></i>{% endif %}
                         </span>
                         <span class="sm-post-text">
                             <strong>{{ '%02d'|format(post.number) }} · {{ post.title or post.code }}</strong>

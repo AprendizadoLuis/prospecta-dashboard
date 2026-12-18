@@ -1632,3 +1632,8 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
    amplia a partir do centro para preencher (como a grade do perfil). */
 .sm-feed-zoom { position: absolute; inset: 0; transform-origin: 50% 50%; }
 .sm-feed-embed.is-reel .sm-feed-zoom { transform: scale(1.43); }
+
+/* Miniatura da lista de posts: sem capa no Drive, usa o post do Instagram
+   (só para ver; o clique abre a peça). */
+.sm-post-thumb { position: relative; }
+.sm-thumb-embed { pointer-events: none; }

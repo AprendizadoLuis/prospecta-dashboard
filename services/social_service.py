@@ -1424,6 +1424,7 @@ POST_TEXT_FIELDS = (
     "cta",
     "references_text",
 )
+POST_HIDDEN_TEXT_FIELDS = ("hashtags", "cta")
 POST_URL_FIELDS = ("file_url", "edit_card_url", "published_url")
 POST_PERSON_FIELDS = ("owner_id", "designer_id", "editor_id", "approver_id")
 POST_DUE_FIELDS = ("script_due", "recording_due", "design_due", "client_due")
@@ -1461,6 +1462,9 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
     data["origin"] = origin
 
     for field in POST_TEXT_FIELDS:
+        # Hashtags e CTA saíram do formulário: o que já havia fica guardado.
+        if field in POST_HIDDEN_TEXT_FIELDS:
+            continue
         data[field] = clean_text(form.get(field))
 
     if fmt != "video":

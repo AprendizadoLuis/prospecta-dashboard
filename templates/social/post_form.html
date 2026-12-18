@@ -145,16 +145,6 @@
                     <span class="form-check-label"><strong>Legenda pronta</strong> <small class="text-muted">(conta na barra de progresso do cronograma)</small></span>
                 </label>
             </div>
-            <div class="sm-grid">
-                <div class="sm-field">
-                    <label for="f-hashtags" class="form-label">Hashtags</label>
-                    <textarea id="f-hashtags" name="hashtags" class="form-control" rows="2" {% if not can_edit %}disabled{% endif %}>{{ post.hashtags or '' }}</textarea>
-                </div>
-                <div class="sm-field">
-                    <label for="f-cta" class="form-label">CTA</label>
-                    <textarea id="f-cta" name="cta" class="form-control" rows="2" {% if not can_edit %}disabled{% endif %}>{{ post.cta or '' }}</textarea>
-                </div>
-            </div>
             <div class="sm-field">
                 <label for="f-references_text" class="form-label">Referências (links)</label>
                 <textarea id="f-references_text" name="references_text" class="form-control" rows="2" placeholder="Um link por linha" {% if not can_edit %}disabled{% endif %}>{{ post.references_text or '' }}</textarea>

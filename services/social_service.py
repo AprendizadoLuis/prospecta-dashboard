@@ -464,7 +464,7 @@ def cover_url(url):
     return url if path.endswith(IMAGE_EXTENSIONS) else None
 
 
-def media_preview(file_url, published_url):
+def media_preview(file_url, published_url, is_video=False):
     """
     Como mostrar o criativo no feed e no popup. O post publicado no
     Instagram vale mais que o arquivo do Drive.
@@ -478,6 +478,9 @@ def media_preview(file_url, published_url):
             "embed": f"{base}/",
             "embed_full": f"{base}/captioned/",
             "open": published_url,
+            # Vídeo vertical (9:16) aparece com faixas pretas no quadro 4:5.
+            "reel": bool(re.search(r"/(?:reels?|tv)/", published_url, re.IGNORECASE))
+            or is_video,
         }
     file_id = drive_file_id(file_url)
     if file_id:
@@ -925,7 +928,9 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "approval_days": approval_days,
         "auto_approve_at": auto_approve_at,
         "cover_url": cover_url(row.get("file_url")),
-        "preview": media_preview(row.get("file_url"), row.get("published_url")),
+        "preview": media_preview(
+            row.get("file_url"), row.get("published_url"), row["format"] == "video"
+        ),
     }
     post["milestones"] = post_milestones(post)
     return post

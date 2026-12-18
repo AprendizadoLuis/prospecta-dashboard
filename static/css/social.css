@@ -1625,3 +1625,8 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
     .sm-preview-side { flex-basis: auto; }
     .sm-preview-nav.is-next { right: 10px; }
 }
+
+/* Reels: o vídeo 9:16 fica com faixas pretas no quadro 4:5 do embed;
+   amplia a partir do centro para preencher (como a grade do perfil). */
+.sm-feed-zoom { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.sm-feed-embed.is-reel .sm-feed-zoom { transform: scale(1.43); }

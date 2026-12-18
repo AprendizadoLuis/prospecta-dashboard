@@ -124,7 +124,7 @@
                      {% if not (pv and pv.kind == 'instagram') %}role="button" tabindex="0"{% endif %}
                      title="{{ post.code }} · {{ post.post_at.strftime('%d/%m') }} · {{ post.status_label }}">
                     {% if pv and pv.kind == 'instagram' %}
-                    <div class="sm-feed-embed"><iframe src="{{ pv.embed }}" loading="lazy" scrolling="no" allowtransparency="true" allow="autoplay; encrypted-media; picture-in-picture" title="Post {{ post.code }} no Instagram"></iframe></div>
+                    <div class="sm-feed-embed {% if pv.reel %}is-reel{% endif %}"><div class="sm-feed-zoom"><iframe src="{{ pv.embed }}" loading="lazy" scrolling="no" allowtransparency="true" allow="autoplay; encrypted-media; picture-in-picture" title="Post {{ post.code }} no Instagram"></iframe></div></div>
                     {% elif pv and pv.thumb %}
                     <img src="{{ pv.thumb }}" alt="{{ post.title or post.code }}" loading="lazy" referrerpolicy="no-referrer" data-feed-thumb>
                     <i class="bi {{ post.format_icon }}"></i>

@@ -813,16 +813,11 @@ def sync_calendar_task(cur, calendar_id, actor_id, owner=False, due=False):
         cur.execute(
             """
             UPDATE tasks
-            SET assigned_to = %s, due_date = %s, planned_due_date = %s,
-                updated_at = now()
+            SET assigned_to = %s, due_date = %s, updated_at = now()
             WHERE id = %s
             """,
-            (
-                new["assigned_to"],
-                new["due_date"],
-                ss.local(new["due_date"]).date(),
-                str(task["id"]),
-            ),
+            # A data planejada é travada no banco: só o prazo muda.
+            (new["assigned_to"], new["due_date"], str(task["id"])),
         )
         if new["assigned_to"] != old["assigned_to"]:
             _replace_assignees(cur, str(task["id"]), new["assignee_ids"])
@@ -1046,8 +1041,9 @@ def reschedule_check_task(cur, post_id, post_at):
     due = check_task_due(post_at)
     for task in _open_check_tasks(cur, post_id):
         cur.execute(
-            "UPDATE tasks SET due_date = %s, planned_due_date = %s, updated_at = now() WHERE id = %s",
-            (due, due.astimezone(APP_TZ).date(), str(task["id"])),
+            # A data planejada é travada no banco: só o prazo acompanha.
+            "UPDATE tasks SET due_date = %s, updated_at = now() WHERE id = %s",
+            (due, str(task["id"])),
         )
 
 

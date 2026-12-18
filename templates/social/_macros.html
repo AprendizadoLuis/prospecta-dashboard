@@ -36,13 +36,19 @@
         <div class="sm-progress-fill" style="width: {{ progress.percent }}%"></div>
     </div>
     {% if not compact %}
-    <ul class="sm-milestones">
+    <ul class="sm-milestones {% if progress.adjusting is defined %}has-adjusting{% endif %}">
         {% for m in progress.milestones %}
         <li class="{% if m.total and m.done == m.total %}is-done{% endif %}">
             <span>{{ m.label }}</span>
             <strong>{{ m.done }}/{{ m.total }}</strong>
         </li>
         {% endfor %}
+        {% if progress.adjusting is defined %}
+        <li class="sm-milestone-adjusting {% if progress.adjusting %}is-warning{% endif %}" title="Peças na revisão interna, com ajuste pedido pelo cliente ou reprovadas esperando o ajuste">
+            <span><i class="bi bi-exclamation-triangle"></i> Em ajuste</span>
+            <strong>{{ progress.adjusting }}</strong>
+        </li>
+        {% endif %}
     </ul>
     {% endif %}
 </div>

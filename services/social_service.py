@@ -128,6 +128,7 @@ MILESTONES = {
     "published": "Publicado",
 }
 SENT_STATUSES = ("client", "adjustments", "approved", "published")
+ADJUSTING_STATUSES = ("internal_review", "adjustments")
 
 # Nomes dos campos da peça no histórico de edições.
 POST_FIELD_LABELS = {
@@ -778,7 +779,10 @@ def apply_auto_approvals(now=None, force=False):
 def post_milestones(post):
     """Marcos cumpridos por uma peça. Publicada conta todos."""
     published = post["status"] == "published"
-    scheduled = bool(post.get("scheduled")) or published
+    # A etapa "Aprovado/Programado" já conta como programado.
+    scheduled = (
+        bool(post.get("scheduled")) or post["status"] in ("approved", "published")
+    )
     return {
         "art": bool(
             post.get("file_url") or post.get("cover_link") or post.get("video_url")
@@ -822,7 +826,10 @@ def progress_from_posts(posts):
     for post in posts:
         for key, done in post_milestones(post).items():
             counts[key] += int(done)
-    return progress_from_counts(len(posts), counts)
+    progress = progress_from_counts(len(posts), counts)
+    # Fora da barra: quantas peças estão em ajuste/revisão agora.
+    progress["adjusting"] = sum(1 for post in posts if post.get("in_adjustment"))
+    return progress
 
 
 # ============================================================
@@ -842,7 +849,15 @@ _POST_SELECT = """
         a.name AS approver_name,
         cs.approval_days AS client_approval_days,
         COALESCE(ev.rounds, 0) AS rounds,
-        COALESCE(ev.had_changes, FALSE) AS had_changes
+        COALESCE(ev.had_changes, FALSE) AS had_changes,
+        EXISTS (
+            SELECT 1
+            FROM social_task_links l
+            JOIN tasks t ON t.id = l.task_id
+            WHERE l.post_id = p.id
+              AND l.kind = 'post_adjust'
+              AND t.status NOT IN ('completed', 'cancelled', 'not_done')
+        ) AS has_open_adjust
     FROM social_posts p
     JOIN clients c ON c.id = p.client_id
     LEFT JOIN social_calendars cal ON cal.id = p.calendar_id
@@ -974,6 +989,11 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
             row.get("video_url"),
         ),
     }
+    # Em ajuste: na revisão interna, com ajuste pedido pelo cliente ou com
+    # tarefa de ajuste aberta (reprovada). A arte ainda vai mudar.
+    post["in_adjustment"] = status in ADJUSTING_STATUSES or bool(
+        row.get("has_open_adjust")
+    )
     # Miniatura nas listas (capa, vídeo do Drive ou arquivo).
     post["cover_url"] = (post["preview"] or {}).get("thumb")
     post["milestones"] = post_milestones(post)
@@ -1111,7 +1131,7 @@ _CALENDAR_SELECT = """
                    OR status IN ('client', 'adjustments', 'approved', 'published')
             )::int AS m_sent,
             count(*) FILTER (
-                WHERE scheduled OR status = 'published'
+                WHERE scheduled OR status IN ('approved', 'published')
             )::int AS m_scheduled
         FROM social_posts WHERE calendar_id = cal.id
     ) pc ON TRUE

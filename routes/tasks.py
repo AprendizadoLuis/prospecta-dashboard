@@ -101,6 +101,7 @@ from services.task_service import (
     get_task,
     get_task_comment,
     group_tasks_by_client,
+    group_tasks_by_due,
     group_tasks_by_status,
     is_uuid,
     list_awaiting_approval,
@@ -778,6 +779,7 @@ def register_task_routes(app, login_required):
         )
         show_archived = request.args.get("arquivadas") == "1"
         archived_count = 0
+        list_grouping = "cliente" if request.args.get("agrupar") == "cliente" else "prazo"
 
         try:
             # Também arquiva o que já passou dos 7 dias: se a rotina
@@ -798,7 +800,13 @@ def register_task_routes(app, login_required):
             # Apenas usuários que podem ser gestores aparecem no filtro.
             gestores = users
 
-            task_groups = group_tasks_by_client(tasks)
+            # Visão padrão: pelo prazo, com a coluna Cliente. ?agrupar=cliente
+            # mostra os blocos por cliente.
+            task_groups = (
+                group_tasks_by_client(tasks)
+                if list_grouping == "cliente"
+                else group_tasks_by_due(tasks)
+            )
             task_columns = group_tasks_by_status(tasks)
             boards = fs.list_boards()
             board_columns = fs.group_by_board(tasks, boards)
@@ -838,6 +846,15 @@ def register_task_routes(app, login_required):
             log_prompt=log_prompt,
             tasks=tasks,
             task_groups=task_groups,
+            list_grouping=list_grouping,
+            grouping_url=lambda value: url_for(
+                request.endpoint,
+                **{
+                    **request.view_args,
+                    **{k: v for k, v in request.args.items() if k not in ("agrupar", "message")},
+                    **({"agrupar": "cliente"} if value == "cliente" else {}),
+                },
+            ),
             task_columns=task_columns,
             boards=boards,
             board_columns=board_columns,

@@ -15,6 +15,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
     /* Quantas tarefas cada cliente mostra antes do "Ver todas". */
     const GROUP_LIMIT = 5;
+    const WORKDAY_HOURS = 8;
+    const OPEN_STATUSES = ["pending", "in_progress", "waiting_client", "in_review", "awaiting_approval"];
+
+    function formatHours(value) {
+        const total = Math.round(value * 60);
+        const h = Math.floor(total / 60);
+        const m = total % 60;
+        if (!h) return m + "min";
+        return m ? h + "h" + String(m).padStart(2, "0") : h + "h";
+    }
 
     const COLLAPSED_KEY = "prospecte.tasks.collapsed";
     const VIEW_KEY = "prospecte.tasks.view";
@@ -397,13 +407,16 @@ document.addEventListener("DOMContentLoaded", function () {
             const showAll = group.querySelector("[data-show-all]");
 
             /* Com um cliente escolhido ou uma busca, nada fica escondido. */
+            /* Lista pelo prazo: sem limite por grupo (o prazo é o guia). */
             const expanded =
+                group.hasAttribute("data-no-limit") ||
                 group.classList.contains("is-expanded") ||
                 Boolean(filters.client) ||
                 Boolean(filters.search);
 
             let matched = 0;
             let overdue = 0;
+            let hours = 0;
 
             rows.forEach(function (row) {
 
@@ -440,9 +453,26 @@ document.addEventListener("DOMContentLoaded", function () {
                     overdue += 1;
                 }
 
+                if (OPEN_STATUSES.indexOf(row.dataset.status) !== -1) {
+                    hours += parseFloat(row.dataset.estimate) || 0;
+                }
+
             });
 
             group.hidden = matched === 0;
+
+            /* Soma do tempo estimado das tarefas abertas que aparecem.
+               Em "Hoje", passar de 8h (a jornada) fica em destaque. */
+            const hoursTag = group.querySelector("[data-group-hours]");
+            if (hoursTag) {
+                hoursTag.hidden = hours <= 0;
+                hoursTag.textContent = formatHours(hours) + " estimadas";
+                const isToday = group.dataset.clientId === "prazo-today";
+                hoursTag.classList.toggle("is-over", isToday && hours > WORKDAY_HOURS);
+                hoursTag.title = isToday && hours > WORKDAY_HOURS
+                    ? "Passa das " + WORKDAY_HOURS + "h do dia. Filtre por responsável para ver por pessoa."
+                    : "Soma do tempo estimado das tarefas abertas deste grupo";
+            }
 
             group.querySelector("[data-group-count]").textContent =
                 matched + (matched === 1 ? " tarefa" : " tarefas");
@@ -456,7 +486,8 @@ document.addEventListener("DOMContentLoaded", function () {
             /* "Ver todas" só aparece quando há tarefas escondidas
                (ou para voltar a mostrar menos). */
             const canToggle =
-                matched > GROUP_LIMIT && !filters.client && !filters.search;
+                matched > GROUP_LIMIT && !filters.client && !filters.search &&
+                !group.hasAttribute("data-no-limit");
 
             showAll.hidden = !canToggle;
             showAll.setAttribute("aria-expanded", expanded ? "true" : "false");

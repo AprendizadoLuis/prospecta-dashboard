@@ -45,6 +45,7 @@
    A linha da lista e o cartão do Kanban usam os mesmos. #}
 {% macro task_data(task) -%}
     data-task-id="{{ task.id }}"
+    data-estimate="{{ task.estimated_hours or 0 }}"
     data-client-id="{{ task.client_id }}"
     data-status="{{ task.status }}"
     data-priority="{{ task.priority }}"
@@ -573,18 +574,30 @@
     </div>
 
 
-    <!-- GRUPOS POR CLIENTE -->
-    <div class="task-groups" id="taskGroups">
+    {% set by_due = list_grouping != "cliente" %}
+
+    <!-- GRUPOS: pelo prazo (padrão) ou por cliente -->
+    <div class="task-groups {% if by_due %}is-by-due{% endif %}" id="taskGroups">
+
+        <div class="task-grouping" role="group" aria-label="Agrupar a lista">
+            <span>Agrupar por</span>
+            <a href="{{ grouping_url('prazo') }}" class="task-grouping-option {% if by_due %}is-active{% endif %}" {% if by_due %}aria-current="true"{% endif %}><i class="bi bi-calendar-event" aria-hidden="true"></i> Vencimento</a>
+            <a href="{{ grouping_url('cliente') }}" class="task-grouping-option {% if not by_due %}is-active{% endif %}" {% if not by_due %}aria-current="true"{% endif %}><i class="bi bi-people" aria-hidden="true"></i> Cliente</a>
+        </div>
 
         {% for group in task_groups %}
 
         <section
-            class="task-group"
+            class="task-group {% if by_due %}task-group-due task-group-due-{{ group.due_key }}{% endif %}"
             data-client-id="{{ group.client_id }}"
+            {% if by_due %}data-no-limit{% endif %}
         >
 
             <header class="task-group-header">
 
+                {% if by_due %}
+                <span class="task-group-avatar task-group-due-icon" aria-hidden="true"><i class="bi {{ group.icon }}"></i></span>
+                {% else %}
                 <span class="task-group-avatar" aria-hidden="true">
                     {% if group.client_avatar_url %}
                         <img src="{{ group.client_avatar_url }}" alt="" loading="lazy">
@@ -592,12 +605,15 @@
                         {{ group.client_name[:2]|upper }}
                     {% endif %}
                 </span>
+                {% endif %}
 
                 <h2>{{ group.client_name }}</h2>
 
                 <span class="task-group-count" data-group-count></span>
 
                 <span class="task-group-overdue" data-group-overdue hidden></span>
+
+                <span class="task-group-hours" data-group-hours hidden></span>
 
                 <button
                     type="button"
@@ -610,7 +626,7 @@
                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                 </button>
 
-                {% if not show_archived %}
+                {% if not show_archived and not by_due %}
                 <button
                     type="button"
                     class="task-group-add"
@@ -641,8 +657,10 @@
                 <div class="task-row task-row-head" aria-hidden="true">
                     <span></span>
                     <span>Tarefa</span>
+                    {% if by_due %}<span>Cliente</span>{% endif %}
                     <span>Responsáveis</span>
                     <span>Prazo</span>
+                    <span>Estimado</span>
                     <span>Prioridade</span>
                     <span>Status</span>
                     <span></span>
@@ -709,6 +727,16 @@
 
                     </span>
 
+                    {% if by_due %}
+                    <!-- CLIENTE -->
+                    <span class="task-cell-client" title="{{ task.client_name }}">
+                        <span class="task-client-avatar" aria-hidden="true">
+                            {% if task.client_avatar_url %}<img src="{{ task.client_avatar_url }}" alt="" loading="lazy">{% else %}{{ (task.client_name or "?")[:2]|upper }}{% endif %}
+                        </span>
+                        <span class="task-client-name">{{ task.client_name }}</span>
+                    </span>
+                    {% endif %}
+
                     <!-- RESPONSÁVEIS -->
                     {{ assignee_cell(task, editable=can_edit_people(task)) }}
 
@@ -727,6 +755,9 @@
                         {{ timer_button(task, current_user_id) }}
                         {{ pending_change_badge(task) }}
                     </span>
+
+                    <!-- TEMPO ESTIMADO -->
+                    <span class="task-cell-estimate" title="Tempo estimado">{{ task.estimated_hours_label or "—" }}</span>
 
                     <!-- PRIORIDADE -->
                     <span class="task-cell-priority">

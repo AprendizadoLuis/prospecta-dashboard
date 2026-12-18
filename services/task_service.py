@@ -1313,6 +1313,73 @@ def group_tasks_by_client(tasks):
     ))
 
 
+DUE_GROUPS = (
+    ("overdue", "Atrasadas", "bi-exclamation-circle"),
+    ("today", "Hoje", "bi-pin-angle"),
+    ("tomorrow", "Amanhã", "bi-sunrise"),
+    ("week", "Próximos 7 dias", "bi-calendar-week"),
+    ("later", "Mais adiante", "bi-calendar3"),
+    ("no_due", "Sem prazo", "bi-dash-circle"),
+    ("closed", "Concluídas e encerradas", "bi-check2-circle"),
+)
+PRIORITY_RANK = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
+
+
+def _due_group_key(task, today):
+    if not task["is_open"]:
+        return "closed"
+    due = task["due_date"]
+    if not due:
+        return "no_due"
+    day = due.astimezone(APP_TZ).date()
+    if day < today or task.get("due_alert") == "overdue":
+        return "overdue"
+    days = (day - today).days
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "tomorrow"
+    if days <= 7:
+        return "week"
+    return "later"
+
+
+def group_tasks_by_due(tasks, today=None):
+    """
+    Lista de tarefas pelo prazo (visão padrão): Atrasadas, Hoje, Amanhã,
+    Próximos 7 dias, Mais adiante, Sem prazo e, no fim, as encerradas.
+    Dentro de cada grupo: prazo mais cedo primeiro, depois a prioridade.
+    Cada grupo usa "client_id" como chave (o JS da lista agrupa por ele).
+    """
+    today = today or datetime.now(APP_TZ).date()
+    far_future = datetime.max.replace(tzinfo=APP_TZ)
+    buckets = {key: [] for key, _, _ in DUE_GROUPS}
+
+    for task in tasks:
+        buckets[_due_group_key(task, today)].append(task)
+
+    groups = []
+    for key, label, icon in DUE_GROUPS:
+        items = buckets[key]
+        if not items:
+            continue
+        items.sort(key=lambda task: (
+            task["due_date"] or far_future,
+            PRIORITY_RANK.get(task.get("priority"), 9),
+            task["title"].lower(),
+        ))
+        if key == "closed":
+            items.reverse()
+        groups.append({
+            "client_id": f"prazo-{key}",
+            "client_name": label,
+            "due_key": key,
+            "icon": icon,
+            "tasks": items,
+        })
+    return groups
+
+
 def group_tasks_by_status(tasks):
     """
     Colunas do Kanban: uma por status que pode ser escolhido na tela,

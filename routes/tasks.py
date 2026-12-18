@@ -86,6 +86,8 @@ from services.task_service import (
     change_task_assignees,
     change_task_block,
     change_task_due,
+    change_task_estimate,
+    format_hours,
     change_task_priority,
     change_not_done,
     change_task_status,
@@ -2082,6 +2084,31 @@ def register_task_routes(app, login_required):
             "ok": True,
             "priority": priority,
             "priority_label": TASK_PRIORITIES[priority],
+        })
+
+    @app.route("/tarefas/<uuid:task_id>/estimativa", methods=["POST"])
+    @login_required
+    def alterar_estimativa_tarefa(task_id):
+        """Muda só o tempo estimado, pela própria lista."""
+        task, error = _inline_task(task_id)
+
+        if error:
+            return error
+
+        hours = parse_estimated_hours(request.form.get("estimated_hours"))
+
+        if hours is None:
+            return jsonify({
+                "ok": False,
+                "error": "Informe as horas (ex.: 1, 0,5 ou 2,5).",
+            }), 400
+
+        change_task_estimate(task, hours, current_user_id())
+
+        return jsonify({
+            "ok": True,
+            "estimated_hours": float(hours),
+            "estimated_hours_label": format_hours(hours),
         })
 
     def _propose_current_stage(task, new):

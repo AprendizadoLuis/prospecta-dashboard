@@ -1811,6 +1811,35 @@ def change_task_priority(task, priority, actor_id):
     return True
 
 
+def change_task_estimate(task, hours, actor_id):
+    """Muda só o tempo estimado (direto na lista). Registra no histórico."""
+    if _event_value("estimated_hours", task["estimated_hours"]) == _event_value(
+        "estimated_hours", hours
+    ):
+        return False
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE tasks
+                SET estimated_hours = %s, updated_at = now()
+                WHERE id = %s
+                """,
+                (hours, task["id"]),
+            )
+            _insert_events(
+                cur,
+                task["id"],
+                actor_id,
+                diff_events(task, {**task, "estimated_hours": hours}),
+            )
+
+        conn.commit()
+
+    return True
+
+
 def change_task_assignees(task, ids, actor_id, principal=None):
     """
     Troca só as pessoas da tarefa (direto na lista). A principal continua

@@ -1731,6 +1731,93 @@ document.addEventListener("DOMContentLoaded", function () {
         return error.message && error.name !== "SyntaxError" ? error.message : fallback;
     }
 
+    /* --------------------------------------------------------
+       TEMPO ESTIMADO DIRETO NA LISTA
+       -------------------------------------------------------- */
+
+    function openEstimateEditor(button) {
+        const row = button.closest(".task-item");
+
+        if (!row || button.hidden) {
+            return;
+        }
+
+        const current = parseFloat(row.dataset.estimate) || 0;
+        const input = document.createElement("input");
+
+        input.type = "number";
+        input.min = "0.5";
+        input.step = "0.5";
+        input.className = "task-estimate-input";
+        input.value = current ? String(current) : "";
+        input.placeholder = "h";
+        input.setAttribute("aria-label", "Tempo estimado em horas");
+
+        button.hidden = true;
+        button.after(input);
+        input.focus();
+        input.select();
+
+        let done = false;
+
+        function close() {
+            done = true;
+            input.remove();
+            button.hidden = false;
+        }
+
+        function save() {
+            if (done) {
+                return;
+            }
+
+            const value = input.value.trim().replace(",", ".");
+
+            if (!value || parseFloat(value) === current) {
+                close();
+                return;
+            }
+
+            done = true;
+            input.disabled = true;
+
+            postForm(taskUrl("Estimate", row.dataset.taskId), { estimated_hours: value })
+                .then(function (result) {
+                    row.dataset.estimate = String(result.estimated_hours);
+                    button.textContent = result.estimated_hours_label || "—";
+                    applyFilters();
+                })
+                .catch(function (error) {
+                    showError(failMessage(error, "Não foi possível salvar o tempo estimado."));
+                })
+                .finally(function () {
+                    input.remove();
+                    button.hidden = false;
+                });
+        }
+
+        input.addEventListener("keydown", function (event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                save();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                close();
+            }
+        });
+        input.addEventListener("blur", save);
+    }
+
+    document.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-estimate-edit]");
+
+        if (button) {
+            event.preventDefault();
+            event.stopPropagation();
+            openEstimateEditor(button);
+        }
+    });
+
     function setPriority(item, priority) {
         if (item.dataset.priority === priority) {
             return;

@@ -765,6 +765,12 @@ def apply_auto_approvals(now=None, force=False):
                     at=due,
                     **target,
                 )
+                if not is_calendar:
+                    from services import social_planning as sp
+
+                    post = get_post(row["id"], cur)
+                    if post:
+                        sp.create_check_task(cur, post, None)
                 approved += 1
         conn.commit()
 
@@ -1889,6 +1895,9 @@ def update_post(post, data, actor_id):
                     to_value=_fmt_moment(data["post_at"]),
                     **target,
                 )
+                from services import social_planning as sp
+
+                sp.reschedule_check_task(cur, post["id"], data["post_at"])
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
 
@@ -1996,6 +2005,9 @@ def reschedule_post(post, new_day, actor_id):
                 from_value=_fmt_moment(post["post_at"]),
                 to_value=_fmt_moment(post_at),
             )
+            from services import social_planning as sp
+
+            sp.reschedule_check_task(cur, post["id"], post_at)
         conn.commit()
 
     return post_at

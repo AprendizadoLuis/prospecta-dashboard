@@ -134,6 +134,13 @@
     {% endif %}
 
     {# ============================== CALENDÁRIO ============================== #}
+{# Capa do post no calendário: capa/Drive, senão o post do Instagram. #}
+{% macro chip_cover(post) -%}
+{% if post.cover_url %}<span class="sm-chip-cover{% if post.in_adjustment %} is-adjusting{% endif %}"><img src="{{ post.cover_url }}" alt="" loading="lazy" draggable="false" onerror="this.parentNode.remove()"></span>
+{%- elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-chip-cover{% if post.in_adjustment %} is-adjusting{% endif %}"><span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true"><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span></span>
+{%- endif %}
+{%- endmacro %}
+
     {% if view == "calendario" %}
     <div class="sm-cal-nav">
         <a class="btn btn-sm btn-light" href="{{ url_for('social', **query_args(visao='calendario', periodo=None, mes=prev_month, semana=None)) }}" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
@@ -158,7 +165,8 @@
         <div class="sm-day {% if day == today %}is-today{% endif %}" data-day="{{ day.isoformat() }}">
             <div class="sm-day-head">{{ day_names[loop.index0] }} {{ day.strftime('%d/%m') }}</div>
             {% for post in posts_by_day.get(day, []) %}
-            <a class="sm-chip sm-chip-large {% if post.late %}is-late{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}; --stage: {{ post.status_color }}">
+            <a class="sm-chip sm-chip-large {% if post.late %}is-late{% endif %} {% if post.cover_url or (post.preview and post.preview.kind == 'instagram') %}has-cover{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}; --stage: {{ post.status_color }}">
+                {{ chip_cover(post) }}
                 {{ format_icon(post) }}
                 <span class="sm-chip-code">{{ post.code }}</span>
                 <span class="sm-chip-client">{{ post.client_name }}</span>
@@ -176,7 +184,8 @@
             <div class="sm-day {% if day.month != shown_month.month %}is-other{% endif %} {% if day == today %}is-today{% endif %}" data-day="{{ day.isoformat() }}">
                 <div class="sm-day-head">{{ day.day }}</div>
                 {% for post in posts_by_day.get(day, []) %}
-                <a class="sm-chip {% if post.late %}is-late{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}; --stage: {{ post.status_color }}" title="{{ post.client_name }} · {{ post.code }} · {{ post.status_label }}">
+                <a class="sm-chip {% if post.late %}is-late{% endif %} {% if post.cover_url or (post.preview and post.preview.kind == 'instagram') %}has-cover{% endif %}" href="{{ url_for('peca_social', post_id=post.id, next=here) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-post-id="{{ post.id }}" style="--client-color: {{ post.client_color }}; --stage: {{ post.status_color }}" title="{{ post.client_name }} · {{ post.code }} · {{ post.status_label }}">
+                    {{ chip_cover(post) }}
                     {{ format_icon(post) }}
                     <span class="sm-chip-code"><strong>{{ post.number }}</strong> {{ post.client_name }}</span>
                 </a>

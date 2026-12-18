@@ -51,6 +51,9 @@ ROUTINE_LOOKAHEAD_DAY = 25
 POST_TASK_KINDS = ("post_design", "post_edit", "post_adjust")
 ADJUST_TASK_HOURS = 24
 CLIENT_ADJUST_TASK_HOURS = 48
+# Peça programada: um dia útil depois da postagem, o responsável confere
+# se ela foi para o feed. Concluir a tarefa marca a peça como Publicada.
+CHECK_TASK_KIND = "post_check"
 CLOSED_TASK_STATUSES = ("completed", "cancelled", "not_done")
 
 
@@ -940,6 +943,95 @@ def create_adjust_task(cur, post, comment, actor_id, hours=ADJUST_TASK_HOURS, so
     return 1
 
 
+def check_task_due(post_at, now=None):
+    """Um dia útil depois da postagem, às 18h (nunca no passado)."""
+    day = business_due(post_at.astimezone(APP_TZ), 24).date()
+    return _due_at(day, now)
+
+
+def _open_check_tasks(cur, post_id):
+    cur.execute(
+        """
+        SELECT t.id, t.status, t.requires_approval, t.approver_id,
+               t.created_by, t.assigned_to
+        FROM tasks t
+        JOIN social_task_links l ON l.task_id = t.id
+        WHERE l.post_id = %s
+          AND l.kind = %s
+          AND t.status <> ALL(%s)
+        """,
+        (str(post_id), CHECK_TASK_KIND, list(CLOSED_TASK_STATUSES)),
+    )
+    return cur.fetchall()
+
+
+def create_check_task(cur, post, actor_id):
+    """
+    Peça em Aprovado/Programado: tarefa para o responsável da peça
+    conferir se o post foi para o feed. Retorna 1 se criou, senão 0.
+    """
+    person = post.get("owner_id")
+    if not person or not post.get("post_at") or _open_check_tasks(cur, post["id"]):
+        return 0
+
+    label = post["title"] or post["format_label"]
+    lines = [
+        f"Peça {post['code']} ({post['format_label']}) de {post['client_name']}.",
+        f"Postagem programada: {post['post_at'].astimezone(APP_TZ).strftime('%d/%m/%Y %H:%M')}.",
+        "\nConfira no Instagram se o post foi para o feed.",
+        "Concluir esta tarefa marca a peça como Publicada "
+        "(o link do post pode ser colocado na peça).",
+    ]
+
+    _create_task(
+        cur,
+        client_id=post["client_id"],
+        product_id=_social_product(cur),
+        owner_id=person,
+        approver_id=None,
+        title=f"{post['code']} · Conferir no feed: {label}",
+        task_type="other",
+        hours="0.25",
+        due_at=check_task_due(post["post_at"]),
+        description="\n".join(lines),
+        needs_approval=False,
+        # Aprovação automática não tem autor: a tarefa sai em nome do responsável.
+        actor_id=actor_id or person,
+        link={"post_id": post["id"], "kind": CHECK_TASK_KIND},
+    )
+    return 1
+
+
+def close_check_tasks(cur, post_id, actor_id, status="completed"):
+    """Fecha a tarefa de conferir (peça publicada ou voltou de etapa)."""
+    from services.task_service import _set_status
+
+    for task in _open_check_tasks(cur, post_id):
+        _set_status(
+            cur,
+            {
+                "id": str(task["id"]),
+                "status": task["status"],
+                "requires_approval": False,
+                "approver_id": None,
+                "created_by": task["created_by"],
+                "assigned_to": task["assigned_to"],
+            },
+            status,
+            actor_id,
+        )
+
+
+def reschedule_check_task(cur, post_id, post_at):
+    """A data da postagem mudou: o prazo da conferência acompanha."""
+    due = check_task_due(post_at)
+    for task in _open_check_tasks(cur, post_id):
+        cur.execute(
+            "UPDATE tasks SET due_date = %s, planned_due_date = %s, updated_at = now() WHERE id = %s",
+            (due, due.astimezone(APP_TZ).date(), str(task["id"])),
+        )
+
+
 def _open_post_tasks(cur, post_id):
     cur.execute(
         """
@@ -984,6 +1076,16 @@ def sync_post_tasks(cur, post, old, new, actor_id, comment=None):
             source="client",
         )
 
+    if new == "approved" and old != "approved":
+        created += create_check_task(cur, post, actor_id)
+    elif old == "approved" and new != "approved":
+        close_check_tasks(
+            cur,
+            post["id"],
+            actor_id,
+            "completed" if new == "published" else "cancelled",
+        )
+
     if leaving_design or leaving_adjustments:
         from services.task_service import _set_status
 
@@ -1013,6 +1115,9 @@ def on_task_completed(conn, task_id, actor_id):
     """
     with conn.cursor(row_factory=dict_row) as cur:
         if _calendar_task_completed(cur, task_id, actor_id):
+            return True
+
+        if _check_task_completed(cur, task_id, actor_id):
             return True
 
         cur.execute(
@@ -1059,6 +1164,46 @@ def on_task_completed(conn, task_id, actor_id):
                 to_value="internal_review",
             )
         return True
+
+
+def _check_task_completed(cur, task_id, actor_id):
+    """Conferiu no feed: a peça programada vira Publicada."""
+    cur.execute(
+        """
+        SELECT l.post_id, p.status
+        FROM social_task_links l
+        JOIN social_posts p ON p.id = l.post_id
+        WHERE l.task_id = %s AND l.kind = %s
+        """,
+        (str(task_id), CHECK_TASK_KIND),
+    )
+    row = cur.fetchone()
+    if not row:
+        return False
+
+    if row["status"] == "approved":
+        cur.execute(
+            """
+            UPDATE social_posts
+            SET status = 'published',
+                published_at = now(),
+                status_changed_at = now(),
+                updated_at = now()
+            WHERE id = %s AND status = 'approved'
+            """,
+            (row["post_id"],),
+        )
+        if cur.rowcount:
+            ss._insert_event(
+                cur,
+                actor_id,
+                "status_changed",
+                "Conferido no feed.",
+                post_id=str(row["post_id"]),
+                from_value="approved",
+                to_value="published",
+            )
+    return True
 
 
 def _calendar_task_completed(cur, task_id, actor_id):

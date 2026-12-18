@@ -174,6 +174,7 @@
     data-url-people="{{ url_for('alterar_responsaveis_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-due="{{ url_for('alterar_prazo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-block="{{ url_for('alterar_impedimento_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-estimate="{{ url_for('alterar_estimativa_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-title="{{ url_for('alterar_titulo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-subtasks="{{ url_for('alterar_subtarefas_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-stage="{{ url_for('acao_etapa_tarefa', task_id='00000000-0000-0000-0000-000000000000', action='__ACTION__') }}"
@@ -757,7 +758,12 @@
                     </span>
 
                     <!-- TEMPO ESTIMADO -->
-                    <span class="task-cell-estimate" title="Tempo estimado">{{ task.estimated_hours_label or "—" }}</span>
+                    <span class="task-cell-estimate">
+                        {% if show_archived %}{{ task.estimated_hours_label or "—" }}{% else %}
+                        <button type="button" class="task-estimate-btn" data-estimate-edit
+                            title="Clique para ajustar o tempo estimado">{{ task.estimated_hours_label or "—" }}</button>
+                        {% endif %}
+                    </span>
 
                     <!-- PRIORIDADE -->
                     <span class="task-cell-priority">

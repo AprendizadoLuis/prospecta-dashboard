@@ -713,6 +713,32 @@
         dialog.addEventListener("close", () => { media.innerHTML = ""; });
     }
 
+    /* ---------- Botão de etapa: Publicado pede o link do post ---------- */
+
+    function setupAskLink() {
+        document.addEventListener("submit", async (event) => {
+            const form = event.target.closest("form[data-ask-link]");
+            if (!form || form.dataset.linkAsked) return;
+            event.preventDefault();
+            const answer = await askDetails({
+                title: "Publicado",
+                hint: "Cole o link do post no Instagram (opcional). Com ele, o feed do cronograma mostra o post de verdade.",
+                link: true,
+            });
+            if (!answer) return;
+            let field = form.querySelector("input[name=link]");
+            if (!field) {
+                field = document.createElement("input");
+                field.type = "hidden";
+                field.name = "link";
+                form.appendChild(field);
+            }
+            field.value = answer.link || "";
+            form.dataset.linkAsked = "1";
+            form.submit();
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
@@ -726,6 +752,7 @@
         if (page && document.querySelector("[data-sm-list]")) setupColumnResize(page);
 
         setupChat();
+        setupAskLink();
         const feed = document.querySelector("[data-sm-feed]");
         if (feed) setupFeed(feed);
         setupFormatToggle();

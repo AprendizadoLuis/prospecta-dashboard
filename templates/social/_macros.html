@@ -62,7 +62,7 @@
   avança direto para a próxima. `needs_comment` são as etapas que pedem
   o que o cliente pediu (abrem um campo de texto).
 #}
-{% macro stage_button(action, current, label, color, statuses, colors, arrow_to=none, arrow_label="", needs_comment=(), next_url="", disabled=false) -%}
+{% macro stage_button(action, current, label, color, statuses, colors, arrow_to=none, arrow_label="", needs_comment=(), next_url="", disabled=false, ask_link=(), has_link=false) -%}
 <div class="sm-stage-btn" style="--stage: {{ color }}">
     <details class="sm-stage-menu" {% if disabled %}inert{% endif %}>
         <summary class="sm-stage-main" title="Mudar a etapa">
@@ -81,7 +81,7 @@
                     <button class="btn btn-sm btn-warning">Registrar</button>
                 </form>
                 {% else %}
-                <form method="POST" action="{{ action }}">
+                <form method="POST" action="{{ action }}" {% if key in ask_link and not has_link %}data-ask-link{% endif %}>
                     <input type="hidden" name="status" value="{{ key }}">
                     <input type="hidden" name="next" value="{{ next_url }}">
                     <button class="sm-stage-option" style="--stage: {{ colors[key] }}" role="menuitem"><span class="sm-stage-dot"></span>{{ name }}</button>
@@ -92,7 +92,7 @@
         {% endif %}
     </details>
     {% if arrow_to and not disabled %}
-    <form method="POST" action="{{ action }}">
+    <form method="POST" action="{{ action }}" {% if arrow_to in ask_link and not has_link %}data-ask-link{% endif %}>
         <input type="hidden" name="status" value="__next__">
         <input type="hidden" name="next" value="{{ next_url }}">
         <button class="sm-stage-arrow" title="Avançar para {{ arrow_label }}" aria-label="Avançar para {{ arrow_label }}"><i class="bi bi-chevron-right"></i></button>

@@ -59,6 +59,8 @@
                 arrow_to=arrow_status,
                 arrow_label=social_statuses.get(arrow_status, ''),
                 needs_comment=('adjustments',),
+                ask_link=('published',),
+                has_link=post.published_url,
                 next_url=url_for('peca_social', post_id=post.id, next=next_url),
                 disabled=not can_edit,
             ) }}
@@ -308,6 +310,18 @@
 
     </div>
 </div>
+<dialog class="sm-dialog" id="smMoveDialog">
+    <form method="dialog" class="sm-dialog-form">
+        <h2 id="smMoveTitle">Mover peça</h2>
+        <p id="smMoveHint" class="sm-hint"></p>
+        <textarea id="smMoveComment" class="form-control" rows="3" maxlength="2000" hidden></textarea>
+        <input id="smMoveLink" class="form-control" type="url" placeholder="https://instagram.com/p/..." hidden>
+        <div class="sm-dialog-actions">
+            <button value="cancel" class="btn btn-light">Cancelar</button>
+            <button value="ok" class="btn btn-primary" id="smMoveConfirm">Confirmar</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}
 
 {% block page_scripts %}

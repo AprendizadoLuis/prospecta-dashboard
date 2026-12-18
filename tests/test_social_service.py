@@ -143,6 +143,7 @@ def test_move_rules_that_need_no_database():
     move = ss.move_post
     assert move(post(), "approved", ANA, "user")[1].startswith("Você não tem")
     assert "só vai para Ajustes" in move(post(), "design", ANA, "social_media")[1]
+    assert "só vai para Ajustes" in move(post(), "published", ANA, "admin")[1]
     error = move(post(), "adjustments", ANA, "social_media")[1]
     assert "o que o cliente pediu" in error
     assert "só para vídeo" in move(

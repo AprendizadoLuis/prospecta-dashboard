@@ -2050,11 +2050,19 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
             "Gravação é só para vídeo; esta peça vai direto para Design e edição.",
         )
 
+    # Voltar de "Com o cliente" para a Revisão interna (ou antes): quando
+    # a equipe viu algo a melhorar antes do cliente responder. Só quem
+    # aprova a peça, admin, coordenador ou gestor.
     if old == "client" and new_status not in ("adjustments", "approved"):
-        return None, (
-            'De "Com o cliente" a peça só vai para Ajustes '
-            "ou para Aprovado/Programado."
-        )
+        backward = status_index(new_status) < status_index(old)
+        if not backward or not (
+            role in FALLBACK_APPROVER_ROLES or can_decide_review(post, actor_id, role)
+        ):
+            return None, (
+                'De "Com o cliente" a peça só vai para Ajustes '
+                "ou para Aprovado/Programado. Voltar para a Revisão interna "
+                "é com quem aprova a peça, admin ou coordenador."
+            )
 
     if new_status == "adjustments":
         if old != "client":

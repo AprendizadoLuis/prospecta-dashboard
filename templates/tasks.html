@@ -174,6 +174,7 @@
     data-url-people="{{ url_for('alterar_responsaveis_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-due="{{ url_for('alterar_prazo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-block="{{ url_for('alterar_impedimento_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
+    data-url-duplicate="{{ url_for('duplicar_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-estimate="{{ url_for('alterar_estimativa_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-title="{{ url_for('alterar_titulo_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
     data-url-subtasks="{{ url_for('alterar_subtarefas_tarefa', task_id='00000000-0000-0000-0000-000000000000') }}"
@@ -716,6 +717,12 @@
                             </a>
                         {% endif %}
 
+                        {% if task.drive_url %}
+                            <a href="{{ task.drive_url }}" class="task-comments task-drive-link" target="_blank" rel="noopener" title="Abrir a pasta do Drive">
+                                <i class="bi bi-google" aria-hidden="true"></i> Drive
+                            </a>
+                        {% endif %}
+
                         {% if task.visibility == "private" %}
                             <i class="bi bi-lock-fill task-private" title="Tarefa privada" aria-label="Tarefa privada"></i>
                         {% endif %}
@@ -778,6 +785,18 @@
 
                     <!-- AÇÕES -->
                     <span class="task-cell-menu dropdown">
+
+                        {% if not show_archived %}
+                        <button
+                            type="button"
+                            class="task-menu-button task-duplicate-button"
+                            data-duplicate
+                            title="Duplicar tarefa"
+                            aria-label="Duplicar a tarefa {{ task.title }}"
+                        >
+                            <i class="bi bi-copy" aria-hidden="true"></i>
+                        </button>
+                        {% endif %}
 
                         <button
                             type="button"
@@ -903,6 +922,12 @@
                                 <i class="bi bi-chat" aria-hidden="true"></i>
                                 {{ task.comment_count }}
                                 <span class="visually-hidden">comentário{{ "s" if task.comment_count != 1 }}</span>
+                            </a>
+                        {% endif %}
+
+                        {% if task.drive_url %}
+                            <a href="{{ task.drive_url }}" class="task-comments task-drive-link" target="_blank" rel="noopener" title="Abrir a pasta do Drive">
+                                <i class="bi bi-google" aria-hidden="true"></i> Drive
                             </a>
                         {% endif %}
 
@@ -1208,6 +1233,12 @@
         </a>
     </li>
     <li>
+        <button type="button" class="dropdown-item" data-duplicate>
+            <i class="bi bi-copy"></i>
+            Duplicar
+        </button>
+    </li>
+    <li>
         <button type="button" class="dropdown-item" data-title-open>
             <i class="bi bi-input-cursor-text"></i>
             Renomear
@@ -1477,6 +1508,17 @@
                             </select>
                         </div>
 
+                        <div class="col-12" data-drive-field hidden>
+                            <label for="newTaskDrive" class="form-label">Pasta do Drive <span data-drive-required>*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-google" aria-hidden="true"></i></span>
+                                <input type="url" id="newTaskDrive" name="drive_url" class="form-control" maxlength="1000"
+                                    placeholder="https://drive.google.com/drive/folders/..." value="">
+                                
+                            </div>
+                            <div class="form-text">Pasta onde o criativo vai ficar, para qualquer pessoa da equipe achar o arquivo. Deixe o acesso liberado para a equipe.</div>
+                        </div>
+
 
                         <div class="col-md-6">
                             <label for="taskPriority" class="form-label">Prioridade</label>
@@ -1648,6 +1690,7 @@
 <script type="application/json" id="flowBoards">{{ flow_boards|tojson }}</script>
 <script type="application/json" id="flowUsers">{{ flow_users|tojson }}</script>
 <script src="{{ url_for('static', filename='js/task_stage_planner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_drive_field.js') }}"></script>
 <script src="{{ url_for('static', filename='js/tasks_list.js') }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 <script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>

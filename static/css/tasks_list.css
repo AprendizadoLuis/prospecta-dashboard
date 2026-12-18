@@ -241,7 +241,7 @@
         72px
         96px
         150px
-        32px;
+        60px;
     align-items: center;
     gap: 14px;
     padding: 10px 18px;
@@ -556,7 +556,7 @@
             64px
             84px
             132px
-            32px;
+            60px;
         gap: 10px;
     }
 }
@@ -2203,7 +2203,7 @@
         72px
         96px
         150px
-        32px;
+        60px;
 }
 
 .task-cell-client {
@@ -2252,7 +2252,7 @@
             64px
             84px
             132px
-            32px;
+            60px;
     }
 }
 
@@ -2293,3 +2293,11 @@
 @media (max-width: 860px) {
     .task-cell-estimate { display: none; }
 }
+
+/* Duplicar: ícone na linha, aparece ao passar o mouse */
+.task-cell-menu { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.task-duplicate-button { opacity: 0; transition: opacity .15s; }
+.task-row:hover .task-duplicate-button,
+.task-duplicate-button:focus-visible { opacity: 1; }
+@media (hover: none) { .task-duplicate-button { opacity: 1; } }
+@media (max-width: 860px) { .task-duplicate-button { display: none; } }

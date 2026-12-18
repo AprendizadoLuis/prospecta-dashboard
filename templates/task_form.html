@@ -266,9 +266,20 @@
             {% endif %}
         </div>
 
-        <a href="{{ back_url }}" class="btn btn-light">
-            Voltar
-        </a>
+        <div class="d-flex gap-2">
+            {% if task.id %}
+            <form method="POST" action="{{ url_for('duplicar_tarefa', task_id=task.id) }}"
+                onsubmit="return confirm('Tem certeza que deseja duplicar esta tarefa?');">
+                <input type="hidden" name="next" value="{{ back_url }}">
+                <button type="submit" class="btn btn-light" title="Criar uma cópia desta tarefa">
+                    <i class="bi bi-copy" aria-hidden="true"></i> Duplicar
+                </button>
+            </form>
+            {% endif %}
+            <a href="{{ back_url }}" class="btn btn-light">
+                Voltar
+            </a>
+        </div>
     </div>
 
     {% if message %}
@@ -490,6 +501,17 @@
                             <option value="{{ value }}" {% if task and task.task_type == value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                     </select>
+                </div>
+
+                <div class="col-12" data-drive-field hidden>
+                    <label for="task_drive_url" class="form-label">Pasta do Drive <span data-drive-required>*</span></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-google" aria-hidden="true"></i></span>
+                        <input type="url" id="task_drive_url" name="drive_url" class="form-control" maxlength="1000"
+                            placeholder="https://drive.google.com/drive/folders/..." value="{{ task.drive_url or '' if task else '' }}">
+                        {% if task and task.drive_url %}<a class="btn btn-outline-secondary" href="{{ task.drive_url }}" target="_blank" rel="noopener">Abrir</a>{% endif %}
+                    </div>
+                    <div class="form-text">Pasta onde o criativo vai ficar, para qualquer pessoa da equipe achar o arquivo. Deixe o acesso liberado para a equipe.</div>
                 </div>
 
                 {% if not flow %}
@@ -767,6 +789,7 @@
 <script src="{{ url_for('static', filename='js/task_rich_text.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_drawer_embed.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_timer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_drive_field.js') }}"></script>
 
 <script>
     document.querySelectorAll("[data-estimate-group]").forEach(function (group) {

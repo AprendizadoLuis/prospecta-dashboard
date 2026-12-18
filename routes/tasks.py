@@ -87,6 +87,7 @@ from services.task_service import (
     change_task_block,
     change_task_due,
     change_task_estimate,
+    duplicate_task,
     format_hours,
     change_task_priority,
     change_not_done,
@@ -334,6 +335,7 @@ def _get_task_form_data(default_status="pending", principal=None):
         "product_id": request.form.get("product_id", "").strip() or None,
         "blocked_reason": request.form.get("blocked_reason", "").strip() or None,
         "blocked_note": request.form.get("blocked_note", "").strip() or None,
+        "drive_url": (request.form.get("drive_url") or "").strip()[:1000] or None,
     }
 
 
@@ -2085,6 +2087,27 @@ def register_task_routes(app, login_required):
             "priority": priority,
             "priority_label": TASK_PRIORITIES[priority],
         })
+
+    @app.route("/tarefas/<uuid:task_id>/duplicar", methods=["POST"])
+    @login_required
+    def duplicar_tarefa(task_id):
+        """Cópia da tarefa; abre a cópia para ajustar o título."""
+        task = get_task(task_id)
+
+        if not task or not _can_view_task(task):
+            return _back_to_list("Tarefa não encontrada.")
+
+        new_id = duplicate_task(task_id, current_user_id())
+
+        if not new_id:
+            return _back_to_list("Tarefa não encontrada.")
+
+        return redirect(url_for(
+            "editar_tarefa",
+            task_id=new_id,
+            next=_back_url(),
+            message="Tarefa duplicada. Ajuste o título e o que mais precisar.",
+        ))
 
     @app.route("/tarefas/<uuid:task_id>/estimativa", methods=["POST"])
     @login_required

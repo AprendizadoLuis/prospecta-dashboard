@@ -1732,6 +1732,38 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     /* --------------------------------------------------------
+       DUPLICAR (ícone na linha e item do menu): confirma e abre a cópia
+       -------------------------------------------------------- */
+
+    document.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-duplicate]");
+        const item = button && button.closest("[data-task-id]");
+
+        if (!item) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (!window.confirm("Tem certeza que deseja duplicar esta tarefa?")) {
+            return;
+        }
+
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = taskUrl("Duplicate", item.dataset.taskId);
+
+        const next = document.createElement("input");
+        next.type = "hidden";
+        next.name = "next";
+        next.value = window.location.pathname + window.location.search;
+        form.appendChild(next);
+
+        document.body.appendChild(form);
+        form.submit();
+    });
+
+    /* --------------------------------------------------------
        TEMPO ESTIMADO DIRETO NA LISTA
        -------------------------------------------------------- */
 

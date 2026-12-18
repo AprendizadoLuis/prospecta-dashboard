@@ -7,6 +7,7 @@ por aqui para que o histórico (task_events) e os timestamps
 (started_at, completed_at) sejam gravados sempre da mesma forma.
 """
 
+import re
 import time
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -335,10 +336,42 @@ def validate_task_data(data, planning_required=True):
     if not data.get("estimated_hours"):
         return "Informe a estimativa de horas (maior que zero)."
 
+    drive_error = validate_drive_url(data)
+    if drive_error:
+        return drive_error
+
     return (
         validate_planning(data, required=planning_required)
         or validate_block(data)
     )
+
+
+# Tipos de tarefa que pedem a pasta do Drive onde o arquivo vai ficar.
+DRIVE_REQUIRED_TYPES = ("creative",)
+
+
+def clean_drive_url(value):
+    text = (value or "").strip()
+    return text or None
+
+
+def validate_drive_url(data):
+    """Criativo: link obrigatório de uma pasta do Google Drive."""
+    url = data.get("drive_url")
+
+    if url and not re.match(r"^https?://", url, re.IGNORECASE):
+        return "O link da pasta do Drive precisa começar com https://."
+
+    if data.get("task_type") in DRIVE_REQUIRED_TYPES:
+        if not url:
+            return (
+                "Tarefa de criativo: cole o link da pasta do Google Drive "
+                "onde o criativo vai ficar."
+            )
+        if "drive.google.com" not in url.lower():
+            return "Use o link de uma pasta do Google Drive (drive.google.com)."
+
+    return None
 
 
 def validate_title(title):
@@ -807,6 +840,7 @@ _TASK_SELECT = """
         t.approver_id,
         approver.name AS approver_name,
         t.product_id,
+        t.drive_url,
         t.blocked_reason,
         t.blocked_note,
         t.blocked_at,
@@ -1008,6 +1042,7 @@ def _serialize_task(row):
         ),
         "approver_name": row["approver_name"],
         "product_id": str(row["product_id"]) if row["product_id"] else None,
+        "drive_url": row.get("drive_url"),
         "blocked_reason": row["blocked_reason"],
         "blocked_reason_label": BLOCK_REASONS.get(row["blocked_reason"], ""),
         "blocked_note": row["blocked_note"],
@@ -1461,6 +1496,7 @@ def insert_task(cur, data, actor_id):
         "product_id": data.get("product_id"),
         "board_id": data.get("board_id"),
         "planned_due_date": data.get("planned_due_date"),
+        "drive_url": data.get("drive_url"),
     }
 
     cur.execute(
@@ -1484,6 +1520,7 @@ def insert_task(cur, data, actor_id):
             requires_approval,
             approver_id,
             product_id,
+            drive_url,
             started_at,
             completed_at
         )
@@ -1506,6 +1543,7 @@ def insert_task(cur, data, actor_id):
             %(requires_approval)s,
             %(approver_id)s,
             %(product_id)s,
+            %(drive_url)s,
             CASE WHEN %(status)s::varchar = 'in_progress' THEN now() END,
             CASE WHEN %(status)s::varchar = 'completed' THEN now() END
         )
@@ -1553,6 +1591,7 @@ def update_task(task, data, actor_id):
         "product_id": data.get("product_id"),
         "blocked_reason": data.get("blocked_reason"),
         "blocked_note": data.get("blocked_note"),
+        "drive_url": data.get("drive_url"),
         "actor_id": actor_id,
     }
 
@@ -1581,6 +1620,7 @@ def update_task(task, data, actor_id):
                     requires_approval = %(requires_approval)s,
                     approver_id = %(approver_id)s,
                     product_id = %(product_id)s,
+                    drive_url = %(drive_url)s,
                     {_BLOCK_SQL},
                     {_STATUS_TIMESTAMPS_SQL},
                     updated_at = now()
@@ -1637,6 +1677,7 @@ def _update_flow_task(task, data, params, actor_id):
                     unplanned_reason = %(unplanned_reason)s,
                     unplanned_note = %(unplanned_note)s,
                     product_id = %(product_id)s,
+                    drive_url = %(drive_url)s,
                     {_BLOCK_SQL},
                     updated_at = now()
                 WHERE id = %(task_id)s
@@ -2476,3 +2517,122 @@ def _archive_completed(cur, now=None):
     )
 
     return cur.rowcount
+
+
+# ============================================================
+# DUPLICAR TAREFA
+# ============================================================
+
+def duplicate_task(task_id, actor_id):
+    """
+    Cria uma cópia da tarefa (mesmo cliente, produto, board, pessoas,
+    etapas, estimativa, descrição e subtarefas desmarcadas), em "A fazer".
+    Datas que já passaram andam para a frente em dias úteis, mantendo a
+    distância entre as etapas. Devolve o id da cópia (ou None).
+    """
+    from services import flow_service as fs
+
+    today = datetime.now(APP_TZ).date()
+
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("SELECT * FROM tasks WHERE id = %s", (str(task_id),))
+            task = cur.fetchone()
+            if not task:
+                return None
+
+            cur.execute(
+                "SELECT user_id FROM task_assignees WHERE task_id = %s",
+                (str(task_id),),
+            )
+            people = [str(row["user_id"]) for row in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT board_stage_id, responsible_id, planned_date
+                FROM task_stages ts
+                JOIN board_stages bs ON bs.id = ts.board_stage_id
+                WHERE ts.task_id = %s
+                ORDER BY bs.position
+                """,
+                (str(task_id),),
+            )
+            stages = cur.fetchall()
+
+            # Quantos dias úteis as datas andam (0 se ainda não passaram).
+            dated = [s["planned_date"] for s in stages if s["planned_date"]]
+            first = min(dated) if dated else (
+                task["due_date"].astimezone(APP_TZ).date() if task["due_date"] else None
+            )
+            shift = fs.business_days_between(first, today) if first and first < today else 0
+
+            def moved(day):
+                return fs.add_business_days(day, shift) if day and shift else day
+
+            due = task["due_date"]
+            if due is not None and shift:
+                local_due = due.astimezone(APP_TZ)
+                due = datetime.combine(
+                    moved(local_due.date()), local_due.timetz()
+                )
+
+            planned = [moved(s["planned_date"]) for s in stages if s["planned_date"]]
+
+            new_id = insert_task(
+                cur,
+                {
+                    "client_id": task["client_id"],
+                    "assigned_to": task["assigned_to"],
+                    "assignee_ids": people,
+                    "title": task["title"],
+                    "description": task["description"],
+                    "status": "pending",
+                    "priority": task["priority"],
+                    "task_type": task["task_type"],
+                    "estimated_hours": task["estimated_hours"],
+                    "due_date": due,
+                    "planning": task["planning"],
+                    "unplanned_reason": task["unplanned_reason"],
+                    "unplanned_note": task["unplanned_note"],
+                    "requires_approval": task["requires_approval"],
+                    "approver_id": task["approver_id"],
+                    "product_id": task["product_id"],
+                    "board_id": task["board_id"],
+                    "planned_due_date": planned[-1] if planned else task["planned_due_date"],
+                    "drive_url": task["drive_url"],
+                },
+                actor_id,
+            )
+
+            if stages:
+                fs.insert_plan(
+                    cur,
+                    new_id,
+                    [
+                        {
+                            "include": True,
+                            "board_stage_id": str(s["board_stage_id"]),
+                            "responsible_id": str(s["responsible_id"]) if s["responsible_id"] else None,
+                            "planned_date": moved(s["planned_date"]),
+                        }
+                        for s in stages
+                    ],
+                )
+                _, stage = fs.sync_task(cur, new_id)
+                if stage:
+                    fs._arrival_notice(
+                        cur, {"id": new_id, "created_by": actor_id}, stage, actor_id
+                    )
+
+            cur.execute(
+                """
+                INSERT INTO task_subtasks (task_id, title, client_id, position, created_by)
+                SELECT %s, title, client_id, position, %s
+                FROM task_subtasks WHERE task_id = %s
+                """,
+                (new_id, actor_id, str(task_id)),
+            )
+
+        conn.commit()
+
+    return str(new_id)

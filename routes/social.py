@@ -1,21 +1,37 @@
 """
 Módulo de Social Media (services/social_service.py e social_planning.py).
 
-  /social                                   Kanban, Calendário, Lista por
-                                            cliente, Fila de aprovação e
-                                            Grade do mês (?visao=)
+Duas abas:
+
+  /social/cronogramas                       aba Cronogramas: Kanban das
+                                            etapas, Calendário (dia de
+                                            desenvolvimento), Lista e Fila
+                                            de aprovação (?visao=)
+  /social                                   aba Conteúdos: Kanban,
+                                            Calendário, Lista por cliente e
+                                            Fila de aprovação das peças
+
+  /social/cronogramas/novo                  escolhe cliente e mês e vai
+                                            para o "Gerar mês"
+  /social/cronogramas/<id>                  tela do cronograma (posts,
+                                            feed, detalhes e histórico)
+  /social/cronogramas/<id>/mover            mudar a etapa
+  /social/cronogramas/<id>/dia              mudar o dia de desenvolvimento
+  /social/cronogramas/<id>/tarefas          criar as tarefas do playbook
+  /social/cronogramas/<id>/excluir
   /social/pecas/nova                        nova peça avulsa
   /social/pecas/<id>                        ver/editar a peça
   /social/pecas/<id>/mover                  mudar a etapa (Kanban, botões)
   /social/pecas/<id>/reprovar               reprovação interna
   /social/pecas/<id>/remarcar               arrastar no calendário
   /social/pecas/<id>/excluir
-  /social/cronogramas/<id>                  ver/editar o cronograma
-  /social/cronogramas/<id>/tarefas          criar as tarefas do playbook
-  /social/cronogramas/<id>/excluir
-  /social/configuracoes                     aprovador padrão
+  /social/configuracoes                     aprovador e prazo de aprovação
   /clientes/<id>/social                     aba Social media do cliente
   /clientes/<id>/social/gerar               "Gerar mês" (Novo cronograma)
+  /clientes/<id>/social/aprovacao           prazo de aprovação do cliente
+
+A aprovação automática (sem resposta do cliente em N dias úteis) roda
+ao abrir as telas do módulo e na rotina diária (/api/cron/...).
 """
 
 import re
@@ -34,7 +50,13 @@ VIEWS = {
     "calendario": ("Calendário", "bi-calendar3"),
     "lista": ("Lista por cliente", "bi-list-ul"),
     "aprovacao": ("Fila de aprovação", "bi-hourglass-split"),
-    "grade": ("Grade do mês", "bi-grid-3x3"),
+}
+
+CALENDAR_VIEWS = {
+    "kanban": ("Kanban", "bi-kanban"),
+    "calendario": ("Calendário", "bi-calendar3"),
+    "lista": ("Lista", "bi-list-ul"),
+    "aprovacao": ("Fila de aprovação", "bi-hourglass-split"),
 }
 
 _SAFE_NEXT = re.compile(r"^/(social|clientes/[0-9a-f-]{36}/social)([/?#].*)?$")
@@ -116,14 +138,150 @@ def _valid_user_ids(users):
     return {user["id"] for user in users}
 
 
+def _auto_approve():
+    """Aprovação automática antes de mostrar as telas (falha não derruba)."""
+    try:
+        ss.apply_auto_approvals()
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERRO APROVAÇÃO AUTOMÁTICA SOCIAL: {exc}")
+
+
+def _calendar_filters_from_request():
+    args = request.args
+    return {
+        "client_id": args.get("cliente") or "",
+        "owner_id": args.get("responsavel") or "",
+        "month": ss.parse_competence(args.get("mes")),
+        "late": args.get("atrasados") == "1",
+    }
+
+
+def _calendar_query_args(filters, **overrides):
+    args = {
+        "cliente": filters.get("client_id") or None,
+        "responsavel": filters.get("owner_id") or None,
+        "mes": filters["month"].strftime("%Y-%m") if filters.get("month") else None,
+        "atrasados": "1" if filters.get("late") else None,
+    }
+    args.update(overrides)
+    return {key: value for key, value in args.items() if value}
+
+
 def register_social_routes(app, login_required):
     @app.context_processor
     def inject_social_helpers():
         return {
             "social_statuses": ss.POST_STATUSES,
+            "social_status_colors": ss.POST_STATUS_COLORS,
+            "social_calendar_statuses": ss.CALENDAR_STATUSES,
+            "social_calendar_colors": ss.CALENDAR_STATUS_COLORS,
+            "social_milestones": ss.MILESTONES,
             "social_formats": ss.FORMATS,
             "social_format_icons": ss.FORMAT_ICONS,
         }
+
+    # ========================================================
+    # ABA CRONOGRAMAS
+    # ========================================================
+
+    @app.route("/social/cronogramas")
+    @login_required
+    def cronogramas_social():
+        _auto_approve()
+        view = request.args.get("visao") or "kanban"
+        if view not in CALENDAR_VIEWS:
+            view = "kanban"
+
+        filters = _calendar_filters_from_request()
+        users, clients = _people_and_clients()
+        today = ss.now_local().date()
+        current = ss.month_start(today)
+        base = {
+            "client_id": filters["client_id"],
+            "owner_id": filters["owner_id"],
+            "late": filters["late"],
+        }
+        context = {}
+
+        if view == "kanban":
+            # Sem mês escolhido: do mês passado em diante, para a coluna
+            # Aprovado não crescer para sempre.
+            if filters["month"]:
+                calendars = ss.list_calendars(competences=[filters["month"]], **base)
+            else:
+                calendars = ss.list_calendars(since=ss.add_months(current, -1), **base)
+            context["columns"] = ss.calendar_kanban(calendars)
+            context["calendar_total"] = len(calendars)
+
+        elif view == "calendario":
+            shown = filters["month"] or current
+            weeks = ss.month_grid(shown)
+            calendars = ss.list_calendars(
+                develop_from=weeks[0][0], develop_to=weeks[-1][-1], **base
+            )
+            by_day = {}
+            for calendar in calendars:
+                by_day.setdefault(calendar["develop_on"], []).append(calendar)
+            undated = [
+                c
+                for c in ss.list_calendars(since=ss.add_months(current, -1), **base)
+                if not c["develop_on"] and not c["approved"]
+            ]
+            context.update(
+                weeks=weeks,
+                by_day=by_day,
+                undated=undated,
+                shown_month=shown,
+                shown_month_name=ss.competence_name(shown),
+                prev_month=ss.add_months(shown, -1).strftime("%Y-%m"),
+                next_month=ss.add_months(shown, 1).strftime("%Y-%m"),
+            )
+
+        elif view == "lista":
+            competences = [filters["month"]] if filters["month"] else None
+            context["calendars"] = ss.list_calendars(competences=competences, **base)
+
+        else:
+            context["queue"] = ss.calendar_approval_queue(
+                client_id=filters["client_id"], owner_id=filters["owner_id"]
+            )
+
+        return render_template(
+            "social/calendars.html",
+            active_page="social",
+            tab="cronogramas",
+            view=view,
+            views=CALENDAR_VIEWS,
+            filters=filters,
+            query_args=lambda **o: _calendar_query_args(filters, **o),
+            users=users,
+            clients=clients,
+            month_choices=sp.first_competence_choices(),
+            can_edit=ss.can_edit(current_role()),
+            can_configure=can_manage_team(),
+            current_user_id=current_user_id(),
+            today=today,
+            message=request.args.get("message"),
+            error=request.args.get("error"),
+            **context,
+        )
+
+    @app.route("/social/cronogramas/novo")
+    @login_required
+    def novo_cronograma_social():
+        client_id = request.args.get("cliente") or ""
+        month = ss.parse_competence(request.args.get("mes"))
+        if not ss._uuid_or_none(client_id) or not get_client(client_id):
+            return redirect(
+                url_for("cronogramas_social", error="Escolha o cliente do cronograma.")
+            )
+        return redirect(
+            url_for(
+                "gerar_mes_social",
+                client_id=client_id,
+                mes=month.strftime("%Y-%m") if month else None,
+            )
+        )
 
     # ========================================================
     # VISÕES
@@ -132,6 +290,7 @@ def register_social_routes(app, login_required):
     @app.route("/social")
     @login_required
     def social():
+        _auto_approve()
         view = request.args.get("visao") or "kanban"
         if view not in VIEWS:
             view = "kanban"
@@ -141,7 +300,7 @@ def register_social_routes(app, login_required):
         service_filters = _service_filters(filters)
         context = {}
 
-        if view in ("calendario", "grade"):
+        if view == "calendario":
             shown = _shown_month(filters)
             # Semanas completas: pega também a ponta do mês vizinho.
             month_filters = {
@@ -158,31 +317,18 @@ def register_social_routes(app, login_required):
                 next_month=ss.add_months(shown, 1).strftime("%Y-%m"),
             )
 
-            if view == "calendario":
-                by_day = {}
-                for post in posts:
-                    by_day.setdefault(post["post_date"], []).append(post)
-                context.update(
-                    weeks=ss.month_grid(shown),
-                    posts_by_day=by_day,
-                    calendar_mode=request.args.get("modo") or "mes",
-                )
-                if context["calendar_mode"] == "semana":
-                    context.update(_week_context(shown, by_day))
-            else:
-                social_clients = ss.social_clients()
-                if filters["client_id"]:
-                    social_clients = [
-                        c for c in social_clients if c["id"] == filters["client_id"]
-                    ]
-                month_posts = [p for p in posts if p["competence"] == shown]
-                calendars = ss.list_calendars(competences=[shown])
-                grade_weeks, grade_rows = ss.grade(
-                    shown, month_posts, calendars, social_clients
-                )
-                context.update(grade_weeks=grade_weeks, grade_rows=grade_rows)
+            by_day = {}
+            for post in posts:
+                by_day.setdefault(post["post_date"], []).append(post)
+            context.update(
+                weeks=ss.month_grid(shown),
+                posts_by_day=by_day,
+                calendar_mode=request.args.get("modo") or "mes",
+            )
+            if context["calendar_mode"] == "semana":
+                context.update(_week_context(shown, by_day))
         elif view == "aprovacao":
-            context["queue"] = ss.approval_queue(service_filters)
+            context["queue"] = ss.post_approval_queue(service_filters)
         else:
             posts = ss.list_posts(service_filters)
             if view == "kanban":
@@ -194,6 +340,7 @@ def register_social_routes(app, login_required):
         return render_template(
             "social/index.html",
             active_page="social",
+            tab="conteudos",
             view=view,
             views=VIEWS,
             filters=filters,
@@ -286,6 +433,8 @@ def register_social_routes(app, login_required):
     @app.route("/social/pecas/<uuid:post_id>", methods=["GET", "POST"])
     @login_required
     def peca_social(post_id):
+        if request.method == "GET":
+            _auto_approve()
         post = ss.get_post(post_id)
         if not post:
             return redirect(url_for("social", error="Peça não encontrada."))
@@ -311,6 +460,13 @@ def register_social_routes(app, login_required):
                     )
 
         events = ss.list_events(post_id=post["id"])
+        siblings = (
+            ss.list_posts({"calendar_id": post["calendar_id"]})
+            if post["calendar_id"]
+            else []
+        )
+        ids = [p["id"] for p in siblings]
+        index = ids.index(post["id"]) if post["id"] in ids else -1
 
         return render_template(
             "social/post_form.html",
@@ -326,12 +482,21 @@ def register_social_routes(app, login_required):
             can_edit=can_edit,
             can_review=ss.can_decide_review(post, current_user_id(), current_role()),
             next_status=ss.next_status(post),
+            arrow_status=ss.arrow_status(post),
             previous_status=ss.previous_status(post),
             events=events,
             rounds=post["rounds"],
             days_with_client=ss.days_with_client(events),
             tasks=sp.linked_tasks(post_id=post["id"]),
-            next_url=_next_url(url_for("social")),
+            next_url=_next_url(
+                url_for("cronograma_social", calendar_id=post["calendar_id"])
+                if post["calendar_id"]
+                else url_for("social")
+            ),
+            position=index + 1 if index >= 0 else None,
+            sibling_total=len(siblings),
+            previous_post=siblings[index - 1] if index > 0 else None,
+            next_post=siblings[index + 1] if 0 <= index < len(siblings) - 1 else None,
         )
 
     def _move_response(post, result, error, fallback):
@@ -372,7 +537,7 @@ def register_social_routes(app, login_required):
 
         target = request.form.get("status")
         if target == "__next__":
-            target = ss.next_status(post)
+            target = ss.arrow_status(post)
         elif target == "__previous__":
             target = ss.previous_status(post)
 
@@ -440,40 +605,110 @@ def register_social_routes(app, login_required):
     @app.route("/social/cronogramas/<uuid:calendar_id>", methods=["GET", "POST"])
     @login_required
     def cronograma_social(calendar_id):
+        if request.method == "GET":
+            _auto_approve()
         calendar = ss.get_calendar(calendar_id)
         if not calendar:
-            return redirect(url_for("social", error="Cronograma não encontrado."))
+            return redirect(
+                url_for("cronogramas_social", error="Cronograma não encontrado.")
+            )
 
+        users = list_active_users()
         error = None
         if request.method == "POST":
-            error = ss.update_calendar(
-                calendar, request.form, current_user_id(), current_role()
-            )
+            data, error = ss.parse_calendar_form(request.form, _valid_user_ids(users))
+            if not error:
+                error = ss.update_calendar(
+                    calendar, data, current_user_id(), current_role()
+                )
             if not error:
                 return redirect(
-                    _with(
-                        _next_url(
-                            url_for("cronograma_social", calendar_id=calendar_id)
-                        ),
+                    url_for(
+                        "cronograma_social",
+                        calendar_id=calendar_id,
                         message="Cronograma salvo.",
+                        aba="detalhes",
                     )
                 )
 
         posts = ss.list_posts({"calendar_id": calendar["id"]})
+        previous, following = ss.calendar_neighbors(calendar)
+        approver_id = sp.get_default_approver_id()
 
         return render_template(
             "social/calendar.html",
             active_page="social",
             calendar=calendar,
             posts=posts,
+            feed=sorted(posts, key=lambda p: p["post_at"], reverse=True),
+            progress=ss.progress_from_posts(posts),
             events=ss.list_events(calendar_id=calendar["id"]),
             tasks=sp.linked_tasks(calendar_id=calendar["id"]),
-            calendar_statuses=ss.CALENDAR_STATUSES,
+            users=users,
+            previous_calendar=previous,
+            next_calendar=following,
             can_edit=ss.can_edit(current_role()),
+            can_review=ss.can_decide_calendar_review(
+                current_user_id(), current_role(), approver_id
+            ),
+            side_tab=request.args.get("aba") or "historico",
             error=error or request.args.get("error"),
             message=request.args.get("message"),
-            next_url=_next_url(""),
+            here=request.path,
         )
+
+    @app.route("/social/cronogramas/<uuid:calendar_id>/mover", methods=["POST"])
+    @login_required
+    def mover_cronograma_social(calendar_id):
+        calendar = ss.get_calendar(calendar_id)
+        fallback = _next_url(url_for("cronograma_social", calendar_id=calendar_id))
+        if not calendar:
+            error, result = "Cronograma não encontrado.", None
+        else:
+            target = request.form.get("status")
+            if target == "__next__":
+                target = calendar["next_status"]
+            result, error = ss.move_calendar(
+                calendar,
+                target,
+                current_user_id(),
+                current_role(),
+                comment=request.form.get("comment"),
+            )
+
+        if _wants_json():
+            if error:
+                return jsonify({"ok": False, "error": error}), 400
+            return jsonify(
+                {
+                    "ok": True,
+                    "status": result["status"],
+                    "status_label": ss.CALENDAR_STATUSES[result["status"]],
+                }
+            )
+        if error:
+            return redirect(_with(fallback, error=error))
+        return redirect(
+            _with(
+                fallback,
+                message="Etapa do cronograma: "
+                + ss.CALENDAR_STATUSES[result["status"]]
+                + ".",
+            )
+        )
+
+    @app.route("/social/cronogramas/<uuid:calendar_id>/dia", methods=["POST"])
+    @login_required
+    def dia_cronograma_social(calendar_id):
+        calendar = ss.get_calendar(calendar_id)
+        day = ss.parse_date(request.form.get("date"))
+        if not calendar or not day:
+            return jsonify({"ok": False, "error": "Data inválida."}), 400
+
+        error = ss.set_develop_on(calendar, day, current_user_id(), current_role())
+        if error:
+            return jsonify({"ok": False, "error": error}), 403
+        return jsonify({"ok": True, "date": day.isoformat()})
 
     @app.route("/social/cronogramas/<uuid:calendar_id>/tarefas", methods=["POST"])
     @login_required
@@ -506,7 +741,7 @@ def register_social_routes(app, login_required):
         if not calendar or not can_manage_team():
             return redirect(
                 url_for(
-                    "social",
+                    "cronogramas_social",
                     error="Só admin, coordenador ou supervisor excluem cronogramas.",
                 )
             )
@@ -534,6 +769,7 @@ def register_social_routes(app, login_required):
         if not client:
             return redirect(url_for("clientes", message="Cliente não encontrado."))
 
+        _auto_approve()
         panel = ss.client_panel(str(client_id))
         calendars = ss.list_calendars(client_id=str(client_id))
 
@@ -544,10 +780,31 @@ def register_social_routes(app, login_required):
             client_tab="social",
             panel=panel,
             calendars=calendars,
+            approval_days=ss.get_client_approval_days(client_id),
+            default_approval_days=ss.get_default_approval_days(),
+            can_configure=can_manage_team(),
             can_edit=ss.can_edit(current_role()),
             message=request.args.get("message"),
             error=request.args.get("error"),
         )
+
+    @app.route("/clientes/<uuid:client_id>/social/aprovacao", methods=["POST"])
+    @login_required
+    def aprovacao_cliente_social(client_id):
+        back = url_for("cliente_social", client_id=client_id)
+        if not can_manage_team():
+            return redirect(
+                _with(
+                    back,
+                    error="Só admin, coordenador ou supervisor mudam o prazo.",
+                )
+            )
+        error = ss.save_client_approval_days(
+            client_id, request.form.get("approval_days"), current_user_id()
+        )
+        if error:
+            return redirect(_with(back, error=error))
+        return redirect(_with(back, message="Prazo de aprovação automática salvo."))
 
     @app.route("/clientes/<uuid:client_id>/social/gerar", methods=["GET", "POST"])
     @login_required
@@ -609,6 +866,7 @@ def register_social_routes(app, login_required):
             competence=competence.strftime("%Y-%m"),
             existing=[m.strftime("%Y-%m") for m in existing],
             weekday_names=ss.WEEKDAY_NAMES,
+            develop_on=sp.playbook_dues(competence)["planning"].isoformat(),
             form=form,
             error=error,
         )
@@ -630,20 +888,27 @@ def register_social_routes(app, login_required):
 
         users = list_active_users()
         message = None
+        error = None
 
         if request.method == "POST":
             approver = request.form.get("approver_id") or None
             if approver and approver not in _valid_user_ids(users):
                 approver = None
             sp.save_default_approver_id(approver, current_user_id())
-            message = "Configurações salvas."
+            error = ss.save_default_approval_days(
+                request.form.get("approval_days"), current_user_id()
+            )
+            message = None if error else "Configurações salvas."
 
         return render_template(
             "social/settings.html",
             active_page="social",
             users=users,
             approver_id=sp.get_default_approver_id(),
+            approval_days=ss.get_default_approval_days(),
+            max_approval_days=ss.MAX_APPROVAL_DAYS,
             message=message,
+            error=error,
         )
 
 

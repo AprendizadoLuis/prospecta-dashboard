@@ -234,6 +234,11 @@ def parse_generate_form(form, valid_user_ids):
     except ValueError:
         return None, "Horário inválido."
 
+    develop_raw = (form.get("develop_on") or "").strip()
+    develop_on = ss.parse_date(develop_raw)
+    if develop_raw and not develop_on:
+        return None, "Dia de desenvolvimento inválido."
+
     people = {}
     for field in ("owner_id", "designer_id", "editor_id", "approver_id"):
         value = (form.get(field) or "").strip() or None
@@ -254,6 +259,7 @@ def parse_generate_form(form, valid_user_ids):
         "hashtags": ss.clean_text(form.get("hashtags"), 2000),
         "drive_folder_url": ss.clean_url(form.get("drive_folder_url")),
         "editorial_line_url": ss.clean_url(form.get("editorial_line_url")),
+        "develop_on": develop_on,
         **people,
     }, None
 
@@ -447,21 +453,35 @@ def generate_month(client_id, params, actor_id):
             if error:
                 return None, None, error
 
+            develop_on = params.get("develop_on") or playbook_dues(competence)[
+                "planning"
+            ]
             cur.execute(
                 """
                 INSERT INTO social_calendars
-                    (client_id, competence, status, editorial_line_url, created_by)
-                VALUES (%s, %s, 'draft', %s, %s)
+                    (client_id, competence, status, editorial_line_url,
+                     owner_id, develop_on, created_by)
+                VALUES (%s, %s, 'to_develop', %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
                     str(client_id),
                     competence,
                     params.get("editorial_line_url"),
+                    params.get("owner_id"),
+                    develop_on,
                     actor_id,
                 ),
             )
             calendar_id = str(cur.fetchone()["id"])
+            ss._insert_event(
+                cur,
+                actor_id,
+                "created",
+                "Gerar mês",
+                calendar_id=calendar_id,
+                to_value="to_develop",
+            )
 
             # Peças avulsas que já existiam no mês passam a ser do cronograma.
             start = datetime.combine(competence, time.min, APP_TZ)
@@ -488,6 +508,7 @@ def generate_month(client_id, params, actor_id):
                         "status": "pauta",
                     },
                     actor_id,
+                    comment="Gerar mês",
                 )
                 number += 1
 
@@ -802,6 +823,16 @@ def on_task_completed(conn, task_id, actor_id):
             """,
             (row["post_id"],),
         )
+        if cur.rowcount:
+            ss._insert_event(
+                cur,
+                actor_id,
+                "status_changed",
+                "Tarefas de design/edição concluídas.",
+                post_id=str(row["post_id"]),
+                from_value="design",
+                to_value="internal_review",
+            )
         return True
 
 

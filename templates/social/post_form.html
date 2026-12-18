@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import format_icon, status_pill, post_alerts %}
+{% from "social/_macros.html" import format_icon, status_pill, post_alerts, stage_button, milestone_dots, event_item with context %}
 
 {% block title %}{{ "Nova peça" if is_new else post.code }} | Social media{% endblock %}
 
@@ -32,7 +32,7 @@
 
     <div class="tasks-header">
         <div>
-            <a href="{{ next_url }}" class="sm-back"><i class="bi bi-arrow-left"></i> Social media</a>
+            <a href="{{ next_url }}" class="sm-back"><i class="bi bi-arrow-left"></i> {% if not is_new and post.calendar_id %}Cronograma {{ post.competence_label }}{% else %}Social media{% endif %}</a>
             <span class="page-eyebrow d-block">PEÇA</span>
             <h1>{% if is_new %}Nova peça{% else %}{{ format_icon(post) }} {{ post.code }}{% endif %}</h1>
             {% if not is_new %}
@@ -40,10 +40,29 @@
                 {{ post.client_name }} · {{ post.format_label }} · {{ post.post_at.strftime('%d/%m/%Y às %H:%M') }}
                 {% if post.calendar_id %}· <a href="{{ url_for('cronograma_social', calendar_id=post.calendar_id) }}">cronograma {{ post.competence_label }}</a> {% if post.calendar_status_label %}({{ post.calendar_status_label|lower }}){% endif %}{% endif %}
             </p>
+            <div class="sm-header-status">{{ milestone_dots(post) }} {{ post_alerts(post) }}</div>
             {% endif %}
         </div>
         {% if not is_new %}
-        <div class="sm-header-status">{{ status_pill(post.status, post.status_label) }} {{ post_alerts(post) }}</div>
+        <div class="sm-header-status">
+            {% if position %}
+            <nav class="sm-pack-nav" aria-label="Posts do cronograma">
+                {% if previous_post %}<a class="sm-icon-btn" href="{{ url_for('peca_social', post_id=previous_post.id, next=next_url) }}" title="{{ previous_post.code }}"><i class="bi bi-chevron-left"></i></a>{% else %}<span class="sm-icon-btn is-disabled"><i class="bi bi-chevron-left"></i></span>{% endif %}
+                <span class="sm-pack-count">{{ position }} / {{ sibling_total }}</span>
+                {% if next_post %}<a class="sm-icon-btn" href="{{ url_for('peca_social', post_id=next_post.id, next=next_url) }}" title="{{ next_post.code }}"><i class="bi bi-chevron-right"></i></a>{% else %}<span class="sm-icon-btn is-disabled"><i class="bi bi-chevron-right"></i></span>{% endif %}
+            </nav>
+            {% endif %}
+            {{ stage_button(
+                url_for('mover_peca_social', post_id=post.id),
+                post.status, post.status_label, post.status_color,
+                social_statuses, social_status_colors,
+                arrow_to=arrow_status,
+                arrow_label=social_statuses.get(arrow_status, ''),
+                needs_comment=('adjustments',),
+                next_url=url_for('peca_social', post_id=post.id, next=next_url),
+                disabled=not can_edit,
+            ) }}
+        </div>
         {% endif %}
     </div>
 
@@ -121,6 +140,10 @@
             <div class="sm-field">
                 <label for="f-caption" class="form-label">Legenda final</label>
                 <textarea id="f-caption" name="caption" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.caption or '' }}</textarea>
+                <label class="form-check sm-ready-check">
+                    <input class="form-check-input" type="checkbox" name="caption_ready" value="1" {% if post.caption_ready %}checked{% endif %} {% if not can_edit %}disabled{% endif %}>
+                    <span class="form-check-label"><strong>Legenda pronta</strong> <small class="text-muted">(conta na barra de progresso do cronograma)</small></span>
+                </label>
             </div>
             <div class="sm-grid">
                 <div class="sm-field">
@@ -139,7 +162,12 @@
         </section>
 
         <section class="sm-panel">
-            <h2>Links</h2>
+            <h2>Arte, programação e links</h2>
+            <p class="sm-hint">A arte conta como pronta quando o link do arquivo é preenchido, mesmo que ainda esteja em ajuste. Link direto de imagem (.jpg, .png, .webp) vira a capa no feed do cronograma.</p>
+            <label class="form-check sm-ready-check">
+                <input class="form-check-input" type="checkbox" name="scheduled" value="1" {% if post.scheduled %}checked{% endif %} {% if not can_edit %}disabled{% endif %}>
+                <span class="form-check-label"><strong>Programado</strong> <small class="text-muted">(post agendado na plataforma)</small></span>
+            </label>
             <div class="sm-grid">
                 {% for name, label in [("file_url", "Arquivo / criativo final (Drive, Canva, Figma)"), ("edit_card_url", "Card de edição de vídeo (Trello)"), ("published_url", "Post publicado")] %}
                 <div class="sm-field">
@@ -234,43 +262,29 @@
                     <button class="btn btn-primary w-100"><i class="bi bi-megaphone"></i> Marcar como publicado</button>
                 </form>
 
-            {% elif next_status %}
+            {% elif post.status == "adjustments" %}
                 <form method="POST" action="{{ move }}">
-                    <input type="hidden" name="status" value="{{ next_status }}">
-                    <button class="btn btn-primary w-100">
-                        {% if post.status == "adjustments" %}<i class="bi bi-send"></i> Ajuste enviado ao cliente
-                        {% else %}Avançar para {{ social_statuses[next_status] }} <i class="bi bi-arrow-right"></i>{% endif %}
-                    </button>
+                    <input type="hidden" name="status" value="client">
+                    <button class="btn btn-primary w-100"><i class="bi bi-send"></i> Ajuste enviado ao cliente</button>
                 </form>
             {% endif %}
-
-            {% if previous_status and post.status not in ("client", "internal_review") %}
-            <form method="POST" action="{{ move }}" class="mt-2">
-                <input type="hidden" name="status" value="{{ previous_status }}">
-                <button class="btn btn-sm btn-link w-100"><i class="bi bi-arrow-left"></i> Voltar para {{ social_statuses[previous_status] }}</button>
-            </form>
+            {% if post.auto_approve_at %}
+            <p class="sm-warning mt-2"><i class="bi bi-hourglass-split"></i> Sem resposta, a peça é aprovada automaticamente em {{ post.auto_approve_at.strftime('%d/%m às %H:%M') }}.</p>
             {% endif %}
+            <p class="sm-hint">Para outras etapas, use o botão de etapa no topo: o nome abre a lista, a seta avança.</p>
             {% endif %}
         </section>
 
-        <section class="sm-panel">
-            <h2>Aprovação com o cliente</h2>
+        <section class="sm-panel" id="historico">
+            <h2>Histórico</h2>
             <div class="sm-counters">
                 <div><strong>{{ rounds }}</strong><span>rodada(s) de ajuste</span></div>
                 <div><strong>{{ days_with_client|string|replace('.', ',') }}</strong><span>dias com o cliente</span></div>
             </div>
             {% if events %}
-            <ul class="sm-events">
-                {% for event in events %}
-                <li class="sm-event sm-event-{{ event.kind }}">
-                    <div><strong>{{ event.label }}</strong> <small>rodada {{ event.round }}</small></div>
-                    <div class="sm-event-meta">{{ event.created_at.strftime('%d/%m/%Y %H:%M') }}{% if event.created_by_name %} · {{ event.created_by_name }}{% endif %}</div>
-                    {% if event.comment %}<p>{{ event.comment }}</p>{% endif %}
-                </li>
-                {% endfor %}
-            </ul>
+            <ul class="sm-events">{% for event in events %}{{ event_item(event) }}{% endfor %}</ul>
             {% else %}
-            <p class="sm-hint">Nenhum envio ainda.</p>
+            <p class="sm-hint">Nada registrado ainda.</p>
             {% endif %}
         </section>
 

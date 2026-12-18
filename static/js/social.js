@@ -1,7 +1,9 @@
 /* ============================================================
    SOCIAL MEDIA
-   Kanban das peças (arrastar muda a etapa), calendário (arrastar
-   remarca o dia) e pequenos ajustes dos formulários.
+   Kanban das peças e dos cronogramas (arrastar muda a etapa),
+   calendários (arrastar remarca o dia da peça ou o dia de
+   desenvolvimento do cronograma), abas do painel do cronograma e
+   pequenos ajustes dos formulários.
    ============================================================ */
 
 (function () {
@@ -65,7 +67,97 @@
         });
     }
 
-    /* ---------- Kanban ---------- */
+    /* ---------- Kanban de cronogramas ---------- */
+
+    function setupCalendarKanban(board) {
+        let dragged = null;
+
+        board.addEventListener("dragstart", (event) => {
+            const card = event.target.closest(".sm-card[draggable=true]");
+            if (!card) return;
+            dragged = card;
+            card.classList.add("is-dragging");
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", card.dataset.calendarId);
+        });
+
+        board.addEventListener("dragend", () => {
+            if (dragged) dragged.classList.remove("is-dragging");
+            board.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+            dragged = null;
+        });
+
+        board.addEventListener("dragover", (event) => {
+            const column = event.target.closest("[data-column-status]");
+            if (!column || !dragged) return;
+            event.preventDefault();
+            board.querySelectorAll(".is-drop-target").forEach((el) => {
+                if (el !== column) el.classList.remove("is-drop-target");
+            });
+            column.classList.add("is-drop-target");
+        });
+
+        board.addEventListener("drop", async (event) => {
+            const column = event.target.closest("[data-column-status]");
+            if (!column || !dragged) return;
+            event.preventDefault();
+            column.classList.remove("is-drop-target");
+
+            const card = dragged;
+            const from = card.dataset.calendarStatus;
+            const to = column.dataset.columnStatus;
+            if (from === to) return;
+
+            if (to !== "to_develop" && card.dataset.hasOwner !== "1") {
+                showError("Defina o responsável pelo cronograma (Detalhes) antes de tirá-lo de \"Falta desenvolver\".");
+                return;
+            }
+            if (from === "client" && to !== "adjusting" && to !== "approved") {
+                showError("De \"Em aprovação pelo cliente\" o cronograma só vai para \"Em ajuste\" ou \"Aprovado\".");
+                return;
+            }
+            if (to === "adjusting" && from !== "client") {
+                showError("Só cronogramas que estão com o cliente vão para \"Em ajuste\".");
+                return;
+            }
+
+            const data = { status: to };
+
+            if (to === "adjusting") {
+                const answer = await askDetails({
+                    title: "Cliente pediu ajuste",
+                    hint: "O que o cliente pediu? Fica registrado no histórico do cronograma.",
+                    comment: true,
+                    required: true,
+                });
+                if (!answer) return;
+                data.comment = answer.comment;
+            } else if (from === "internal_review" && to === "developing") {
+                const answer = await askDetails({
+                    title: "Devolver para Em desenvolvimento",
+                    hint: "O que precisa mudar? (opcional) Fica registrado no histórico.",
+                    comment: true,
+                });
+                if (!answer) return;
+                data.comment = answer.comment;
+            }
+
+            try {
+                const result = await post(`/social/cronogramas/${card.dataset.calendarId}/mover`, data);
+                column.querySelector("[data-column-cards]").appendChild(card);
+                card.dataset.calendarStatus = result.status;
+                const color = column.style.getPropertyValue("--stage");
+                if (color) card.style.setProperty("--stage", color);
+                updateCounts(board);
+                const name = card.querySelector(".sm-card-client").textContent;
+                showInfo(`${name}: ${result.status_label}.`);
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+    }
+
+    /* ---------- Kanban das peças ---------- */
 
     function setupKanban(board) {
         let dragged = null;
@@ -184,7 +276,25 @@
 
     /* ---------- Calendário ---------- */
 
+    function updateDayCounts(grid) {
+        grid.querySelectorAll("[data-day]").forEach((day) => {
+            const head = day.querySelector(".sm-day-head");
+            if (!head) return;
+            const count = day.querySelectorAll(".sm-chip").length;
+            let badge = head.querySelector(".sm-day-count");
+            if (!count) { if (badge) badge.remove(); return; }
+            if (!badge) {
+                badge = document.createElement("span");
+                badge.className = "sm-day-count";
+                badge.title = "Cronogramas para desenvolver";
+                head.appendChild(badge);
+            }
+            badge.textContent = count;
+        });
+    }
+
     function setupCalendar(grid) {
+        const isCalendar = grid.dataset.kind === "calendar";
         let dragged = null;
 
         grid.addEventListener("dragstart", (event) => {
@@ -193,7 +303,7 @@
             dragged = chip;
             chip.classList.add("is-dragging");
             event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", chip.dataset.postId);
+            event.dataTransfer.setData("text/plain", chip.dataset.postId || chip.dataset.calendarId);
         });
 
         grid.addEventListener("dragend", () => {
@@ -220,11 +330,18 @@
             const chip = dragged;
             if (chip.parentElement === day) return;
 
+            const [y, m, d] = day.dataset.day.split("-");
             try {
-                const result = await post(`/social/pecas/${chip.dataset.postId}/remarcar`, { date: day.dataset.day });
-                day.appendChild(chip);
-                const [y, m, d] = day.dataset.day.split("-");
-                showInfo(`${result.code} remarcada para ${d}/${m}/${y}.`);
+                if (isCalendar) {
+                    await post(`/social/cronogramas/${chip.dataset.calendarId}/dia`, { date: day.dataset.day });
+                    day.appendChild(chip);
+                    updateDayCounts(grid);
+                    showInfo(`Dia de desenvolvimento: ${d}/${m}/${y}.`);
+                } else {
+                    const result = await post(`/social/pecas/${chip.dataset.postId}/remarcar`, { date: day.dataset.day });
+                    day.appendChild(chip);
+                    showInfo(`${result.code} remarcada para ${d}/${m}/${y}.`);
+                }
             } catch (error) {
                 showError(error.message);
             }
@@ -263,9 +380,38 @@
         sync();
     }
 
+    /* ---------- Painel lateral do cronograma ---------- */
+
+    function setupSideTabs() {
+        document.querySelectorAll("[data-side-tabs]").forEach((box) => {
+            box.addEventListener("click", (event) => {
+                const tab = event.target.closest("[data-tab]");
+                if (!tab) return;
+                box.querySelectorAll("[data-tab]").forEach((el) => {
+                    const active = el === tab;
+                    el.classList.toggle("active", active);
+                    el.setAttribute("aria-selected", active ? "true" : "false");
+                });
+                box.querySelectorAll("[data-pane]").forEach((pane) => {
+                    pane.hidden = pane.dataset.pane !== tab.dataset.tab;
+                });
+            });
+        });
+    }
+
+    /* Menus (botão de etapa, Novo cronograma): fecha ao clicar fora. */
+    function setupMenus() {
+        document.addEventListener("click", (event) => {
+            document.querySelectorAll("details.sm-stage-menu[open], details.sm-popover[open]").forEach((menu) => {
+                if (!menu.contains(event.target)) menu.removeAttribute("open");
+            });
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
-        if (board) setupKanban(board);
+        if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
+        else if (board) setupKanban(board);
 
         const grid = document.querySelector("[data-sm-calendar]");
         const page = document.querySelector("[data-social-page]");
@@ -273,5 +419,7 @@
 
         setupFormatToggle();
         setupGenerateForm();
+        setupSideTabs();
+        setupMenus();
     });
 })();

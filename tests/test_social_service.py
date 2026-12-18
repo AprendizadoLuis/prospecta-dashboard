@@ -170,3 +170,157 @@ def test_generate_form():
     form.setlist("weekdays", ["2"])
     form["owner_id"] = BIA
     assert sp.parse_generate_form(form, {ANA})[1] == "Pessoa inválida."
+
+
+# ------------------------------------------------------------
+# Cronogramas: dias úteis, aprovação automática, progresso, etapas
+# ------------------------------------------------------------
+
+
+def test_easter_and_holidays():
+    assert ss.easter(2026) == date(2026, 4, 5)
+    assert ss.easter(2027) == date(2027, 3, 28)
+    days = ss.holidays(2027)
+    assert date(2027, 2, 8) in days and date(2027, 2, 9) in days  # Carnaval
+    assert date(2027, 3, 26) in days  # Sexta-feira Santa
+    assert date(2027, 5, 27) in days  # Corpus Christi
+    assert date(2027, 12, 25) in days
+    assert not ss.is_business_day(date(2026, 12, 19))  # sábado
+    assert ss.is_business_day(date(2026, 12, 18))
+
+
+def test_business_days_skip_weekends_and_holidays():
+    friday = datetime(2026, 12, 18, 15, 0, tzinfo=APP_TZ)
+    # Sexta 15h + 2 dias úteis = terça 15h.
+    tuesday = datetime(2026, 12, 22, 15, 0, tzinfo=APP_TZ)
+    assert ss.add_business_days(friday, 2) == tuesday
+    # Quarta 23/12 + 2: quinta 24, (25 é Natal), segunda 28.
+    wednesday = datetime(2026, 12, 23, 10, 0, tzinfo=APP_TZ)
+    monday = datetime(2026, 12, 28, 10, 0, tzinfo=APP_TZ)
+    assert ss.add_business_days(wednesday, 2) == monday
+    # Enviado no sábado: conta a partir de segunda.
+    saturday = datetime(2026, 12, 19, 9, 0, tzinfo=APP_TZ)
+    next_monday = datetime(2026, 12, 21, 9, 0, tzinfo=APP_TZ)
+    assert ss.add_business_days(saturday, 1) == next_monday
+    assert ss.approval_deadline(None, 2) is None
+
+
+def milestone_post(**overrides):
+    data = {
+        "status": "pauta",
+        "file_url": None,
+        "caption_ready": False,
+        "scheduled": False,
+    }
+    data.update(overrides)
+    return data
+
+
+def test_one_published_post_of_eight_is_12_5_percent():
+    posts = [milestone_post(status="published")] + [milestone_post()] * 7
+    progress = ss.progress_from_posts(posts)
+    assert progress["percent"] == 12.5
+    assert [m["done"] for m in progress["milestones"]] == [1, 1, 1, 1, 1]
+
+
+def test_each_milestone_is_a_fifth_split_by_posts():
+    # Arte anexada conta mesmo em ajuste; legenda conta pela caixinha.
+    posts = [
+        milestone_post(status="adjustments", file_url="https://x/a.png"),
+        milestone_post(caption_ready=True),
+        milestone_post(),
+        milestone_post(),
+    ]
+    progress = ss.progress_from_posts(posts)
+    # arte 1/4, legenda 1/4, enviado 1/4 (em ajuste já foi enviado).
+    assert progress["percent"] == 15.0
+    assert ss.progress_from_counts(0, {})["percent"] == 0
+    marks = ss.post_milestones(milestone_post(status="approved", scheduled=True))
+    assert marks == {
+        "art": False,
+        "caption": False,
+        "sent": True,
+        "scheduled": True,
+        "published": False,
+    }
+
+
+def test_cover_url_only_for_images():
+    image = "https://cdn.x.com/a/capa.JPG?w=200"
+    assert ss.cover_url(image) == image
+    assert ss.cover_url("https://drive.google.com/file/d/123/view") is None
+    assert ss.cover_url(None) is None
+
+
+def test_calendar_arrow_and_lateness():
+    assert ss.next_calendar_status("to_develop") == "developing"
+    assert ss.next_calendar_status("internal_review") == "client"
+    assert ss.next_calendar_status("client") == "approved"
+    assert ss.next_calendar_status("adjusting") == "client"
+    assert ss.next_calendar_status("approved") is None
+
+    today = date(2026, 12, 18)
+    january = date(2027, 1, 1)
+    assert ss.calendar_is_late("developing", january, date(2026, 12, 10), today)
+    assert not ss.calendar_is_late("client", january, date(2026, 12, 10), today)
+    assert ss.calendar_is_late("client", date(2026, 12, 1), None, today)
+    assert not ss.calendar_is_late("approved", date(2026, 12, 1), None, today)
+
+
+def calendar(**overrides):
+    data = {"id": "c1", "status": "to_develop", "owner_id": ANA}
+    data.update(overrides)
+    return data
+
+
+def test_calendar_move_rules():
+    check = ss.check_calendar_move
+    no_permission = check(calendar(), "developing", ANA, "user", None, None)
+    assert no_permission.startswith("Você não")
+    assert "responsável" in check(
+        calendar(owner_id=None), "developing", ANA, "social_media", None, None
+    )
+    assert check(calendar(), "developing", ANA, "social_media", None, None) is None
+    assert "Em ajuste" in check(
+        calendar(status="client"), "developing", ANA, "social_media", None, None
+    )
+    assert "o que o cliente pediu" in check(
+        calendar(status="client"), "adjusting", ANA, "social_media", None, None
+    )
+    assert "Só cronogramas" in check(
+        calendar(status="developing"), "adjusting", ANA, "social_media", "x", None
+    )
+    # Aprovação interna: só o aprovador padrão ou admin/coordenador/supervisor.
+    review = calendar(status="internal_review")
+    assert "supervisor" in check(review, "client", ANA, "social_media", None, BIA)
+    assert check(review, "client", BIA, "social_media", None, BIA) is None
+    assert check(review, "client", ANA, "admin", None, BIA) is None
+    # Devolver não precisa de aprovador.
+    assert check(review, "developing", ANA, "social_media", None, BIA) is None
+
+
+def test_post_arrow_goes_to_approval_when_with_client():
+    assert ss.arrow_status({"status": "client", "format": "static"}) == "approved"
+    assert ss.arrow_status({"status": "adjustments", "format": "static"}) == "client"
+    assert ss.arrow_status({"status": "script", "format": "static"}) == "design"
+
+
+def test_post_form_reads_ready_checkboxes():
+    form = MultiDict([
+        ("format", "static"), ("post_at", "2027-01-05T18:00"),
+        ("caption_ready", "1"),
+    ])
+    data, error = ss.parse_post_form(form, set())
+    assert error is None
+    assert data["caption_ready"] is True and data["scheduled"] is False
+
+
+def test_calendar_form():
+    form = MultiDict([("owner_id", ANA), ("develop_on", "2026-12-04")])
+    data, error = ss.parse_calendar_form(form, {ANA})
+    assert error is None
+    assert data["develop_on"] == date(2026, 12, 4) and data["owner_id"] == ANA
+    other = MultiDict([("owner_id", BIA)])
+    assert ss.parse_calendar_form(other, {ANA})[1] == "Pessoa inválida."
+    bad_day = MultiDict([("develop_on", "x")])
+    assert "inválida" in ss.parse_calendar_form(bad_day, {ANA})[1]

@@ -1857,6 +1857,17 @@ def cron_refresh_overview():
     except Exception as exc:
         print(f"ERRO CRON TAREFAS RECORRENTES: {exc}")
 
+    # E a aprovação automática do Social media (sem resposta do cliente
+    # no prazo de dias úteis).
+    social_auto_approved = None
+
+    try:
+        from services.social_service import apply_auto_approvals
+
+        social_auto_approved = apply_auto_approvals(force=True)
+    except Exception as exc:
+        print(f"ERRO CRON APROVAÇÃO AUTOMÁTICA SOCIAL: {exc}")
+
     # E os números do Google Ads. Um erro aqui não impede a Meta.
     google_ads = None
 
@@ -1873,6 +1884,7 @@ def cron_refresh_overview():
             "success": True,
             "archived_tasks": archived,
             "recurring_tasks": recurring,
+            "social_auto_approved": social_auto_approved,
             "google_ads": google_ads,
             **result
         }), 200

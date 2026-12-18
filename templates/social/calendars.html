@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% from "social/_macros.html" import module_tabs, calendar_card, calendar_pill, calendar_alerts, progress_bar, initials, auto_tag with context %}
+
+{% block title %}Cronogramas · Social media | Prospecte OS{% endblock %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/social.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set here = request.full_path.rstrip('?') %}
+
+<div class="tasks-page sm-page" data-social-page data-can-edit="{{ '1' if can_edit else '0' }}">
+
+    <div class="tasks-header">
+        <div>
+            <span class="page-eyebrow">CONTEÚDO</span>
+            <h1>Social media</h1>
+            <p>Cronogramas do mês: planejamento, aprovação e andamento de cada cliente.</p>
+        </div>
+
+        <div class="sm-header-actions">
+            {% if can_configure %}
+            <a href="{{ url_for('configuracoes_social') }}" class="btn btn-light" title="Configurações do módulo">
+                <i class="bi bi-gear"></i>
+            </a>
+            {% endif %}
+            {% if can_edit %}
+            <details class="sm-popover">
+                <summary class="btn btn-primary tasks-new-button"><i class="bi bi-calendar-plus"></i> Novo cronograma</summary>
+                <form method="GET" action="{{ url_for('novo_cronograma_social') }}" class="sm-popover-body">
+                    <div class="sm-field">
+                        <label for="n-client" class="form-label">Cliente</label>
+                        <select id="n-client" name="cliente" class="form-select" required>
+                            <option value="">Selecione</option>
+                            {% for client in clients %}
+                            <option value="{{ client.id }}" {% if filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="sm-field">
+                        <label for="n-month" class="form-label">Mês</label>
+                        <select id="n-month" name="mes" class="form-select">
+                            {% for choice in month_choices %}
+                            <option value="{{ choice.value }}" {% if loop.index == 2 %}selected{% endif %}>{{ choice.label|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button class="btn btn-primary w-100">Continuar <i class="bi bi-arrow-right"></i></button>
+                    <p class="sm-hint">Na próxima tela você define as peças, os dias de postagem, o responsável e o dia de desenvolvimento.</p>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+    </div>
+
+    {{ module_tabs(tab) }}
+
+    <nav class="tasks-tabs sm-tabs" aria-label="Visões dos cronogramas">
+        {% for key, (label, icon) in views.items() %}
+        <a href="{{ url_for('cronogramas_social', **query_args(visao=key)) }}"
+           class="tasks-tab {% if view == key %}active{% endif %}"
+           {% if view == key %}aria-current="page"{% endif %}>
+            <i class="bi {{ icon }}"></i>
+            {{ label }}
+        </a>
+        {% endfor %}
+    </nav>
+
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% elif message %}
+        <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
+    {% endif %}
+    <div class="tasks-notice" id="smInfo" role="status" hidden></div>
+    <div class="tasks-notice tasks-notice-error" id="smError" role="alert" hidden></div>
+
+    {# FILTROS #}
+    <form method="GET" action="{{ url_for('cronogramas_social') }}" class="sm-filters">
+        <input type="hidden" name="visao" value="{{ view }}">
+        {% if filters.late %}<input type="hidden" name="atrasados" value="1">{% endif %}
+
+        <select name="cliente" class="form-select form-select-sm" aria-label="Cliente" onchange="this.form.submit()">
+            <option value="">Todos os clientes</option>
+            {% for client in clients %}
+            <option value="{{ client.id }}" {% if filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="responsavel" class="form-select form-select-sm" aria-label="Responsável" onchange="this.form.submit()">
+            <option value="">Todos os responsáveis</option>
+            {% for user in users %}
+            <option value="{{ user.id }}" {% if filters.owner_id == user.id %}selected{% endif %}>{{ user.name }}</option>
+            {% endfor %}
+        </select>
+
+        {% if view != "aprovacao" %}
+        <input type="month" name="mes" class="form-control form-control-sm sm-month-input" aria-label="Mês do cronograma" value="{{ filters.month.strftime('%Y-%m') if filters.month else '' }}" onchange="this.form.submit()">
+        {% endif %}
+
+        <a href="{{ url_for('cronogramas_social', **query_args(visao=view, responsavel=None if filters.owner_id == current_user_id else current_user_id)) }}"
+           class="sm-period {% if filters.owner_id == current_user_id %}active{% endif %}"><i class="bi bi-person"></i> Só os meus</a>
+        {% if view != "aprovacao" %}
+        <a href="{{ url_for('cronogramas_social', **query_args(visao=view, atrasados=None if filters.late else '1')) }}"
+           class="sm-period {% if filters.late %}active{% endif %}"><i class="bi bi-exclamation-triangle"></i> Atrasados</a>
+        {% endif %}
+
+        {% if filters.client_id or filters.owner_id or filters.month or filters.late %}
+        <a href="{{ url_for('cronogramas_social', visao=view) }}" class="btn btn-sm btn-link">Limpar</a>
+        {% endif %}
+    </form>
+
+    {# ============================== KANBAN ============================== #}
+    {% if view == "kanban" %}
+    {% if not filters.month %}<p class="sm-hint">Cronogramas do mês passado em diante. Escolha um mês no filtro para ver outros.</p>{% endif %}
+    <div class="sm-kanban" data-sm-kanban data-kind="calendar">
+        {% for column in columns %}
+        <section class="sm-column" data-column-status="{{ column.status }}" style="--stage: {{ column.color }}">
+            <header class="sm-column-header">
+                <span><span class="sm-stage-dot"></span>{{ column.label }}</span>
+                <span class="sm-column-count" data-column-count>{{ column.calendars|length }}</span>
+            </header>
+            <div class="sm-column-cards" data-column-cards>
+                {% for calendar in column.calendars %}{{ calendar_card(calendar, here, draggable=can_edit) }}{% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+    {% if not calendar_total %}
+    <p class="sm-empty">Nenhum cronograma com estes filtros. {% if can_edit %}Use <strong>Novo cronograma</strong> para criar o mês de um cliente.{% endif %}</p>
+    {% endif %}
+    {% if can_edit %}<p class="sm-hint"><i class="bi bi-arrows-move"></i> Arraste o card para mudar a etapa. Para sair de "Falta desenvolver", o cronograma precisa de um responsável.</p>{% endif %}
+    {% endif %}
+
+    {# ============================== CALENDÁRIO ============================== #}
+    {% if view == "calendario" %}
+    <div class="sm-cal-nav">
+        <a class="btn btn-sm btn-light" href="{{ url_for('cronogramas_social', **query_args(visao='calendario', mes=prev_month)) }}" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+        <strong class="sm-cal-title">{{ shown_month_name|capitalize }}</strong>
+        <a class="btn btn-sm btn-light" href="{{ url_for('cronogramas_social', **query_args(visao='calendario', mes=next_month)) }}" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+    </div>
+    <p class="sm-hint">Cada card é um cronograma no dia marcado para desenvolvê-lo. O número no canto do dia mostra quantos há para fazer.</p>
+
+    {% set day_names = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] %}
+    <div class="sm-calendar" data-sm-calendar data-kind="calendar">
+        {% for name in day_names %}<div class="sm-cal-weekday">{{ name }}</div>{% endfor %}
+        {% for week in weeks %}
+            {% for day in week %}
+            {% set items = by_day.get(day, []) %}
+            <div class="sm-day {% if day.month != shown_month.month %}is-other{% endif %} {% if day == today %}is-today{% endif %}" data-day="{{ day.isoformat() }}">
+                <div class="sm-day-head">
+                    {{ day.day }}
+                    {% if items %}<span class="sm-day-count" title="Cronogramas para desenvolver">{{ items|length }}</span>{% endif %}
+                </div>
+                {% for calendar in items %}
+                <a class="sm-chip sm-chip-stage {% if calendar.late %}is-late{% endif %}" href="{{ url_for('cronograma_social', calendar_id=calendar.id) }}" draggable="{{ 'true' if can_edit else 'false' }}" data-calendar-id="{{ calendar.id }}" style="--stage: {{ calendar.status_color }}" title="{{ calendar.client_name }} · {{ calendar.competence_label }} · {{ calendar.status_label }}">
+                    <span class="sm-chip-code"><strong>{{ calendar.client_name }}</strong> {{ calendar.competence_label }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        {% endfor %}
+    </div>
+    {% if can_edit %}<p class="sm-hint"><i class="bi bi-arrows-move"></i> Arraste um cronograma para outro dia para mudar o dia de desenvolvimento.</p>{% endif %}
+
+    {% if undated %}
+    <section class="sm-panel sm-undated">
+        <h2>Sem dia de desenvolvimento ({{ undated|length }})</h2>
+        <ul class="sm-tasks">
+            {% for calendar in undated %}
+            <li>
+                <a href="{{ url_for('cronograma_social', calendar_id=calendar.id, aba='detalhes') }}">{{ calendar.client_name }} · {{ calendar.competence_name|capitalize }}</a>
+                <small>{{ calendar_pill(calendar) }}</small>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+    {% endif %}
+
+    {# ============================== LISTA ============================== #}
+    {% if view == "lista" %}
+    <div class="table-responsive">
+    <table class="table sm-table sm-cal-table">
+        <thead>
+            <tr><th>Mês</th><th>Cliente</th><th>Etapa</th><th>Responsável</th><th>Desenvolver em</th><th>Peças</th><th class="sm-col-progress">Andamento</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for calendar in calendars %}
+            <tr>
+                <td><a href="{{ url_for('cronograma_social', calendar_id=calendar.id) }}"><strong>{{ calendar.competence_label }}</strong></a></td>
+                <td><a href="{{ url_for('cronograma_social', calendar_id=calendar.id) }}">{{ calendar.client_name }}</a></td>
+                <td>{{ calendar_pill(calendar) }}</td>
+                <td>{{ calendar.owner_name or "—" }}</td>
+                <td>{{ calendar.develop_on.strftime('%d/%m/%Y') if calendar.develop_on else "—" }}</td>
+                <td>{{ calendar.post_count }}</td>
+                <td class="sm-col-progress">{% if calendar.approved %}{{ progress_bar(calendar.progress, compact=true) }}{% else %}<span class="text-muted">depois da aprovação</span>{% endif %}</td>
+                <td>{{ calendar_alerts(calendar) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="sm-empty">Nenhum cronograma com estes filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+
+    {# ============================== FILA DE APROVAÇÃO ============================== #}
+    {% if view == "aprovacao" %}
+    {% for group, title, hint in [("internal", "Aguardando aprovação interna", "Enviados para o supervisor aprovar antes de ir ao cliente."), ("client", "Aguardando o cliente", "Se o cliente não responder no prazo, o cronograma é aprovado automaticamente.")] %}
+    <section class="sm-queue-section">
+        <h2>{{ title }} <span class="sm-column-count">{{ queue[group]|length }}</span></h2>
+        <p class="sm-hint">{{ hint }}</p>
+        <ul class="sm-queue">
+            {% for item in queue[group] %}
+            {% set action = url_for('mover_cronograma_social', calendar_id=item.id) %}
+            <li class="sm-queue-item {% if (item.waiting_days or 0) >= 2 %}is-waiting{% endif %}">
+                <div class="sm-queue-days" title="Dias esperando">
+                    <strong>{{ item.waiting_days or 0 }}</strong>
+                    <span>{{ "dia" if item.waiting_days == 1 else "dias" }}</span>
+                </div>
+                <div class="sm-queue-main">
+                    <a class="sm-queue-title" href="{{ url_for('cronograma_social', calendar_id=item.id) }}"><i class="bi bi-calendar3"></i> {{ item.client_name }} · {{ item.competence_name|capitalize }}</a>
+                    <div class="sm-queue-meta">
+                        <span>{{ calendar_pill(item) }}</span>
+                        <span>{{ item.post_count }} peça(s)</span>
+                        {% if item.owner_name %}<span><i class="bi bi-person"></i> {{ item.owner_name }}</span>{% endif %}
+                        {% if item.auto_approve_at %}<span class="sm-badge sm-badge-warn"><i class="bi bi-hourglass-split"></i> Aprova sozinho em {{ item.auto_approve_at.strftime('%d/%m às %H:%M') }}</span>{% endif %}
+                    </div>
+                </div>
+                {% if can_edit %}
+                <div class="sm-queue-actions">
+                    {% if group == "internal" %}
+                        <form method="POST" action="{{ action }}">
+                            <input type="hidden" name="status" value="client">
+                            <input type="hidden" name="next" value="{{ here }}">
+                            <button class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> Aprovar e enviar ao cliente</button>
+                        </form>
+                        <details class="sm-inline-form">
+                            <summary class="btn btn-sm btn-light"><i class="bi bi-arrow-counterclockwise"></i> Devolver</summary>
+                            <form method="POST" action="{{ action }}">
+                                <input type="hidden" name="status" value="developing">
+                                <input type="hidden" name="next" value="{{ here }}">
+                                <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que precisa mudar?" required></textarea>
+                                <button class="btn btn-sm btn-warning">Devolver para Em desenvolvimento</button>
+                            </form>
+                        </details>
+                    {% else %}
+                        <form method="POST" action="{{ action }}">
+                            <input type="hidden" name="status" value="approved">
+                            <input type="hidden" name="next" value="{{ here }}">
+                            <button class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> Cliente aprovou</button>
+                        </form>
+                        <details class="sm-inline-form">
+                            <summary class="btn btn-sm btn-light"><i class="bi bi-chat-left-text"></i> Cliente pediu ajuste</summary>
+                            <form method="POST" action="{{ action }}">
+                                <input type="hidden" name="status" value="adjusting">
+                                <input type="hidden" name="next" value="{{ here }}">
+                                <textarea name="comment" class="form-control" rows="3" maxlength="2000" placeholder="O que o cliente pediu?" required></textarea>
+                                <button class="btn btn-sm btn-warning">Registrar ajuste</button>
+                            </form>
+                        </details>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </li>
+            {% else %}
+            <li class="sm-empty">Nada aqui agora.</li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endfor %}
+    {% endif %}
+
+</div>
+
+{# Diálogo das transições que pedem informação (ajuste). #}
+<dialog class="sm-dialog" id="smMoveDialog">
+    <form method="dialog" class="sm-dialog-form">
+        <h2 id="smMoveTitle">Mover</h2>
+        <p id="smMoveHint" class="sm-hint"></p>
+        <textarea id="smMoveComment" class="form-control" rows="3" maxlength="2000" hidden></textarea>
+        <input id="smMoveLink" class="form-control" type="url" placeholder="https://instagram.com/p/..." hidden>
+        <div class="sm-dialog-actions">
+            <button value="cancel" class="btn btn-light">Cancelar</button>
+            <button value="ok" class="btn btn-primary" id="smMoveConfirm">Confirmar</button>
+        </div>
+    </form>
+</dialog>
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/social.js') }}"></script>
+{% endblock %}

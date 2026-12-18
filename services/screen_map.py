@@ -74,14 +74,21 @@ SCREEN_TREE = [
             _screen("gestor", "Painel do gestor", "painel_gestor"),
         ]),
     ]),
-    _screen("social", "Social media", "social", [
-        _screen("kanban", "Kanban", "social"),
-        _screen("calendario", "Calendário", "social"),
-        _screen("lista", "Lista por cliente", "social"),
-        _screen("aprovacao", "Fila de aprovação", "social"),
-        _screen("grade", "Grade do mês", "social"),
-        _screen("peca", "Peça", "peca_social"),
+    _screen("social", "Social media", "cronogramas_social", [
+        _screen("cronogramas", "Cronogramas", "cronogramas_social", [
+            _screen("kanban", "Kanban", "cronogramas_social"),
+            _screen("calendario", "Calendário", "cronogramas_social"),
+            _screen("lista", "Lista", "cronogramas_social"),
+            _screen("aprovacao", "Fila de aprovação", "cronogramas_social"),
+        ]),
         _screen("cronograma", "Cronograma", "cronograma_social"),
+        _screen("conteudos", "Conteúdos", "social", [
+            _screen("kanban", "Kanban", "social"),
+            _screen("calendario", "Calendário", "social"),
+            _screen("lista", "Lista por cliente", "social"),
+            _screen("aprovacao", "Fila de aprovação", "social"),
+        ]),
+        _screen("peca", "Peça", "peca_social"),
         _screen("configuracoes", "Configurações", "configuracoes_social"),
     ]),
     _screen("relatorios", "Relatórios", "relatorios", [

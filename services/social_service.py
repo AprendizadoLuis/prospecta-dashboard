@@ -63,12 +63,36 @@ ORIGINS = {
     "both": "Ambos",
 }
 
+# Uma cor por etapa: Kanban, calendário, listas e botão de etapa.
+POST_STATUS_COLORS = {
+    "pauta": "#8a94a6",
+    "script": "#4c8bf5",
+    "recording": "#0c8599",
+    "design": "#1769e0",
+    "internal_review": "#7048e8",
+    "client": "#d99a00",
+    "adjustments": "#e8590c",
+    "approved": "#2b8a3e",
+    "published": "#0c7285",
+}
+
+# Etapas do cronograma (planejamento do mês), na ordem do Kanban.
 CALENDAR_STATUSES = {
-    "draft": "Rascunho",
-    "internal_review": "Em revisão interna",
-    "sent": "Enviado ao cliente",
-    "adjusting": "Ajustes",
+    "to_develop": "Falta desenvolver",
+    "developing": "Em desenvolvimento",
+    "internal_review": "Aguardando aprovação interna",
+    "client": "Em aprovação pelo cliente",
+    "adjusting": "Em ajuste",
     "approved": "Aprovado",
+}
+CALENDAR_STATUS_ORDER = list(CALENDAR_STATUSES)
+CALENDAR_STATUS_COLORS = {
+    "to_develop": "#8a94a6",
+    "developing": "#1769e0",
+    "internal_review": "#7048e8",
+    "client": "#d99a00",
+    "adjusting": "#e8590c",
+    "approved": "#2b8a3e",
 }
 
 EVENT_KINDS = {
@@ -78,7 +102,60 @@ EVENT_KINDS = {
     "client_approved": "Aprovado pelo cliente",
     "internal_approved": "Aprovado internamente",
     "internal_rejected": "Reprovado internamente",
+    "auto_approved": "Aprovado automaticamente",
+    "status_changed": "Etapa alterada",
+    "created": "Criado",
+    "edited": "Editado",
+    "rescheduled": "Data alterada",
+    "owner_changed": "Responsável alterado",
 }
+# Eventos que encerram um período "com o cliente".
+CLIENT_ANSWER_KINDS = ("client_requested_changes", "client_approved", "auto_approved")
+
+# Aprovação automática: sem resposta do cliente em N dias úteis.
+DEFAULT_APPROVAL_DAYS = 2
+MAX_APPROVAL_DAYS = 30
+APPROVAL_DAYS_KEY = "social_approval_days"
+
+# Marcos da barra de progresso do cronograma (pesos iguais, 20% cada,
+# divididos pelo número de peças).
+MILESTONES = {
+    "art": "Artes prontas",
+    "caption": "Legendas prontas",
+    "sent": "Enviado para aprovação",
+    "scheduled": "Programado",
+    "published": "Publicado",
+}
+SENT_STATUSES = ("client", "adjustments", "approved", "published")
+
+# Nomes dos campos da peça no histórico de edições.
+POST_FIELD_LABELS = {
+    "format": "Formato",
+    "pillar": "Pilar",
+    "origin": "Origem",
+    "title": "Título",
+    "support_text": "Texto de apoio",
+    "script": "Roteiro",
+    "caption": "Legenda",
+    "hashtags": "Hashtags",
+    "cta": "CTA",
+    "references_text": "Referências",
+    "file_url": "Arquivo / criativo",
+    "edit_card_url": "Card de edição",
+    "published_url": "Link do post publicado",
+    "script_due": "Prazo do roteiro",
+    "recording_due": "Prazo da gravação",
+    "design_due": "Prazo do design",
+    "client_due": "Prazo de envio ao cliente",
+}
+PERSON_LABELS = {
+    "owner_id": "Social media responsável",
+    "designer_id": "Designer",
+    "editor_id": "Editor de vídeo",
+    "approver_id": "Aprovador interno",
+}
+
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 
 # Prazo interno que vale em cada etapa (alerta de atraso no card).
 STAGE_DUE_FIELD = {
@@ -256,6 +333,19 @@ def next_status(post):
     return None
 
 
+def arrow_status(post):
+    """
+    Seta "avançar" do botão de etapa da peça. Com o cliente, o caminho
+    natural é a aprovação (Ajustes pede o comentário do cliente); em
+    Ajustes, é reenviar ao cliente.
+    """
+    if post["status"] == "client":
+        return "approved"
+    if post["status"] == "adjustments":
+        return "client"
+    return next_status(post)
+
+
 def previous_status(post):
     index = status_index(post["status"])
 
@@ -312,6 +402,318 @@ def _uuid_or_none(value):
     return str(value) if value and is_uuid(str(value)) else None
 
 
+def calendar_status_index(status):
+    return (
+        CALENDAR_STATUS_ORDER.index(status) if status in CALENDAR_STATUS_ORDER else -1
+    )
+
+
+# Seta "avançar" do botão de etapa. "Em ajuste" só existe depois de um
+# pedido do cliente, então quem está com o cliente avança para Aprovado.
+_NEXT_CALENDAR_STATUS = {
+    "to_develop": "developing",
+    "developing": "internal_review",
+    "internal_review": "client",
+    "client": "approved",
+    "adjusting": "client",
+}
+
+
+def next_calendar_status(status):
+    return _NEXT_CALENDAR_STATUS.get(status)
+
+
+def cover_url(url):
+    """Link que dá para mostrar como imagem (capa no feed), ou None."""
+    if not url:
+        return None
+    path = url.split("?", 1)[0].split("#", 1)[0].lower()
+    return url if path.endswith(IMAGE_EXTENSIONS) else None
+
+
+# ============================================================
+# DIAS ÚTEIS E APROVAÇÃO AUTOMÁTICA
+# ============================================================
+
+
+def easter(year):
+    """Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher)."""
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    month, day = divmod(h + m - 7 * n + 114, 31)
+    return date(year, month, day + 1)
+
+
+def holidays(year):
+    """Feriados nacionais, com Carnaval e Corpus Christi."""
+    fixed = {
+        date(year, 1, 1),
+        date(year, 4, 21),
+        date(year, 5, 1),
+        date(year, 9, 7),
+        date(year, 10, 12),
+        date(year, 11, 2),
+        date(year, 11, 15),
+        date(year, 11, 20),
+        date(year, 12, 25),
+    }
+    sunday = easter(year)
+    moving = {
+        sunday - timedelta(days=48),  # segunda de Carnaval
+        sunday - timedelta(days=47),  # terça de Carnaval
+        sunday - timedelta(days=2),  # Sexta-feira Santa
+        sunday + timedelta(days=60),  # Corpus Christi
+    }
+    return fixed | moving
+
+
+def is_business_day(day):
+    return day.weekday() < 5 and day not in holidays(day.year)
+
+
+def add_business_days(start, days):
+    """
+    O mesmo horário N dias úteis depois. Enviado no fim de semana ou num
+    feriado, conta a partir do próximo dia útil.
+    """
+    moment = start
+    counted = 0
+    while counted < days:
+        moment += timedelta(days=1)
+        if is_business_day(moment.date()):
+            counted += 1
+    return moment
+
+
+def approval_deadline(client_since, days):
+    if not client_since or not days:
+        return None
+    return add_business_days(local(client_since), days)
+
+
+def _clean_days(value):
+    try:
+        days = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return days if 1 <= days <= MAX_APPROVAL_DAYS else None
+
+
+def get_default_approval_days(cur=None):
+    def run(c):
+        c.execute("SELECT value FROM app_settings WHERE key = %s", (APPROVAL_DAYS_KEY,))
+        row = c.fetchone()
+        value = (row["value"] if isinstance(row, dict) else row[0]) if row else None
+        return _clean_days(value) or DEFAULT_APPROVAL_DAYS
+
+    if cur is not None:
+        return run(cur)
+
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as c:
+            return run(c)
+
+
+def save_default_approval_days(value, actor_id):
+    """Salva o prazo padrão; devolve o erro ou None."""
+    days = _clean_days(value)
+    if not days:
+        return f"Use de 1 a {MAX_APPROVAL_DAYS} dias úteis."
+
+    from psycopg.types.json import Jsonb
+
+    with get_db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO app_settings (key, value, updated_by)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (key) DO UPDATE SET
+                value = EXCLUDED.value,
+                updated_by = EXCLUDED.updated_by,
+                updated_at = now()
+            """,
+            (APPROVAL_DAYS_KEY, Jsonb(days), actor_id),
+        )
+        conn.commit()
+    return None
+
+
+def get_client_approval_days(client_id):
+    """Prazo próprio do cliente (None = usa o padrão)."""
+    with get_db_connection() as conn:
+        row = conn.execute(
+            "SELECT approval_days FROM social_client_settings WHERE client_id = %s",
+            (str(client_id),),
+        ).fetchone()
+    return row[0] if row else None
+
+
+def save_client_approval_days(client_id, value, actor_id):
+    """Vazio volta ao padrão. Devolve o erro ou None."""
+    days = None
+    if str(value or "").strip():
+        days = _clean_days(value)
+        if not days:
+            return f"Use de 1 a {MAX_APPROVAL_DAYS} dias úteis, ou deixe vazio."
+
+    with get_db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO social_client_settings (client_id, approval_days, updated_by)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (client_id) DO UPDATE SET
+                approval_days = EXCLUDED.approval_days,
+                updated_by = EXCLUDED.updated_by,
+                updated_at = now()
+            """,
+            (str(client_id), days, actor_id),
+        )
+        conn.commit()
+    return None
+
+
+_last_auto_check = None
+
+
+def apply_auto_approvals(now=None, force=False):
+    """
+    Aprova o que está com o cliente há mais do que o prazo (dias úteis).
+    Roda ao abrir as telas do módulo (no máximo uma vez por minuto) e na
+    rotina diária. Devolve quantos itens foram aprovados.
+    """
+    global _last_auto_check
+    now = now or now_local()
+
+    if (
+        not force
+        and _last_auto_check
+        and (now - _last_auto_check).total_seconds() < 60
+    ):
+        return 0
+    _last_auto_check = now
+
+    approved = 0
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            default_days = get_default_approval_days(cur)
+            cur.execute(
+                """
+                SELECT 'calendar' AS target, cal.id, cal.client_since,
+                       s.approval_days
+                FROM social_calendars cal
+                LEFT JOIN social_client_settings s ON s.client_id = cal.client_id
+                WHERE cal.status = 'client' AND cal.client_since IS NOT NULL
+                UNION ALL
+                SELECT 'post', p.id, p.client_since, s.approval_days
+                FROM social_posts p
+                LEFT JOIN social_client_settings s ON s.client_id = p.client_id
+                WHERE p.status = 'client' AND p.client_since IS NOT NULL
+                """
+            )
+            rows = cur.fetchall()
+
+            for row in rows:
+                days = row["approval_days"] or default_days
+                due = approval_deadline(row["client_since"], days)
+                if not due or due > now:
+                    continue
+
+                is_calendar = row["target"] == "calendar"
+                table = "social_calendars" if is_calendar else "social_posts"
+                extra = (
+                    ", approved_at = %(due)s, approved_by = NULL" if is_calendar else ""
+                )
+                cur.execute(
+                    f"""
+                    UPDATE {table}
+                    SET status = 'approved', auto_approved = TRUE,
+                        client_since = NULL, status_changed_at = %(due)s,
+                        updated_at = now(){extra}
+                    WHERE id = %(id)s AND status = 'client'
+                    """,
+                    {"id": row["id"], "due": due},
+                )
+                if not cur.rowcount:
+                    continue
+
+                target = {
+                    ("calendar_id" if is_calendar else "post_id"): str(row["id"])
+                }
+                _insert_event(
+                    cur,
+                    None,
+                    "auto_approved",
+                    f"Sem resposta do cliente em {days} dia(s) útil(eis).",
+                    from_value="client",
+                    to_value="approved",
+                    at=due,
+                    **target,
+                )
+                approved += 1
+        conn.commit()
+
+    return approved
+
+
+# ============================================================
+# PROGRESSO DO CRONOGRAMA
+# ============================================================
+
+
+def post_milestones(post):
+    """Marcos cumpridos por uma peça. Publicada conta todos."""
+    published = post["status"] == "published"
+    scheduled = bool(post.get("scheduled")) or published
+    return {
+        "art": bool(post.get("file_url")) or published,
+        "caption": bool(post.get("caption_ready")) or published,
+        "sent": scheduled or post["status"] in SENT_STATUSES,
+        "scheduled": scheduled,
+        "published": published,
+    }
+
+
+def progress_from_counts(total, counts):
+    """
+    Barra de progresso: cada marco vale 100/len(MILESTONES)% e é dividido
+    pelo número de peças. counts = {marco: peças que cumpriram}.
+    """
+    weight = 100 / len(MILESTONES)
+    milestones = []
+    percent = 0.0
+
+    for key, label in MILESTONES.items():
+        done = min(counts.get(key) or 0, total) if total else 0
+        share = weight * done / total if total else 0
+        percent += share
+        milestones.append(
+            {
+                "key": key,
+                "label": label,
+                "done": done,
+                "total": total,
+                "percent": round(100 * done / total) if total else 0,
+            }
+        )
+
+    return {"percent": round(percent, 1), "total": total, "milestones": milestones}
+
+
+def progress_from_posts(posts):
+    counts = {key: 0 for key in MILESTONES}
+    for post in posts:
+        for key, done in post_milestones(post).items():
+            counts[key] += int(done)
+    return progress_from_counts(len(posts), counts)
+
+
 # ============================================================
 # LEITURA
 # ============================================================
@@ -327,11 +729,13 @@ _POST_SELECT = """
         d.name AS designer_name,
         e.name AS editor_name,
         a.name AS approver_name,
+        cs.approval_days AS client_approval_days,
         COALESCE(ev.rounds, 0) AS rounds,
         COALESCE(ev.had_changes, FALSE) AS had_changes
     FROM social_posts p
     JOIN clients c ON c.id = p.client_id
     LEFT JOIN social_calendars cal ON cal.id = p.calendar_id
+    LEFT JOIN social_client_settings cs ON cs.client_id = p.client_id
     LEFT JOIN users o ON o.id = p.owner_id
     LEFT JOIN users d ON d.id = p.designer_id
     LEFT JOIN users e ON e.id = p.editor_id
@@ -366,7 +770,7 @@ def _client_color(client_id):
     return palette[sum(key.encode("utf-8")) % len(palette)]
 
 
-def serialize_post(row, now=None):
+def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     now = now or now_local()
     post_at = local(row["post_at"])
     status = row["status"]
@@ -380,7 +784,14 @@ def serialize_post(row, now=None):
     if status in ("client", "adjustments") and row.get("status_changed_at"):
         waiting_days = (now - local(row["status_changed_at"])).days
 
-    return {
+    approval_days = row.get("client_approval_days") or default_days
+    auto_approve_at = (
+        approval_deadline(row.get("client_since"), approval_days)
+        if status == "client"
+        else None
+    )
+
+    post = {
         "id": str(row["id"]),
         "client_id": str(row["client_id"]),
         "client_name": row.get("client_name"),
@@ -406,6 +817,7 @@ def serialize_post(row, now=None):
         "origin_label": ORIGINS.get(row["origin"], row["origin"]),
         "status": status,
         "status_label": POST_STATUSES.get(status, status),
+        "status_color": POST_STATUS_COLORS.get(status, "#8a94a6"),
         "title": row.get("title"),
         "support_text": row.get("support_text"),
         "script": row.get("script"),
@@ -436,7 +848,15 @@ def serialize_post(row, now=None):
         "had_changes": bool(row.get("had_changes")),
         "waiting_days": waiting_days,
         "status_changed_at": local(row.get("status_changed_at")),
+        "caption_ready": bool(row.get("caption_ready")),
+        "scheduled": bool(row.get("scheduled")),
+        "auto_approved": bool(row.get("auto_approved")),
+        "approval_days": approval_days,
+        "auto_approve_at": auto_approve_at,
+        "cover_url": cover_url(row.get("file_url")),
     }
+    post["milestones"] = post_milestones(post)
+    return post
 
 
 def list_posts(filters=None, today=None):
@@ -504,9 +924,10 @@ def list_posts(filters=None, today=None):
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(query, params)
             rows = cur.fetchall()
+            default_days = get_default_approval_days(cur)
 
     now = now_local()
-    return [serialize_post(row, now) for row in rows]
+    return [serialize_post(row, now, default_days) for row in rows]
 
 
 def get_post(post_id, cur=None):
@@ -518,13 +939,15 @@ def get_post(post_id, cur=None):
     if cur is not None:
         cur.execute(query, (str(post_id),))
         row = cur.fetchone()
+        default_days = get_default_approval_days(cur)
     else:
         with get_db_connection() as conn:
             with conn.cursor(row_factory=dict_row) as c:
                 c.execute(query, (str(post_id),))
                 row = c.fetchone()
+                default_days = get_default_approval_days(c)
 
-    return serialize_post(row) if row else None
+    return serialize_post(row, default_days=default_days) if row else None
 
 
 _CALENDAR_SELECT = """
@@ -532,20 +955,42 @@ _CALENDAR_SELECT = """
         cal.*,
         c.name AS client_name,
         u.name AS approved_by_name,
+        ow.name AS owner_name,
+        cs.approval_days AS client_approval_days,
         COALESCE(pc.total, 0) AS post_count,
         COALESCE(pc.approved, 0) AS post_approved,
         COALESCE(pc.published, 0) AS post_published,
+        COALESCE(pc.m_art, 0) AS m_art,
+        COALESCE(pc.m_caption, 0) AS m_caption,
+        COALESCE(pc.m_sent, 0) AS m_sent,
+        COALESCE(pc.m_scheduled, 0) AS m_scheduled,
         last_sent.created_at AS last_sent_at
     FROM social_calendars cal
     JOIN clients c ON c.id = cal.client_id
     LEFT JOIN users u ON u.id = cal.approved_by
+    LEFT JOIN users ow ON ow.id = cal.owner_id
+    LEFT JOIN social_client_settings cs ON cs.client_id = cal.client_id
     LEFT JOIN LATERAL (
+        -- Mesmas regras de post_milestones().
         SELECT
             count(*)::int AS total,
             count(*) FILTER (
                 WHERE status IN ('approved', 'published')
             )::int AS approved,
-            count(*) FILTER (WHERE status = 'published')::int AS published
+            count(*) FILTER (WHERE status = 'published')::int AS published,
+            count(*) FILTER (
+                WHERE file_url IS NOT NULL OR status = 'published'
+            )::int AS m_art,
+            count(*) FILTER (
+                WHERE caption_ready OR status = 'published'
+            )::int AS m_caption,
+            count(*) FILTER (
+                WHERE scheduled
+                   OR status IN ('client', 'adjustments', 'approved', 'published')
+            )::int AS m_sent,
+            count(*) FILTER (
+                WHERE scheduled OR status = 'published'
+            )::int AS m_scheduled
         FROM social_posts WHERE calendar_id = cal.id
     ) pc ON TRUE
     LEFT JOIN LATERAL (
@@ -557,40 +1002,101 @@ _CALENDAR_SELECT = """
 """
 
 
-def serialize_calendar(row, now=None):
+def calendar_is_late(status, competence, develop_on, today):
+    """
+    Atrasado: passou o dia de desenvolver e ele nem foi para aprovação,
+    ou o mês do cronograma começou e ele ainda não foi aprovado.
+    """
+    if status == "approved":
+        return False
+    if develop_on and develop_on < today and status in ("to_develop", "developing"):
+        return True
+    return today >= competence
+
+
+def serialize_calendar(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     now = now or now_local()
+    today = now.date()
     competence = row["competence"]
+    status = row["status"]
     waiting_days = None
 
-    if row["status"] in ("sent", "adjusting"):
-        since = row.get("last_sent_at") or row.get("sent_at") or row.get("updated_at")
+    if status in ("internal_review", "client", "adjusting"):
+        since = row.get("status_changed_at") or row.get("updated_at")
+        if status == "client":
+            since = row.get("client_since") or since
         if since:
             waiting_days = (now - local(since)).days
+
+    total = row.get("post_count") or 0
+    published = row.get("post_published") or 0
+    progress = progress_from_counts(
+        total,
+        {
+            "art": row.get("m_art"),
+            "caption": row.get("m_caption"),
+            "sent": row.get("m_sent"),
+            "scheduled": row.get("m_scheduled"),
+            "published": published,
+        },
+    )
+    approval_days = row.get("client_approval_days") or default_days
+    develop_on = row.get("develop_on")
 
     return {
         "id": str(row["id"]),
         "client_id": str(row["client_id"]),
         "client_name": row.get("client_name"),
+        "client_color": _client_color(row["client_id"]),
         "competence": competence,
         "competence_label": competence_label(competence),
         "competence_name": competence_name(competence),
         "competence_input": competence.strftime("%Y-%m"),
-        "status": row["status"],
-        "status_label": CALENDAR_STATUSES.get(row["status"], row["status"]),
-        "approved": row["status"] == "approved",
+        "status": status,
+        "status_label": CALENDAR_STATUSES.get(status, status),
+        "status_color": CALENDAR_STATUS_COLORS.get(status, "#8a94a6"),
+        "next_status": next_calendar_status(status),
+        "approved": status == "approved",
+        "auto_approved": bool(row.get("auto_approved")),
+        "owner_id": str(row["owner_id"]) if row.get("owner_id") else None,
+        "owner_name": row.get("owner_name"),
+        "develop_on": develop_on,
+        "late": calendar_is_late(status, competence, develop_on, today),
         "sent_at": local(row.get("sent_at")),
         "approved_at": local(row.get("approved_at")),
         "approved_by_name": row.get("approved_by_name"),
+        "status_changed_at": local(row.get("status_changed_at")),
+        "approval_days": approval_days,
+        "auto_approve_at": (
+            approval_deadline(row.get("client_since"), approval_days)
+            if status == "client"
+            else None
+        ),
         "editorial_line_url": row.get("editorial_line_url"),
         "notes": row.get("notes"),
-        "post_count": row.get("post_count") or 0,
+        "post_count": total,
         "post_approved": row.get("post_approved") or 0,
-        "post_published": row.get("post_published") or 0,
+        "post_published": published,
+        "progress": progress,
         "waiting_days": waiting_days,
     }
 
 
-def list_calendars(client_id=None, competences=None, statuses=None):
+def list_calendars(
+    client_id=None,
+    competences=None,
+    statuses=None,
+    owner_id=None,
+    since=None,
+    until=None,
+    develop_from=None,
+    develop_to=None,
+    late=False,
+):
+    """
+    Cronogramas com os filtros. since/until limitam a competência;
+    develop_from/develop_to, o dia de desenvolvimento.
+    """
     where, params = [], []
 
     if _uuid_or_none(client_id):
@@ -605,6 +1111,26 @@ def list_calendars(client_id=None, competences=None, statuses=None):
         where.append("cal.status = ANY(%s)")
         params.append(list(statuses))
 
+    if _uuid_or_none(owner_id):
+        where.append("cal.owner_id = %s")
+        params.append(str(owner_id))
+
+    if since:
+        where.append("cal.competence >= %s")
+        params.append(since)
+
+    if until:
+        where.append("cal.competence <= %s")
+        params.append(until)
+
+    if develop_from:
+        where.append("cal.develop_on >= %s")
+        params.append(develop_from)
+
+    if develop_to:
+        where.append("cal.develop_on <= %s")
+        params.append(develop_to)
+
     query = _CALENDAR_SELECT
     if where:
         query += " WHERE " + " AND ".join(where)
@@ -614,9 +1140,13 @@ def list_calendars(client_id=None, competences=None, statuses=None):
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(query, params)
             rows = cur.fetchall()
+            default_days = get_default_approval_days(cur)
 
     now = now_local()
-    return [serialize_calendar(row, now) for row in rows]
+    calendars = [serialize_calendar(row, now, default_days) for row in rows]
+    if late:
+        calendars = [c for c in calendars if c["late"]]
+    return calendars
 
 
 def get_calendar(calendar_id, cur=None):
@@ -628,13 +1158,15 @@ def get_calendar(calendar_id, cur=None):
     if cur is not None:
         cur.execute(query, (str(calendar_id),))
         row = cur.fetchone()
+        default_days = get_default_approval_days(cur)
     else:
         with get_db_connection() as conn:
             with conn.cursor(row_factory=dict_row) as c:
                 c.execute(query, (str(calendar_id),))
                 row = c.fetchone()
+                default_days = get_default_approval_days(c)
 
-    return serialize_calendar(row) if row else None
+    return serialize_calendar(row, default_days=default_days) if row else None
 
 
 def find_calendar(client_id, competence, cur=None):
@@ -674,6 +1206,12 @@ def list_events(post_id=None, calendar_id=None):
             )
             rows = cur.fetchall()
 
+    names = POST_STATUSES if post_id else CALENDAR_STATUSES
+    colors = POST_STATUS_COLORS if post_id else CALENDAR_STATUS_COLORS
+
+    def stage(value):
+        return {"label": names.get(value, value), "color": colors.get(value)}
+
     return [
         {
             "id": str(row["id"]),
@@ -681,7 +1219,20 @@ def list_events(post_id=None, calendar_id=None):
             "label": EVENT_KINDS.get(row["kind"], row["kind"]),
             "round": row["round"],
             "comment": row.get("comment"),
-            "created_by_name": row.get("created_by_name"),
+            # Mudança de etapa: from/to são chaves de etapa; nas demais
+            # (datas, pessoas, campos) já são texto pronto.
+            "from": stage(row["from_value"]) if row.get("from_value") else None,
+            "to": stage(row["to_value"]) if row.get("to_value") else None,
+            "approval": row["kind"]
+            in (
+                "sent_to_client",
+                "changes_sent",
+                "client_requested_changes",
+                "client_approved",
+                "auto_approved",
+            ),
+            "created_by_name": row.get("created_by_name")
+            or ("Automático" if row["kind"] == "auto_approved" else None),
             "created_at": local(row["created_at"]),
         }
         for row in rows
@@ -702,7 +1253,7 @@ def days_with_client(events, now=None):
         if event["kind"] in ("sent_to_client", "changes_sent"):
             if sent_at is None:
                 sent_at = event["created_at"]
-        elif event["kind"] in ("client_requested_changes", "client_approved"):
+        elif event["kind"] in CLIENT_ANSWER_KINDS:
             if sent_at is not None:
                 total += event["created_at"] - sent_at
                 sent_at = None
@@ -711,6 +1262,121 @@ def days_with_client(events, now=None):
         total += now - sent_at
 
     return round(total.total_seconds() / 86400, 1)
+
+
+# ============================================================
+# HISTÓRICO
+# ============================================================
+
+
+def _insert_event(
+    cur,
+    actor_id,
+    kind,
+    comment=None,
+    post_id=None,
+    calendar_id=None,
+    from_value=None,
+    to_value=None,
+    at=None,
+):
+    column = "post_id" if post_id else "calendar_id"
+    target = post_id or calendar_id
+
+    cur.execute(
+        f"""
+        SELECT count(*) FILTER (WHERE kind = 'client_requested_changes') AS n
+        FROM social_approval_events WHERE {column} = %s
+        """,
+        (target,),
+    )
+    row = cur.fetchone()
+    changes = row["n"] if isinstance(row, dict) else row[0]
+    # Rodada: 1 até o primeiro pedido de ajuste (inclusive); cada pedido
+    # de ajuste encerra a rodada e o próximo envio abre a seguinte.
+    round_number = (changes or 0) + 1
+
+    cur.execute(
+        f"""
+        INSERT INTO social_approval_events
+            ({column}, kind, round, comment, from_value, to_value,
+             created_by, created_at)
+        -- clock_timestamp: dois eventos da mesma ação (ex.: aprovado
+        -- internamente + enviado ao cliente) ficam na ordem em que aconteceram.
+        VALUES (%s, %s, %s, %s, %s, %s, %s, COALESCE(%s, clock_timestamp()))
+        """,
+        (
+            target,
+            kind,
+            round_number,
+            comment,
+            from_value,
+            to_value,
+            actor_id,
+            at,
+        ),
+    )
+
+
+def _record_transition(cur, actor_id, events, old, new, comment, **target):
+    """
+    Grava a mudança de etapa. `events` são os eventos de aprovação da
+    transição [(kind, comment)]; sem nenhum, vira "Etapa alterada". O
+    último evento leva o de/para.
+    """
+    events = events or [("status_changed", comment)]
+    for index, (kind, text) in enumerate(events):
+        last = index == len(events) - 1
+        _insert_event(
+            cur,
+            actor_id,
+            kind,
+            text,
+            from_value=old if last else None,
+            to_value=new if last else None,
+            **target,
+        )
+
+
+def _user_names(cur, ids):
+    ids = [i for i in ids if i]
+    if not ids:
+        return {}
+    cur.execute("SELECT id, name FROM users WHERE id = ANY(%s::uuid[])", (ids,))
+    return {
+        str(row["id"] if isinstance(row, dict) else row[0]): (
+            row["name"] if isinstance(row, dict) else row[1]
+        )
+        for row in cur.fetchall()
+    }
+
+
+def _fmt_moment(value):
+    return local(value).strftime("%d/%m/%Y %H:%M") if value else "—"
+
+
+def _fmt_day(value):
+    return value.strftime("%d/%m/%Y") if value else "—"
+
+
+def _log_people_changes(cur, actor_id, before, after, labels, **target):
+    """Um evento por pessoa trocada (de/para com os nomes)."""
+    changed = [f for f in labels if (before.get(f) or None) != (after.get(f) or None)]
+    if not changed:
+        return
+    names = _user_names(
+        cur, [before.get(f) for f in changed] + [after.get(f) for f in changed]
+    )
+    for field in changed:
+        _insert_event(
+            cur,
+            actor_id,
+            "owner_changed",
+            labels[field],
+            from_value=names.get(before.get(field) or "", "ninguém"),
+            to_value=names.get(after.get(field) or "", "ninguém"),
+            **target,
+        )
 
 
 # ============================================================
@@ -729,6 +1395,7 @@ POST_TEXT_FIELDS = (
 POST_URL_FIELDS = ("file_url", "edit_card_url", "published_url")
 POST_PERSON_FIELDS = ("owner_id", "designer_id", "editor_id", "approver_id")
 POST_DUE_FIELDS = ("script_due", "recording_due", "design_due", "client_due")
+POST_FLAG_FIELDS = ("caption_ready", "scheduled")
 
 
 def parse_post_form(form, valid_user_ids, clients_ids=None):
@@ -779,6 +1446,9 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
 
     for field in POST_DUE_FIELDS:
         data[field] = parse_date(form.get(field))
+
+    for field in POST_FLAG_FIELDS:
+        data[field] = form.get(field) == "1"
 
     return data, None
 
@@ -835,7 +1505,7 @@ def create_post(data, actor_id):
     return post_id
 
 
-def insert_post(cur, data, actor_id):
+def insert_post(cur, data, actor_id, comment=None):
     fields = (
         "client_id",
         "calendar_id",
@@ -850,10 +1520,13 @@ def insert_post(cur, data, actor_id):
         *POST_URL_FIELDS,
         *POST_PERSON_FIELDS,
         *POST_DUE_FIELDS,
+        *POST_FLAG_FIELDS,
     )
     values = {field: data.get(field) for field in fields}
     values["status"] = values["status"] or "pauta"
     values["origin"] = values["origin"] or "organic"
+    for field in POST_FLAG_FIELDS:
+        values[field] = bool(values[field])
     values["created_by"] = actor_id
 
     columns = ", ".join((*fields, "created_by"))
@@ -864,7 +1537,29 @@ def insert_post(cur, data, actor_id):
         values,
     )
     row = cur.fetchone()
-    return str(row["id"] if isinstance(row, dict) else row[0])
+    post_id = str(row["id"] if isinstance(row, dict) else row[0])
+    _insert_event(
+        cur,
+        actor_id,
+        "created",
+        comment,
+        post_id=post_id,
+        to_value=values["status"],
+    )
+    return post_id
+
+
+def _changed_fields(post, data):
+    """Rótulos dos campos que mudaram no formulário da peça."""
+    labels = []
+    for field, label in POST_FIELD_LABELS.items():
+        if field not in data:
+            continue
+        before = post.get(field)
+        after = data.get(field)
+        if (before or None) != (after or None):
+            labels.append(label)
+    return labels
 
 
 def update_post(post, data, actor_id):
@@ -878,6 +1573,7 @@ def update_post(post, data, actor_id):
         *POST_URL_FIELDS,
         *POST_PERSON_FIELDS,
         *POST_DUE_FIELDS,
+        *POST_FLAG_FIELDS,
     ]
     values = {field: data.get(field) for field in fields}
     values["id"] = post["id"]
@@ -885,6 +1581,7 @@ def update_post(post, data, actor_id):
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             extra = ""
+            new_status = None
 
             if competence_of(data["post_at"]) != post["competence"]:
                 number, code, calendar_id = _renumber(
@@ -896,6 +1593,7 @@ def update_post(post, data, actor_id):
             # Peça que deixou de ser vídeo não fica parada na Gravação.
             if post["status"] == "recording" and data["format"] != "video":
                 extra += ", status = 'design', status_changed_at = now()"
+                new_status = "design"
 
             assignments = ", ".join(f"{f} = %({f})s" for f in fields)
             cur.execute(
@@ -906,6 +1604,45 @@ def update_post(post, data, actor_id):
                 """,
                 values,
             )
+
+            target = {"post_id": post["id"]}
+
+            if data["post_at"] != post["post_at"]:
+                comment = None
+                if values.get("code"):
+                    comment = f"Novo código: {values['code']}"
+                _insert_event(
+                    cur,
+                    actor_id,
+                    "rescheduled",
+                    comment,
+                    from_value=_fmt_moment(post["post_at"]),
+                    to_value=_fmt_moment(data["post_at"]),
+                    **target,
+                )
+
+            _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
+
+            notes = _changed_fields(post, data)
+            for field, on, off in (
+                ("caption_ready", "Legenda marcada como pronta", "Legenda desmarcada"),
+                ("scheduled", "Marcada como programada", "Programação desmarcada"),
+            ):
+                if bool(data.get(field)) != bool(post.get(field)):
+                    notes.append(on if data.get(field) else off)
+            if notes:
+                _insert_event(cur, actor_id, "edited", ", ".join(notes), **target)
+
+            if new_status:
+                _record_transition(
+                    cur,
+                    actor_id,
+                    None,
+                    post["status"],
+                    new_status,
+                    "A peça deixou de ser vídeo.",
+                    **target,
+                )
         conn.commit()
 
 
@@ -934,6 +1671,15 @@ def reschedule_post(post, new_day, actor_id):
                 """,
                 values,
             )
+            _insert_event(
+                cur,
+                actor_id,
+                "rescheduled",
+                f"Novo código: {values['code']}" if values.get("code") else None,
+                post_id=post["id"],
+                from_value=_fmt_moment(post["post_at"]),
+                to_value=_fmt_moment(post_at),
+            )
         conn.commit()
 
     return post_at
@@ -943,35 +1689,6 @@ def delete_post(post_id):
     with get_db_connection() as conn:
         conn.execute("DELETE FROM social_posts WHERE id = %s", (str(post_id),))
         conn.commit()
-
-
-def _insert_event(cur, actor_id, kind, comment=None, post_id=None, calendar_id=None):
-    column = "post_id" if post_id else "calendar_id"
-    target = post_id or calendar_id
-
-    cur.execute(
-        f"""
-        SELECT count(*) FILTER (WHERE kind = 'client_requested_changes') AS n
-        FROM social_approval_events WHERE {column} = %s
-        """,
-        (target,),
-    )
-    row = cur.fetchone()
-    changes = row["n"] if isinstance(row, dict) else row[0]
-    # Rodada: 1 até o primeiro pedido de ajuste (inclusive); cada pedido
-    # de ajuste encerra a rodada e o próximo envio abre a seguinte.
-    round_number = (changes or 0) + 1
-
-    cur.execute(
-        f"""
-        INSERT INTO social_approval_events
-            ({column}, kind, round, comment, created_by, created_at)
-        -- clock_timestamp: dois eventos da mesma ação (ex.: aprovado
-        -- internamente + enviado ao cliente) ficam na ordem em que aconteceram.
-        VALUES (%s, %s, %s, %s, %s, clock_timestamp())
-        """,
-        (target, kind, round_number, comment, actor_id),
-    )
 
 
 def can_decide_review(post, user_id, role):
@@ -1044,29 +1761,23 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
                 "updated_at = now()",
             ]
             values = {"status": new_status, "id": post["id"]}
+            events = []
 
             if old == "internal_review" and forward:
-                _insert_event(
-                    cur, actor_id, "internal_approved", comment, post_id=post["id"]
-                )
+                events.append(("internal_approved", comment))
 
             if new_status == "client":
                 kind = "changes_sent" if old == "adjustments" else "sent_to_client"
-                _insert_event(cur, actor_id, kind, comment, post_id=post["id"])
+                events.append((kind, comment))
+                sets += ["client_since = now()", "auto_approved = FALSE"]
+            elif old == "client":
+                sets.append("client_since = NULL")
 
             if new_status == "adjustments":
-                _insert_event(
-                    cur,
-                    actor_id,
-                    "client_requested_changes",
-                    comment,
-                    post_id=post["id"],
-                )
+                events.append(("client_requested_changes", comment))
 
             if new_status == "approved" and old in ("client", "adjustments"):
-                _insert_event(
-                    cur, actor_id, "client_approved", comment, post_id=post["id"]
-                )
+                events.append(("client_approved", comment))
 
             if new_status == "published":
                 sets.append("published_at = now()")
@@ -1080,6 +1791,9 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
             cur.execute(
                 f"UPDATE social_posts SET {', '.join(sets)} WHERE id = %(id)s",
                 values,
+            )
+            _record_transition(
+                cur, actor_id, events, old, new_status, comment, post_id=post["id"]
             )
 
             tasks = sp.sync_post_tasks(cur, post, old, new_status, actor_id)
@@ -1107,7 +1821,13 @@ def reject_review(post, actor_id, role, comment):
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             _insert_event(
-                cur, actor_id, "internal_rejected", comment, post_id=post["id"]
+                cur,
+                actor_id,
+                "internal_rejected",
+                comment,
+                post_id=post["id"],
+                from_value="internal_review",
+                to_value=back,
             )
             cur.execute(
                 """
@@ -1127,85 +1847,239 @@ def reject_review(post, actor_id, role, comment):
 # ============================================================
 
 
+def can_decide_calendar_review(user_id, role, approver_id=None):
+    """Quem aprova o cronograma internamente (supervisor)."""
+    if approver_id and str(approver_id) == str(user_id):
+        return True
+    return role in FALLBACK_APPROVER_ROLES
+
+
+def parse_calendar_form(form, valid_user_ids):
+    """Campos editáveis do cronograma: (dados, erro)."""
+    owner = _uuid_or_none(form.get("owner_id"))
+    if owner and owner not in valid_user_ids:
+        return None, "Pessoa inválida."
+
+    develop_raw = (form.get("develop_on") or "").strip()
+    develop_on = parse_date(develop_raw)
+    if develop_raw and not develop_on:
+        return None, "Data de desenvolvimento inválida."
+
+    return {
+        "owner_id": owner,
+        "develop_on": develop_on,
+        "editorial_line_url": clean_url(form.get("editorial_line_url")),
+        "notes": clean_text(form.get("notes")),
+    }, None
+
+
 def update_calendar(calendar, data, actor_id, role):
-    """
-    Salva status, link da linha editorial e observações. As mudanças de
-    status com o cliente entram no histórico.
-    """
+    """Salva responsável, dia de desenvolvimento, linha editorial e notas."""
     if not can_edit(role):
         return "Você não tem permissão para mexer nos cronogramas."
 
-    status = data.get("status") or calendar["status"]
-    if status not in CALENDAR_STATUSES:
-        return "Status do cronograma inválido."
+    if not data.get("owner_id") and calendar["status"] != "to_develop":
+        return (
+            "O cronograma precisa de um responsável depois de "
+            '"Falta desenvolver".'
+        )
 
-    comment = clean_text(data.get("comment"), MAX_COMMENT)
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                UPDATE social_calendars
+                SET owner_id = %(owner_id)s,
+                    develop_on = %(develop_on)s,
+                    editorial_line_url = %(editorial_line_url)s,
+                    notes = %(notes)s,
+                    updated_at = now()
+                WHERE id = %(id)s
+                """,
+                {**data, "id": calendar["id"]},
+            )
+
+            target = {"calendar_id": calendar["id"]}
+            _log_people_changes(
+                cur,
+                actor_id,
+                calendar,
+                data,
+                {"owner_id": "Responsável pelo cronograma"},
+                **target,
+            )
+            if data["develop_on"] != calendar["develop_on"]:
+                _insert_event(
+                    cur,
+                    actor_id,
+                    "rescheduled",
+                    "Dia de desenvolvimento",
+                    from_value=_fmt_day(calendar["develop_on"]),
+                    to_value=_fmt_day(data["develop_on"]),
+                    **target,
+                )
+            notes = [
+                label
+                for field, label in (
+                    ("editorial_line_url", "Linha editorial"),
+                    ("notes", "Observações"),
+                )
+                if (calendar.get(field) or None) != (data.get(field) or None)
+            ]
+            if notes:
+                _insert_event(cur, actor_id, "edited", ", ".join(notes), **target)
+        conn.commit()
+
+    return None
+
+
+def set_develop_on(calendar, day, actor_id, role):
+    """Arrastar no calendário: muda o dia de desenvolvimento."""
+    if not can_edit(role):
+        return "Você não tem permissão para mexer nos cronogramas."
+
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                UPDATE social_calendars
+                SET develop_on = %s, updated_at = now()
+                WHERE id = %s
+                """,
+                (day, calendar["id"]),
+            )
+            _insert_event(
+                cur,
+                actor_id,
+                "rescheduled",
+                "Dia de desenvolvimento",
+                calendar_id=calendar["id"],
+                from_value=_fmt_day(calendar["develop_on"]),
+                to_value=_fmt_day(day),
+            )
+        conn.commit()
+
+    return None
+
+
+def check_calendar_move(calendar, new_status, actor_id, role, comment, approver_id):
+    """Regras de mudança de etapa do cronograma. Devolve o erro ou None."""
     old = calendar["status"]
 
-    if status == "adjusting" and old != "adjusting" and not comment:
-        return "Escreva o que o cliente pediu de ajuste no cronograma."
+    if not can_edit(role):
+        return "Você não tem permissão para mexer nos cronogramas."
+
+    if new_status not in CALENDAR_STATUSES:
+        return "Etapa inválida."
+
+    if new_status != "to_develop" and not calendar.get("owner_id"):
+        return (
+            "Defina o responsável pelo cronograma antes de tirá-lo de "
+            '"Falta desenvolver".'
+        )
+
+    if old == "client" and new_status not in ("adjusting", "approved"):
+        return (
+            'De "Em aprovação pelo cliente" o cronograma só vai para '
+            '"Em ajuste" ou "Aprovado".'
+        )
+
+    if new_status == "adjusting":
+        if old != "client":
+            return 'Só cronogramas que estão com o cliente vão para "Em ajuste".'
+        if not comment:
+            return "Escreva o que o cliente pediu de ajuste no cronograma."
+
+    forward = calendar_status_index(new_status) > calendar_status_index(old)
+    if (
+        old == "internal_review"
+        and forward
+        and not can_decide_calendar_review(actor_id, role, approver_id)
+    ):
+        return (
+            "Só o supervisor (aprovador padrão do módulo, admin, coordenador "
+            "ou supervisor) aprova o cronograma internamente."
+        )
+
+    return None
+
+
+def move_calendar(calendar, new_status, actor_id, role, comment=None):
+    """Muda a etapa do cronograma. Retorna (resultado, erro)."""
+    from services import social_planning as sp
+
+    old = calendar["status"]
+    if new_status == old:
+        return {"status": old}, None
+
+    comment = clean_text(comment, MAX_COMMENT)
+    error = check_calendar_move(
+        calendar, new_status, actor_id, role, comment, sp.get_default_approver_id()
+    )
+    if error:
+        return None, error
+
+    forward = calendar_status_index(new_status) > calendar_status_index(old)
 
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             sets = [
                 "status = %(status)s",
-                "editorial_line_url = %(editorial_line_url)s",
-                "notes = %(notes)s",
+                "status_changed_at = now()",
                 "updated_at = now()",
             ]
-            values = {
-                "id": calendar["id"],
-                "status": status,
-                # Campos fora do formulário (ex.: botões da Fila) ficam como estão.
-                "editorial_line_url": (
-                    clean_url(data.get("editorial_line_url"))
-                    if "editorial_line_url" in data
-                    else calendar["editorial_line_url"]
-                ),
-                "notes": (
-                    clean_text(data.get("notes"))
-                    if "notes" in data
-                    else calendar["notes"]
-                ),
-            }
+            values = {"status": new_status, "id": calendar["id"], "actor": actor_id}
+            events = []
 
-            if status != old:
-                if status == "sent":
-                    sets.append("sent_at = now()")
-                    kind = "changes_sent" if old == "adjusting" else "sent_to_client"
-                    _insert_event(
-                        cur, actor_id, kind, comment, calendar_id=calendar["id"]
-                    )
+            if old == "internal_review":
+                kind = "internal_approved" if forward else "internal_rejected"
+                events.append((kind, comment))
 
-                if status == "adjusting":
-                    _insert_event(
-                        cur,
-                        actor_id,
-                        "client_requested_changes",
-                        comment,
-                        calendar_id=calendar["id"],
-                    )
+            if new_status == "client":
+                kind = "changes_sent" if old == "adjusting" else "sent_to_client"
+                events.append((kind, comment))
+                sets += [
+                    "sent_at = now()",
+                    "client_since = now()",
+                    "auto_approved = FALSE",
+                ]
+            elif old == "client":
+                sets.append("client_since = NULL")
 
-                if status == "approved":
-                    sets += ["approved_at = now()", "approved_by = %(actor)s"]
-                    values["actor"] = actor_id
-                    _insert_event(
-                        cur,
-                        actor_id,
-                        "client_approved",
-                        comment,
-                        calendar_id=calendar["id"],
-                    )
-                elif old == "approved":
-                    sets += ["approved_at = NULL", "approved_by = NULL"]
+            if new_status == "adjusting":
+                events.append(("client_requested_changes", comment))
+
+            if new_status == "approved":
+                sets += [
+                    "approved_at = now()",
+                    "approved_by = %(actor)s",
+                    "auto_approved = FALSE",
+                ]
+                if old in ("client", "adjusting"):
+                    events.append(("client_approved", comment))
+            elif old == "approved":
+                sets += [
+                    "approved_at = NULL",
+                    "approved_by = NULL",
+                    "auto_approved = FALSE",
+                ]
 
             cur.execute(
                 f"UPDATE social_calendars SET {', '.join(sets)} WHERE id = %(id)s",
                 values,
             )
+            _record_transition(
+                cur,
+                actor_id,
+                events,
+                old,
+                new_status,
+                comment,
+                calendar_id=calendar["id"],
+            )
         conn.commit()
 
-    return None
+    return {"status": new_status}, None
 
 
 def delete_calendar(calendar_id):
@@ -1321,65 +2195,67 @@ def social_clients():
     )
 
 
-def grade(first_day, posts, calendars, clients):
-    """
-    Grade do mês: uma linha por cliente com social media, uma coluna por
-    semana. Cada célula conta previstas/aprovadas/publicadas.
-    """
-    weeks = week_ranges(first_day)
-    calendar_by_client = {c["client_id"]: c for c in calendars}
-    rows = []
+def calendar_kanban(calendars):
+    """Colunas do Kanban de cronogramas (uma por etapa)."""
+    columns = [
+        {
+            "status": status,
+            "label": label,
+            "color": CALENDAR_STATUS_COLORS[status],
+            "calendars": [],
+        }
+        for status, label in CALENDAR_STATUSES.items()
+    ]
+    by_status = {column["status"]: column for column in columns}
 
-    for client in clients:
-        cells = []
-        for number, start, end in weeks:
-            week_posts = [
-                p
-                for p in posts
-                if p["client_id"] == client["id"] and start <= p["post_date"] <= end
-            ]
-            cells.append(
-                {
-                    "week": number,
-                    "planned": len(week_posts),
-                    "approved": sum(
-                        p["status"] in ("approved", "published") for p in week_posts
-                    ),
-                    "published": sum(p["status"] == "published" for p in week_posts),
-                }
-            )
+    for calendar in sorted(
+        calendars,
+        key=lambda c: (c["competence"], (c["client_name"] or "").lower()),
+    ):
+        by_status[calendar["status"]]["calendars"].append(calendar)
 
-        calendar = calendar_by_client.get(client["id"])
-        rows.append(
-            {
-                "client": client,
-                "calendar": calendar,
-                "approved": bool(calendar and calendar["approved"]),
-                "cells": cells,
-            }
-        )
-
-    return weeks, rows
+    return columns
 
 
-def approval_queue(filters=None):
-    """Peças e cronogramas com o cliente ou em ajustes, por dias esperando."""
+def post_approval_queue(filters=None):
+    """Peças com o cliente ou em ajustes, por dias esperando."""
     filters = dict(filters or {})
     filters.pop("status", None)
     filters.pop("period", None)
     posts = list_posts({**filters, "statuses": ["client", "adjustments"]})
-
-    calendars = list_calendars(
-        client_id=filters.get("client_id"), statuses=["sent", "adjusting"]
-    )
-
-    items = [{"type": "post", "item": p, "days": p["waiting_days"] or 0} for p in posts]
-    items += [
-        {"type": "calendar", "item": c, "days": c["waiting_days"] or 0}
-        for c in calendars
-    ]
+    items = [{"item": p, "days": p["waiting_days"] or 0} for p in posts]
     items.sort(key=lambda entry: entry["days"], reverse=True)
     return items
+
+
+def calendar_approval_queue(client_id=None, owner_id=None):
+    """
+    Cronogramas esperando aprovação: a interna (supervisor) e a do
+    cliente, do que espera há mais tempo para o mais recente.
+    """
+    calendars = list_calendars(
+        client_id=client_id,
+        owner_id=owner_id,
+        statuses=["internal_review", "client"],
+    )
+    calendars.sort(key=lambda c: c["waiting_days"] or 0, reverse=True)
+    return {
+        "internal": [c for c in calendars if c["status"] == "internal_review"],
+        "client": [c for c in calendars if c["status"] == "client"],
+    }
+
+
+def calendar_neighbors(calendar):
+    """Cronograma anterior e seguinte do mesmo cliente (por mês)."""
+    calendars = sorted(
+        list_calendars(client_id=calendar["client_id"]),
+        key=lambda c: c["competence"],
+    )
+    ids = [c["id"] for c in calendars]
+    index = ids.index(calendar["id"]) if calendar["id"] in ids else -1
+    previous = calendars[index - 1] if index > 0 else None
+    following = calendars[index + 1] if 0 <= index < len(calendars) - 1 else None
+    return previous, following
 
 
 def client_panel(client_id, today=None):

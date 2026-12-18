@@ -4,19 +4,119 @@
 <i class="bi {{ post.format_icon }} sm-format-icon" title="{{ post.format_label }}" aria-label="{{ post.format_label }}"></i>
 {%- endmacro %}
 
+{# Etapa da peça, com a cor da etapa. #}
 {% macro status_pill(status, label) -%}
-<span class="sm-status sm-status-{{ status }}">{{ label }}</span>
+<span class="sm-stage-pill" style="--stage: {{ social_status_colors.get(status, '#8a94a6') }}">{{ label }}</span>
 {%- endmacro %}
 
+{# Etapa do cronograma, com a cor da etapa e a etiqueta de aprovação automática. #}
 {% macro calendar_pill(calendar) -%}
 {% if calendar %}
-<span class="sm-cal-status sm-cal-{{ calendar.status }}">{{ calendar.status_label }}</span>
+<span class="sm-stage-pill" style="--stage: {{ calendar.status_color }}">{{ calendar.status_label }}</span>
+{% if calendar.auto_approved %}{{ auto_tag(calendar.approval_days) }}{% endif %}
 {% else %}
-<span class="sm-cal-status sm-cal-none">Sem cronograma</span>
+<span class="sm-stage-pill" style="--stage: #8a94a6">Sem cronograma</span>
 {% endif %}
 {%- endmacro %}
 
+{% macro auto_tag(days) -%}
+<span class="sm-badge sm-badge-auto" title="O cliente não respondeu no prazo e o sistema aprovou">
+    <i class="bi bi-hourglass-bottom"></i> Aprovado automaticamente após {{ days }} dia{{ "s" if days != 1 }} út{{ "eis" if days != 1 else "il" }}
+</span>
+{%- endmacro %}
+
+{# Abas do módulo: Cronogramas e Conteúdos. #}
+{% macro module_tabs(tab) -%}
+<nav class="sm-module-tabs" aria-label="Social media">
+    <a href="{{ url_for('cronogramas_social') }}" class="sm-module-tab {% if tab == 'cronogramas' %}active{% endif %}" {% if tab == 'cronogramas' %}aria-current="page"{% endif %}>
+        <i class="bi bi-calendar2-range"></i> Cronogramas
+    </a>
+    <a href="{{ url_for('social') }}" class="sm-module-tab {% if tab == 'conteudos' %}active{% endif %}" {% if tab == 'conteudos' %}aria-current="page"{% endif %}>
+        <i class="bi bi-images"></i> Conteúdos
+    </a>
+</nav>
+{%- endmacro %}
+
+{# Barra de progresso do cronograma (5 marcos de 20%, divididos pelas peças). #}
+{% macro progress_bar(progress, compact=false) -%}
+<div class="sm-progress {% if compact %}is-compact{% endif %}" title="{% for m in progress.milestones %}{{ m.label }}: {{ m.done }}/{{ m.total }}{% if not loop.last %} · {% endif %}{% endfor %}">
+    <div class="sm-progress-head">
+        <strong>{{ progress.percent|round(1)|string|replace('.0', '')|replace('.', ',') }}%</strong>
+        {% if not compact %}<span>concluído</span>{% endif %}
+    </div>
+    <div class="sm-progress-track" role="progressbar" aria-valuenow="{{ progress.percent }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="sm-progress-fill" style="width: {{ progress.percent }}%"></div>
+    </div>
+    {% if not compact %}
+    <ul class="sm-milestones">
+        {% for m in progress.milestones %}
+        <li class="{% if m.total and m.done == m.total %}is-done{% endif %}">
+            <span>{{ m.label }}</span>
+            <strong>{{ m.done }}/{{ m.total }}</strong>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{%- endmacro %}
+
+{# Bolinhas dos marcos de uma peça. #}
+{% macro milestone_dots(post) -%}
+<span class="sm-dots" aria-label="Marcos da peça">
+    {% for key, label in social_milestones.items() %}
+    <span class="sm-dot-m {% if post.milestones[key] %}is-done{% endif %}" title="{{ label }}: {{ 'sim' if post.milestones[key] else 'não' }}"></span>
+    {% endfor %}
+</span>
+{%- endmacro %}
+
+{#
+  Botão de etapa com duas ações: o nome abre a lista de etapas; a seta
+  avança direto para a próxima. `needs_comment` são as etapas que pedem
+  o que o cliente pediu (abrem um campo de texto).
+#}
+{% macro stage_button(action, current, label, color, statuses, colors, arrow_to=none, arrow_label="", needs_comment=(), next_url="", disabled=false) -%}
+<div class="sm-stage-btn" style="--stage: {{ color }}">
+    <details class="sm-stage-menu" {% if disabled %}inert{% endif %}>
+        <summary class="sm-stage-main" title="Mudar a etapa">
+            <span class="sm-stage-dot"></span>{{ label }}
+            {% if not disabled %}<i class="bi bi-chevron-down"></i>{% endif %}
+        </summary>
+        {% if not disabled %}
+        <div class="sm-stage-list" role="menu">
+            {% for key, name in statuses.items() if key != current %}
+                {% if key in needs_comment %}
+                <form method="POST" action="{{ action }}" class="sm-stage-option-form">
+                    <input type="hidden" name="status" value="{{ key }}">
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    <label class="sm-stage-option-label" style="--stage: {{ colors[key] }}"><span class="sm-stage-dot"></span>{{ name }}</label>
+                    <textarea name="comment" class="form-control form-control-sm" rows="2" maxlength="2000" placeholder="O que o cliente pediu?" required></textarea>
+                    <button class="btn btn-sm btn-warning">Registrar</button>
+                </form>
+                {% else %}
+                <form method="POST" action="{{ action }}">
+                    <input type="hidden" name="status" value="{{ key }}">
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    <button class="sm-stage-option" style="--stage: {{ colors[key] }}" role="menuitem"><span class="sm-stage-dot"></span>{{ name }}</button>
+                </form>
+                {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+    </details>
+    {% if arrow_to and not disabled %}
+    <form method="POST" action="{{ action }}">
+        <input type="hidden" name="status" value="__next__">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button class="sm-stage-arrow" title="Avançar para {{ arrow_label }}" aria-label="Avançar para {{ arrow_label }}"><i class="bi bi-chevron-right"></i></button>
+    </form>
+    {% endif %}
+</div>
+{%- endmacro %}
+
 {% macro post_alerts(post) -%}
+{% if post.auto_approved %}
+<span class="sm-badge sm-badge-auto" title="Aprovada automaticamente: o cliente não respondeu em {{ post.approval_days }} dia(s) útil(eis)"><i class="bi bi-hourglass-bottom"></i> Aprov. automática</span>
+{% endif %}
 {% if post.rounds %}
 <span class="sm-badge sm-badge-rounds" title="Rodadas de ajuste com o cliente">
     <i class="bi bi-arrow-repeat"></i> {{ post.rounds }}
@@ -33,6 +133,22 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro calendar_alerts(calendar) -%}
+{% if calendar.late %}
+<span class="sm-badge sm-badge-late" title="Passou o dia de desenvolver ou o mês começou sem aprovação"><i class="bi bi-exclamation-triangle"></i> Atrasado</span>
+{% endif %}
+{% if calendar.auto_approve_at %}
+<span class="sm-badge sm-badge-warn" title="Se o cliente não responder, o cronograma é aprovado automaticamente">
+    <i class="bi bi-hourglass-split"></i> Aprova sozinho {{ calendar.auto_approve_at.strftime('%d/%m %H:%M') }}
+</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro initials(name) -%}
+{%- set parts = (name or "?").split() -%}
+{{ (parts[0][0] ~ (parts[-1][0] if parts|length > 1 else ""))|upper }}
+{%- endmacro %}
+
 {% macro post_card(post, next_url, draggable=false) %}
 <article
     class="sm-card {% if post.late %}is-late{% endif %}"
@@ -41,7 +157,7 @@
     data-post-format="{{ post.format }}"
     data-calendar-approved="{{ '1' if post.calendar_approved else '0' }}"
     {% if draggable %}draggable="true"{% endif %}
-    style="--client-color: {{ post.client_color }}"
+    style="--client-color: {{ post.client_color }}; --stage: {{ post.status_color }}"
 >
     <div class="sm-card-top">
         <span class="sm-card-client">{{ post.client_name }}</span>
@@ -55,4 +171,48 @@
     </div>
     <div class="sm-card-badges">{{ post_alerts(post) }}</div>
 </article>
+{% endmacro %}
+
+{# Card de cronograma (Kanban da aba Cronogramas). #}
+{% macro calendar_card(calendar, next_url, draggable=false) %}
+<article
+    class="sm-card sm-cal-card {% if calendar.late %}is-late{% endif %}"
+    data-calendar-id="{{ calendar.id }}"
+    data-calendar-status="{{ calendar.status }}"
+    data-has-owner="{{ '1' if calendar.owner_id else '0' }}"
+    {% if draggable %}draggable="true"{% endif %}
+    style="--client-color: {{ calendar.client_color }}; --stage: {{ calendar.status_color }}"
+>
+    <div class="sm-card-top">
+        <span class="sm-avatar" aria-hidden="true">{{ initials(calendar.client_name) }}</span>
+        <span class="sm-card-client">{{ calendar.client_name }}</span>
+        {% if calendar.owner_name %}<span class="sm-avatar sm-avatar-person" title="Responsável: {{ calendar.owner_name }}">{{ initials(calendar.owner_name) }}</span>{% endif %}
+    </div>
+    <a class="sm-card-code" href="{{ url_for('cronograma_social', calendar_id=calendar.id) }}" draggable="false">Social {{ calendar.competence_name|capitalize }}</a>
+    <div class="sm-card-meta">
+        <span class="sm-tag">{{ calendar.competence_label }}</span>
+        {% if calendar.develop_on %}<span title="Dia de desenvolvimento"><i class="bi bi-pencil-square"></i> {{ calendar.develop_on.strftime('%d/%m') }}</span>{% endif %}
+        <span title="Peças"><i class="bi bi-file-earmark-image"></i> {{ calendar.post_count }}</span>
+    </div>
+    {% if calendar.approved %}{{ progress_bar(calendar.progress, compact=true) }}{% endif %}
+    <div class="sm-card-badges">{% if calendar.auto_approved %}{{ auto_tag(calendar.approval_days) }}{% endif %}{{ calendar_alerts(calendar) }}</div>
+</article>
+{% endmacro %}
+
+{# Um item do histórico (peça ou cronograma). #}
+{% macro event_item(event) %}
+<li class="sm-event {% if event.approval %}is-approval{% endif %} sm-event-{{ event.kind }}">
+    <div class="sm-event-head">
+        <strong>{{ event.label }}</strong>
+        {% if event.approval %}<small>rodada {{ event.round }}</small>{% endif %}
+    </div>
+    {% if event.from or event.to %}
+    <div class="sm-event-change">
+        {% if event.from %}<span class="sm-stage-pill" {% if event.from.color %}style="--stage: {{ event.from.color }}"{% endif %}>{{ event.from.label }}</span> <i class="bi bi-arrow-right"></i>{% endif %}
+        {% if event.to %}<span class="sm-stage-pill" {% if event.to.color %}style="--stage: {{ event.to.color }}"{% endif %}>{{ event.to.label }}</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if event.comment %}<p>{{ event.comment }}</p>{% endif %}
+    <div class="sm-event-meta">{{ event.created_at.strftime('%d/%m/%Y %H:%M') }}{% if event.created_by_name %} · {{ event.created_by_name }}{% endif %}</div>
+</li>
 {% endmacro %}

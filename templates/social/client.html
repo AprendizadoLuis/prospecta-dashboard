@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "social/_macros.html" import format_icon, status_pill, calendar_pill, post_alerts %}
+{% from "social/_macros.html" import format_icon, status_pill, calendar_pill, post_alerts with context %}
 
 {% block title %}Social media · {{ client.name }} | Prospecte OS{% endblock %}
 
@@ -105,18 +105,31 @@
     </div>
 
     <section class="sm-panel">
-        <h2>Todos os cronogramas</h2>
+        <h2>Todos os cronogramas <a class="sm-group-link" href="{{ url_for('cronogramas_social', visao='lista', cliente=client.id) }}">ver na aba Cronogramas</a></h2>
         {% if calendars %}
         <ul class="sm-tasks">
             {% for cal in calendars %}
             <li>
                 <a href="{{ url_for('cronograma_social', calendar_id=cal.id) }}">{{ cal.competence_name|capitalize }}</a>
-                <small>{{ calendar_pill(cal) }} · {{ cal.post_count }} peça(s)</small>
+                <small>{{ calendar_pill(cal) }} · {{ cal.post_count }} peça(s){% if cal.approved %} · {{ cal.progress.percent|round(1)|string|replace('.0', '')|replace('.', ',') }}% concluído{% endif %}</small>
             </li>
             {% endfor %}
         </ul>
         {% else %}
         <p class="sm-hint">Nenhum cronograma ainda. Use <strong>Novo cronograma</strong> para gerar o mês.</p>
+        {% endif %}
+    </section>
+
+    <section class="sm-panel sm-settings">
+        <h2>Aprovação automática</h2>
+        <p class="sm-hint">Se o cliente não responder um cronograma ou uma peça em {{ approval_days or default_approval_days }} dia(s) útil(eis), o sistema aprova sozinho e marca com a etiqueta "Aprovado automaticamente". {% if not approval_days %}Este cliente usa o padrão do módulo ({{ default_approval_days }}).{% endif %}</p>
+        {% if can_configure %}
+        <form method="POST" action="{{ url_for('aprovacao_cliente_social', client_id=client.id) }}" class="sm-inline-row">
+            <label for="a-days" class="form-label">Prazo deste cliente (dias úteis)</label>
+            <input id="a-days" type="number" min="1" max="30" name="approval_days" class="form-control" value="{{ approval_days or '' }}" placeholder="Padrão: {{ default_approval_days }}">
+            <button class="btn btn-light">Salvar</button>
+        </form>
+        <small class="text-muted">Deixe vazio para usar o padrão do módulo. Sábados, domingos e feriados nacionais não contam.</small>
         {% endif %}
     </section>
 </div>

@@ -11,13 +11,15 @@
 <div class="tasks-page sm-page">
     <div class="tasks-header">
         <div>
-            <a href="{{ url_for('social') }}" class="sm-back"><i class="bi bi-arrow-left"></i> Social media</a>
+            <a href="{{ url_for('cronogramas_social') }}" class="sm-back"><i class="bi bi-arrow-left"></i> Social media</a>
             <span class="page-eyebrow d-block">CONFIGURAÇÕES</span>
             <h1>Social media</h1>
         </div>
     </div>
 
-    {% if message %}
+    {% if error %}
+        <div class="tasks-notice tasks-notice-error" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+    {% elif message %}
         <div class="tasks-notice" role="status"><i class="bi bi-info-circle"></i> {{ message }}</div>
     {% endif %}
 
@@ -31,6 +33,11 @@
                 {% endfor %}
             </select>
             <small class="text-muted">Entra como aprovador das peças novas e das tarefas de entrega do playbook. Sem escolha, o módulo usa a usuária ativa chamada Ester.</small>
+        </div>
+        <div class="sm-field">
+            <label for="s-days" class="form-label">Aprovação automática (dias úteis)</label>
+            <input id="s-days" type="number" min="1" max="{{ max_approval_days }}" name="approval_days" class="form-control" value="{{ approval_days }}" required>
+            <small class="text-muted">Cronograma ou peça enviada ao cliente sem resposta nesse prazo é aprovada automaticamente, com a etiqueta "Aprovado automaticamente". Sábados, domingos e feriados nacionais não contam. Cada cliente pode ter um prazo próprio na aba Social media do cliente.</small>
         </div>
         <button class="btn btn-primary">Salvar</button>
     </form>

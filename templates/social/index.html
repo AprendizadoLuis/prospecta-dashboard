@@ -273,6 +273,22 @@
     {# ============================== LISTA POR CLIENTE ============================== #}
     {% if view == "lista" %}
     {% set table_class = "table sm-table sm-list-table" ~ (" sm-table-inline" if can_edit else "") %}
+    {% if by_date.published %}
+    <details class="sm-published-list">
+        <summary><i class="bi bi-check2-circle" aria-hidden="true"></i> Publicadas ({{ by_date.published|length }}) <span>já foram para o feed · clique para ver</span></summary>
+        <div class="table-responsive">
+        <table class="{{ table_class }}" data-sm-list{% if can_edit %} data-sm-inline{% endif %}>
+            {{ list_head() }}
+            {% for day in by_date.published_days %}
+            <tbody>
+                <tr class="sm-week-row{% if day.is_today %} is-today{% endif %}"><th colspan="8">{{ day.label }}</th></tr>
+                {% for post in day.posts %}{{ list_row(post) }}{% endfor %}
+            </tbody>
+            {% endfor %}
+        </table>
+        </div>
+    </details>
+    {% endif %}
     {% if can_edit and (by_date.days or by_date.published) %}<p class="sm-hint">Todas as peças em ordem de data de postagem (filtre o cliente acima). Clique em qualquer campo para editar; salva sozinho ao sair do campo ou apertar Enter. Arraste a borda do cabeçalho para alargar uma coluna.</p>{% endif %}
     {% if by_date.days %}
     <div class="table-responsive">
@@ -292,19 +308,6 @@
     <p class="sm-empty">Nenhuma peça em aberto com estes filtros.</p>
     {% endif %}
 
-    {% if by_date.published %}
-    <details class="sm-published-list">
-        <summary><i class="bi bi-check2-circle" aria-hidden="true"></i> Publicadas ({{ by_date.published|length }}) <span>já foram para o feed · clique para ver</span></summary>
-        <div class="table-responsive">
-        <table class="{{ table_class }}" data-sm-list{% if can_edit %} data-sm-inline{% endif %}>
-            {{ list_head() }}
-            <tbody>
-                {% for post in by_date.published %}{{ list_row(post) }}{% endfor %}
-            </tbody>
-        </table>
-        </div>
-    </details>
-    {% endif %}
     {% endif %}
 
     {# ============================== FILA DE APROVAÇÃO ============================== #}

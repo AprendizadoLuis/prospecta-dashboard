@@ -41,12 +41,14 @@ FORMATS = {
     "carousel": "Carrossel",
     "video": "Vídeo/Reels",
     "stories": "Stories",
+    "organic": "Orgânico",
 }
 FORMAT_ICONS = {
     "static": "bi-image",
     "carousel": "bi-images",
     "video": "bi-camera-reels",
     "stories": "bi-phone",
+    "organic": "bi-person-square",
 }
 
 PILLARS = {
@@ -138,6 +140,7 @@ POST_FIELD_LABELS = {
     "title": "Título",
     "support_text": "Texto de apoio",
     "script": "Roteiro",
+    "edit_notes": "Orientações para edição",
     "caption": "Legenda",
     "hashtags": "Hashtags",
     "cta": "CTA",
@@ -953,6 +956,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "title": row.get("title"),
         "support_text": row.get("support_text"),
         "script": row.get("script"),
+        "edit_notes": row.get("edit_notes"),
         "caption": row.get("caption"),
         "hashtags": row.get("hashtags"),
         "cta": row.get("cta"),
@@ -1652,6 +1656,7 @@ POST_TEXT_FIELDS = (
     "title",
     "support_text",
     "script",
+    "edit_notes",
     "caption",
     "hashtags",
     "cta",
@@ -1707,8 +1712,10 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
         data[field] = clean_text(form.get(field))
 
     if fmt != "video":
-        # Roteiro só existe para vídeo, mas não apagamos o que já havia.
+        # Roteiro e orientações de edição só existem para vídeo, mas não
+        # apagamos o que já havia.
         data.pop("script")
+        data.pop("edit_notes")
 
     for field in POST_URL_FIELDS:
         data[field] = clean_url(form.get(field))
@@ -2479,32 +2486,32 @@ SHORT_WEEKDAYS = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 def group_by_date(posts, today=None):
     """
-    Lista por data: as peças em aberto em ordem de postagem, separadas
-    por dia (todos os clientes juntos), e as publicadas à parte, da mais
-    recente para a mais antiga.
+    Lista por data: as peças em aberto e as publicadas, cada grupo em ordem
+    de postagem e separado por dia (todos os clientes juntos).
     """
     today = today or now_local().date()
-    days = {}
 
-    for post in sorted(
-        (p for p in posts if p["status"] != "published"), key=lambda p: p["post_at"]
-    ):
-        day = post["post_date"]
-        label = f"{SHORT_WEEKDAYS[day.weekday()]}, {day.strftime('%d/%m')}"
-        if day == today:
-            label += " · Hoje"
-        elif day == today + timedelta(days=1):
-            label += " · Amanhã"
-        days.setdefault(
-            day, {"label": label, "is_today": day == today, "is_past": day < today, "posts": []}
-        )["posts"].append(post)
+    def by_day(items):
+        days = {}
+        for post in sorted(items, key=lambda p: p["post_at"]):
+            day = post["post_date"]
+            label = f"{SHORT_WEEKDAYS[day.weekday()]}, {day.strftime('%d/%m')}"
+            if day == today:
+                label += " · Hoje"
+            elif day == today + timedelta(days=1):
+                label += " · Amanhã"
+            days.setdefault(
+                day,
+                {"label": label, "is_today": day == today, "is_past": day < today, "posts": []},
+            )["posts"].append(post)
+        return list(days.values())
 
-    published = sorted(
-        (p for p in posts if p["status"] == "published"),
-        key=lambda p: p["post_at"],
-        reverse=True,
-    )
-    return {"days": list(days.values()), "published": published}
+    published = [p for p in posts if p["status"] == "published"]
+    return {
+        "days": by_day(p for p in posts if p["status"] != "published"),
+        "published_days": by_day(published),
+        "published": published,
+    }
 
 
 def month_grid(first_day):

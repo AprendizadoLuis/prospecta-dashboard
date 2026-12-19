@@ -32,7 +32,7 @@ from services import social_service as ss
 from services.auth_service import get_db_connection
 from services.task_service import APP_TZ, insert_task
 
-DEFAULT_COUNTS = {"video": 4, "static": 4, "carousel": 0, "stories": 0}
+DEFAULT_COUNTS = {"video": 4, "static": 4, "carousel": 0, "stories": 0, "organic": 0}
 DEFAULT_WEEKDAYS = [2, 4]  # terça e quinta
 DEFAULT_TIME = time(18, 0)
 MAX_PER_FORMAT = 60
@@ -195,6 +195,7 @@ def get_client_settings(client_id):
             "static": row["static_count"],
             "carousel": row["carousel_count"],
             "stories": row["stories_count"],
+            "organic": row.get("organic_count") or 0,
         },
         "weekdays": sorted(row["weekdays"] or DEFAULT_WEEKDAYS),
         "post_time": row["post_time"].strftime("%H:%M"),
@@ -283,16 +284,17 @@ def save_client_settings(cur, client_id, params, actor_id):
     cur.execute(
         """
         INSERT INTO social_client_settings (
-            client_id, video_count, static_count, carousel_count, stories_count,
+            client_id, video_count, static_count, carousel_count, stories_count, organic_count,
             weekdays, post_time, owner_id, designer_id, editor_id,
             hashtags, drive_folder_url, updated_by, updated_at
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
         ON CONFLICT (client_id) DO UPDATE SET
             video_count = EXCLUDED.video_count,
             static_count = EXCLUDED.static_count,
             carousel_count = EXCLUDED.carousel_count,
             stories_count = EXCLUDED.stories_count,
+            organic_count = EXCLUDED.organic_count,
             weekdays = EXCLUDED.weekdays,
             post_time = EXCLUDED.post_time,
             owner_id = EXCLUDED.owner_id,
@@ -309,6 +311,7 @@ def save_client_settings(cur, client_id, params, actor_id):
             counts["static"],
             counts["carousel"],
             counts["stories"],
+            counts.get("organic", 0),
             params["weekdays"],
             params["post_time"],
             params.get("owner_id"),
@@ -1353,6 +1356,7 @@ def _routine_params(cur, row, competence, approver_id):
             "static": row["static_count"],
             "carousel": row["carousel_count"],
             "stories": row["stories_count"],
+            "organic": row.get("organic_count") or 0,
         },
         "weekdays": sorted(row["weekdays"] or DEFAULT_WEEKDAYS),
         "post_time": row["post_time"],

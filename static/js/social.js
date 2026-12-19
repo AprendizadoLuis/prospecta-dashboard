@@ -747,6 +747,96 @@
         });
     }
 
+    /* ---------- Peça: avisa antes de sair com alterações sem salvar ---------- */
+
+    function setupUnsavedGuard() {
+        const form = document.getElementById("smPostForm");
+        if (!form) return;
+
+        const snapshot = () => new URLSearchParams(new FormData(form)).toString();
+        let saved = snapshot();
+        let leaving = false;
+        const isDirty = () => !leaving && snapshot() !== saved;
+
+        const dialog = document.createElement("dialog");
+        dialog.className = "sm-dialog";
+        dialog.innerHTML =
+            '<form method="dialog" class="sm-dialog-form">' +
+            "<h2>Deseja salvar?</h2>" +
+            '<p class="sm-hint">Você alterou esta peça e ainda não salvou.</p>' +
+            '<div class="sm-dialog-actions">' +
+            '<button value="cancel" class="btn btn-light">Cancelar</button>' +
+            '<button value="discard" class="btn btn-light">Sair sem salvar</button>' +
+            '<button value="save" class="btn btn-primary">Sim, salvar</button>' +
+            "</div></form>";
+        document.body.appendChild(dialog);
+
+        const ask = () => new Promise((resolve) => {
+            dialog.returnValue = "cancel";
+            dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+            dialog.showModal();
+        });
+
+        async function save() {
+            const response = await fetch(form.action || window.location.href, {
+                method: "POST",
+                body: new FormData(form),
+                credentials: "same-origin",
+            });
+            if (response.ok && response.redirected) {
+                saved = snapshot();
+                return true;
+            }
+            // Erro de validação: envia o formulário de verdade para mostrar o erro.
+            leaving = true;
+            form.submit();
+            return false;
+        }
+
+        async function guard(proceed) {
+            const choice = await ask();
+            if (choice === "cancel") return;
+            if (choice === "save" && !(await save())) return;
+            if (choice === "discard") leaving = true;
+            proceed();
+        }
+
+        form.addEventListener("submit", () => { leaving = true; });
+
+        document.addEventListener("submit", (event) => {
+            const other = event.target;
+            if (other === form || other.method === "dialog" || !isDirty()) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const submitter = event.submitter;
+            guard(() => {
+                leaving = true;
+                other.requestSubmit(submitter && submitter.form === other ? submitter : undefined);
+            });
+        }, true);
+
+        document.addEventListener("click", (event) => {
+            const link = event.target.closest("a[href]");
+            if (!link || event.defaultPrevented || event.button !== 0) return;
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (link.target && link.target !== "_self") return;
+            if (link.hasAttribute("download") || link.getAttribute("href").startsWith("#")) return;
+            if (!isDirty()) return;
+            event.preventDefault();
+            guard(() => {
+                leaving = true;
+                window.location.href = link.href;
+            });
+        }, true);
+
+        // Voltar do navegador, fechar a aba, recarregar: aviso padrão do navegador.
+        window.addEventListener("beforeunload", (event) => {
+            if (!isDirty()) return;
+            event.preventDefault();
+            event.returnValue = "";
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
@@ -768,5 +858,6 @@
         setupGenerateForm();
         setupSideTabs();
         setupMenus();
+        setupUnsavedGuard();
     });
 })();

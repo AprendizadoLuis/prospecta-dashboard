@@ -1702,7 +1702,7 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-list-client .sm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--client-color); margin-right: 6px; vertical-align: middle; }
 .sm-week-row.is-today th { background: #e8f0ff; color: #1769ff; }
 .sm-week-row.is-past th { color: #b4412f; }
-.sm-published-list { margin-top: 18px; }
+.sm-published-list { margin: 4px 0 14px; }
 .sm-published-list > summary {
     cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px;
     padding: 8px 14px; border-radius: 10px; background: #eef1f6; color: #3b4a66; font-weight: 700;

@@ -43,6 +43,13 @@
                 {% if calendar.owner_name %}<span class="sm-avatar sm-avatar-person">{{ initials(calendar.owner_name) }}</span> {{ calendar.owner_name.split(' ')[0] }}
                 {% else %}<i class="bi bi-person-exclamation"></i> Sem responsável{% endif %}
             </span>
+            {% if can_delete %}
+            <form method="POST" action="{{ url_for('excluir_cronograma_social', calendar_id=calendar.id) }}" class="sm-pack-delete"
+                  data-confirm="Tem certeza que deseja excluir este cronograma completo e todos os criativos?&#10;&#10;{{ calendar.client_name }} · {{ calendar.competence_label }} · {{ calendar.post_count }} criativo(s).&#10;As tarefas abertas dele serão canceladas. Não dá para desfazer."
+                  onsubmit="return confirm(this.dataset.confirm)">
+                <button class="sm-pack-meta sm-pack-delete-btn" title="Excluir este cronograma e todos os criativos"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
             <span class="sm-pack-meta" title="Dia de desenvolvimento"><i class="bi bi-pencil-square"></i> {{ calendar.develop_on.strftime('%d/%m') if calendar.develop_on else "Sem dia" }}</span>
             {{ stage_button(
                 url_for('mover_cronograma_social', calendar_id=calendar.id),
@@ -191,11 +198,6 @@
                     <dt>Aprovado</dt><dd>{% if calendar.approved_at %}{{ calendar.approved_at.strftime('%d/%m/%Y %H:%M') }}{% if calendar.auto_approved %} · automaticamente{% elif calendar.approved_by_name %} · registrado por {{ calendar.approved_by_name }}{% endif %}{% else %}—{% endif %}</dd>
                     <dt>Prazo do cliente</dt><dd>{{ calendar.approval_days }} dia(s) útil(eis)</dd>
                 </dl>
-                {% if session.get('user_role') in ('admin', 'coordenador', 'manager') %}
-                <form method="POST" action="{{ url_for('excluir_cronograma_social', calendar_id=calendar.id) }}" onsubmit="return confirm('Excluir o cronograma e todas as peças dele? As tarefas criadas continuam em Tarefas.')">
-                    <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash"></i> Excluir cronograma</button>
-                </form>
-                {% endif %}
             </div>
 
             <div class="sm-side-pane" data-pane="chat" {% if side_tab != "chat" %}hidden{% endif %}>

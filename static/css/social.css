@@ -1744,3 +1744,8 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 /* Atalho Lista -> cronograma do mês */
 .sm-period-calendar { margin-left: auto; color: #1769e0; font-weight: 600; border-color: #b9d3fb; }
 .sm-period-calendar:hover { background: #eaf2fe; color: #0f56bd; }
+
+/* Excluir cronograma (topo) */
+.sm-pack-delete { display: inline; margin: 0; }
+.sm-pack-delete-btn { color: #c92a2a; cursor: pointer; }
+.sm-pack-delete-btn:hover { background: #fff5f5; border-color: #ffc9c9; }

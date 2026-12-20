@@ -2572,14 +2572,63 @@ def sync_calendar_posts(cur, calendar_id, calendar_status, actor_id, at=None):
     return len(rows)
 
 
-def delete_calendar(calendar_id):
+def delete_calendar(calendar_id, actor_id=None):
     """
-    Apaga o cronograma e as peças. As tarefas criadas continuam, e a
-    rotina mensal não cria de novo o mesmo mês.
+    Apaga o cronograma e as peças, e cancela as tarefas abertas ligadas a
+    eles. Peça já publicada (foi para o feed) bloqueia: mude a data dela
+    para outro mês (outro cronograma) antes. A rotina mensal não cria de
+    novo o mesmo mês. Devolve o erro ou None.
     """
+    from services.task_service import _set_status
+
     with get_db_connection() as conn:
-        conn.execute("DELETE FROM social_calendars WHERE id = %s", (str(calendar_id),))
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT code FROM social_posts
+                WHERE calendar_id = %s AND status = 'published'
+                ORDER BY number
+                """,
+                (str(calendar_id),),
+            )
+            published = [row["code"] for row in cur.fetchall()]
+            if published:
+                return (
+                    f"Não dá para excluir: {len(published)} criativo(s) já foram "
+                    f"para o feed ({', '.join(published)}). Mude a data deles para "
+                    "outro mês (outro cronograma) e exclua de novo."
+                )
+
+            cur.execute(
+                """
+                SELECT DISTINCT t.id, t.status, t.created_by, t.assigned_to
+                FROM social_task_links l
+                JOIN tasks t ON t.id = l.task_id
+                WHERE (l.calendar_id = %(id)s
+                       OR l.post_id IN (SELECT id FROM social_posts
+                                        WHERE calendar_id = %(id)s))
+                  AND t.status NOT IN ('completed', 'cancelled', 'not_done')
+                """,
+                {"id": str(calendar_id)},
+            )
+            for task in cur.fetchall():
+                _set_status(
+                    cur,
+                    {
+                        "id": str(task["id"]),
+                        "status": task["status"],
+                        "requires_approval": False,
+                        "approver_id": None,
+                        "created_by": task["created_by"],
+                        "assigned_to": task["assigned_to"],
+                    },
+                    "cancelled",
+                    actor_id,
+                )
+
+            cur.execute("DELETE FROM social_calendars WHERE id = %s", (str(calendar_id),))
         conn.commit()
+    return None
 
 
 # ============================================================

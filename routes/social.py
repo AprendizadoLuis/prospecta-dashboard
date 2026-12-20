@@ -791,6 +791,7 @@ def register_social_routes(app, login_required):
 
         return render_template(
             "social/calendar.html",
+            can_delete=can_manage_team(),
             active_page="social",
             calendar=calendar,
             posts=posts,
@@ -915,14 +916,18 @@ def register_social_routes(app, login_required):
                 )
             )
 
-        ss.delete_calendar(calendar_id)
+        error = ss.delete_calendar(calendar_id, current_user_id())
+        if error:
+            return redirect(
+                url_for("cronograma_social", calendar_id=calendar_id, error=error)
+            )
         return redirect(
             url_for(
-                "cliente_social",
-                client_id=calendar["client_id"],
+                "cronogramas_social",
                 message=(
-                    "Cronograma excluído. As tarefas criadas por ele "
-                    "continuam em Tarefas."
+                    f"Cronograma {calendar['client_name']} · "
+                    f"{calendar['competence_label']} excluído com os criativos. "
+                    "As tarefas abertas dele foram canceladas."
                 ),
             )
         )

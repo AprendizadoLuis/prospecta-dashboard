@@ -102,7 +102,7 @@
                 <li style="--stage: {{ post.status_color }}">
                     <a href="{{ url_for('peca_social', post_id=post.id, next=here) }}" class="sm-post-row">
                         <span class="sm-post-thumb {% if post.in_adjustment %}is-adjusting{% endif %}">
-                            {% if post.cover_url %}<img src="{{ post.cover_url }}" alt="" loading="lazy">{% elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true"><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span>{% else %}<i class="bi {{ post.format_icon }}"></i>{% endif %}
+                            {% if post.cover_url %}<img src="{{ post.cover_url }}" alt="" loading="lazy">{% elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true" {% if post.preview.fallback %}data-ig-fallback="{{ post.preview.fallback.thumb or '' }}"{% endif %}><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span>{% else %}<i class="bi {{ post.format_icon }}"></i>{% endif %}
                             {% if post.in_adjustment %}<span class="sm-adjust-dot" title="Em ajuste"><i class="bi bi-exclamation-triangle-fill"></i></span>{% endif %}
                         </span>
                         <span class="sm-post-text">
@@ -133,7 +133,7 @@
                      {% if not (pv and pv.kind == 'instagram') %}role="button" tabindex="0"{% endif %}
                      title="{{ post.code }} · {{ post.post_at.strftime('%d/%m') }} · {{ post.status_label }}">
                     {% if pv and pv.kind == 'instagram' %}
-                    <div class="sm-feed-embed {% if pv.reel %}is-reel{% endif %}"><div class="sm-feed-zoom"><iframe src="{{ pv.embed }}" loading="lazy" scrolling="no" allowtransparency="true" allow="autoplay; encrypted-media; picture-in-picture" title="Post {{ post.code }} no Instagram"></iframe></div></div>
+                    <div class="sm-feed-embed {% if pv.reel %}is-reel{% endif %}" {% if pv.fallback %}data-ig-fallback="{{ pv.fallback.thumb or '' }}"{% endif %}><div class="sm-feed-zoom"><iframe src="{{ pv.embed }}" loading="lazy" scrolling="no" allowtransparency="true" allow="autoplay; encrypted-media; picture-in-picture" title="Post {{ post.code }} no Instagram"></iframe></div></div>
                     {% elif pv and pv.thumb %}
                     <img src="{{ pv.thumb }}" alt="{{ post.title or post.code }}" loading="lazy" referrerpolicy="no-referrer" data-feed-thumb>
                     <i class="bi {{ post.format_icon }}"></i>

@@ -215,7 +215,7 @@
 {# Capa do post no calendário: capa/Drive, senão o post do Instagram. #}
 {% macro chip_cover(post) -%}
 {% if post.cover_url %}<span class="sm-chip-cover{% if post.in_adjustment %} is-adjusting{% endif %}"><img src="{{ post.cover_url }}" alt="" loading="lazy" draggable="false" onerror="this.parentNode.remove()"></span>
-{%- elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-chip-cover{% if post.in_adjustment %} is-adjusting{% endif %}"><span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true"><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span></span>
+{%- elif post.preview and post.preview.kind == 'instagram' %}<span class="sm-chip-cover{% if post.in_adjustment %} is-adjusting{% endif %}"><span class="sm-feed-embed sm-thumb-embed {% if post.preview.reel %}is-reel{% endif %}" aria-hidden="true" {% if post.preview.fallback %}data-ig-fallback="{{ post.preview.fallback.thumb or '' }}"{% endif %}><span class="sm-feed-zoom"><iframe src="{{ post.preview.embed }}" loading="lazy" scrolling="no" tabindex="-1" title=""></iframe></span></span></span>
 {%- endif %}
 {%- endmacro %}
 

@@ -605,7 +605,64 @@
 
     // Post do Instagram embutido (feed e miniaturas): o embed tem 400px de
     // largura; escala para o tamanho do quadro.
+    // O Instagram avisa a página quando o post aparece (MOUNTED/MEASURE).
+    // Post que ele se recusa a mostrar (música, collab...) só manda LOADING:
+    // sem o aviso em alguns segundos, troca pelo criativo do Drive.
+    const igMounted = new WeakSet();
+    window.addEventListener("message", (event) => {
+        let host = "";
+        try { host = new URL(event.origin).hostname; } catch (error) { return; }
+        if (!/(^|\.)instagram\.com$/.test(host)) return;
+        let data = event.data;
+        if (typeof data === "string") {
+            try { data = JSON.parse(data); } catch (error) { return; }
+        }
+        if (data && (data.type === "MOUNTED" || data.type === "MEASURE") && event.source) {
+            igMounted.add(event.source);
+        }
+    });
+
+    function watchInstagram(frame, onFail) {
+        let done = false;
+        frame.addEventListener("load", () => {
+            setTimeout(() => {
+                if (done || !frame.isConnected) return;
+                done = true;
+                if (!igMounted.has(frame.contentWindow)) onFail();
+            }, 8000);
+        }, { once: true });
+    }
+
+    function setupInstagramFallbacks() {
+        document.querySelectorAll("[data-ig-fallback]").forEach((box) => {
+            const frame = box.querySelector("iframe");
+            if (!frame) return;
+            watchInstagram(frame, () => {
+                const thumb = box.dataset.igFallback;
+                box.classList.add("is-ig-fallback");
+                box.title = "O Instagram não deixa mostrar este post aqui: mostrando o criativo do Drive.";
+                box.innerHTML = "";
+                if (thumb) {
+                    const img = document.createElement("img");
+                    img.src = thumb;
+                    img.alt = "";
+                    img.referrerPolicy = "no-referrer";
+                    box.appendChild(img);
+                } else {
+                    box.innerHTML = '<i class="bi bi-folder2-open"></i>';
+                }
+                const cell = box.closest(".sm-feed-cell");
+                if (cell) {
+                    cell.classList.remove("is-embed");
+                    cell.setAttribute("role", "button");
+                    cell.tabIndex = 0;
+                }
+            });
+        });
+    }
+
     function setupInstagramEmbeds() {
+        setupInstagramFallbacks();
         const embeds = document.querySelectorAll(".sm-feed-embed");
         if (!embeds.length || !("ResizeObserver" in window)) return;
         const observer = new ResizeObserver((entries) => {
@@ -640,10 +697,11 @@
             return node;
         }
 
-        function show(index) {
+        function show(index, useFallback) {
             current = index;
             const item = items[index];
-            const preview = item.preview || {};
+            let preview = item.preview || {};
+            if (useFallback && preview.fallback) preview = preview.fallback;
             media.innerHTML = "";
 
             if (preview.kind === "instagram" || preview.kind === "drive" || preview.kind === "folder") {
@@ -653,7 +711,14 @@
                     allowfullscreen: "",
                     title: `Criativo ${item.code}`,
                 });
-                if (preview.kind === "instagram") frame.className = "is-instagram";
+                if (preview.kind === "instagram") {
+                    frame.className = "is-instagram";
+                    if (preview.fallback) {
+                        watchInstagram(frame, () => {
+                            if (current === index && dialog.open) show(index, true);
+                        });
+                    }
+                }
                 media.appendChild(frame);
             } else if (preview.kind === "video") {
                 media.appendChild(el("video", Object.assign(

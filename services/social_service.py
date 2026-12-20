@@ -525,7 +525,13 @@ def media_preview(file_url, published_url, is_video=False, cover_link=None, vide
     code = instagram_code(published_url)
     if code:
         base = f"https://www.instagram.com/p/{code}/embed"
+        # Se o Instagram recusar mostrar o post (música, collab...), a tela
+        # troca pelo criativo do Drive.
+        fallback = media_preview(
+            file_url, None, is_video, cover_link=cover_link, video_url=video_url
+        )
         return {
+            "fallback": fallback if fallback and fallback.get("kind") else None,
             "kind": "instagram",
             "embed": f"{base}/",
             # No popup a legenda já fica ao lado: sem a do Instagram o post

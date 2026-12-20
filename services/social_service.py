@@ -74,7 +74,7 @@ POST_STATUS_COLORS = {
     "pauta": "#8a94a6",
     "script": "#4c8bf5",
     "plan_client": "#ae3ec9",
-    "plan_approved": "#5c940d",
+    "plan_approved": "#c2255c",
     "recording": "#0c8599",
     "design": "#1769e0",
     "internal_review": "#7048e8",

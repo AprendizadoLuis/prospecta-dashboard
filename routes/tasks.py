@@ -1520,8 +1520,17 @@ def register_task_routes(app, login_required):
             print(f"ERRO AO CARREGAR OS PEDIDOS DE ALTERAÇÃO: {exc}")
             change_requests = []
 
+        try:
+            from services import social_planning as sp
+
+            social_link = sp.task_social_link(task["id"])
+        except Exception as exc:
+            print(f"ERRO AO CARREGAR O VÍNCULO COM O SOCIAL MEDIA: {exc}")
+            social_link = None
+
         return render_template(
             "task_form.html",
+            social_link=social_link,
             active_page="tarefas",
             task=form,
             flow=flow,

@@ -2683,3 +2683,12 @@ button.tasks-tab {
         display: none;
     }
 }
+
+/* Tarefa criada pelo Social media: atalho para a peça ou o cronograma. */
+.task-social-link {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 16px; padding: 10px 14px; border-radius: 12px;
+    background: #f3f0ff; border: 1px solid #e0d8ff; color: #3b2f73; font-size: 14px;
+}
+.task-social-link > i { font-size: 18px; color: #7048e8; }
+.task-social-link > span { flex: 1 1 auto; min-width: 0; }

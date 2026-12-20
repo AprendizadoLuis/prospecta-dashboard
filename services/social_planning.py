@@ -668,6 +668,14 @@ def _create_task(
     link,
 ):
     requires = bool(needs_approval and approver_id and approver_id != owner_id)
+    drive_url = None
+    if link.get("post_id"):
+        # Tarefa da peça já leva a pasta do Drive dela.
+        cur.execute(
+            "SELECT file_url FROM social_posts WHERE id = %s", (str(link["post_id"]),)
+        )
+        row = cur.fetchone()
+        drive_url = (row["file_url"] if isinstance(row, dict) else row[0]) if row else None
     task_id = insert_task(
         cur,
         {
@@ -685,6 +693,7 @@ def _create_task(
             "requires_approval": requires,
             "approver_id": approver_id if requires else None,
             "product_id": product_id,
+            "drive_url": drive_url,
             # Entrega planejada: é o que põe a tarefa no Sprint da semana do
             # prazo (o Sprint conta pela data planejada, não pelo prazo).
             "planned_due_date": due_at.astimezone(APP_TZ).date(),
@@ -1659,6 +1668,56 @@ def _routine_month(cur, row, competence, approver_id):
         (calendar_id, client_id, competence),
     )
     return created
+
+
+def sync_post_drive(cur, post_id, old_url, new_url):
+    """A pasta do Drive da peça mudou: as tarefas abertas dela acompanham."""
+    if not new_url or new_url == old_url:
+        return
+    cur.execute(
+        """
+        UPDATE tasks t SET drive_url = %s, updated_at = now()
+        FROM social_task_links l
+        WHERE l.task_id = t.id AND l.post_id = %s
+          AND t.status <> ALL(%s)
+          AND (t.drive_url IS NULL OR t.drive_url = %s)
+        """,
+        (new_url, str(post_id), list(CLOSED_TASK_STATUSES), old_url or ""),
+    )
+
+
+def task_social_link(task_id):
+    """Peça ou cronograma do Social media ligado à tarefa (para a tela da tarefa)."""
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT l.post_id, l.calendar_id, p.code, p.title,
+                       c.competence
+                FROM social_task_links l
+                LEFT JOIN social_posts p ON p.id = l.post_id
+                LEFT JOIN social_calendars c ON c.id = l.calendar_id
+                WHERE l.task_id = %s
+                LIMIT 1
+                """,
+                (str(task_id),),
+            )
+            row = cur.fetchone()
+    if not row:
+        return None
+    if row["post_id"] and row["code"]:
+        return {
+            "kind": "post",
+            "url": f"/social/pecas/{row['post_id']}",
+            "label": row["code"] + (f" · {row['title']}" if row["title"] else ""),
+        }
+    if row["calendar_id"] and row["competence"]:
+        return {
+            "kind": "calendar",
+            "url": f"/social/cronogramas/{row['calendar_id']}",
+            "label": f"Cronograma de {ss.competence_name(row['competence'])}",
+        }
+    return None
 
 
 def linked_tasks(calendar_id=None, post_id=None):

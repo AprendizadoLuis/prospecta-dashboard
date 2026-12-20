@@ -289,6 +289,16 @@
         </div>
     {% endif %}
 
+    {% if social_link %}
+        <div class="task-social-link">
+            <i class="bi bi-instagram" aria-hidden="true"></i>
+            <span>{{ "Peça" if social_link.kind == "post" else "Cronograma" }} no Social media: <strong>{{ social_link.label }}</strong></span>
+            <a href="{{ social_link.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ "Ver o criativo" if social_link.kind == "post" else "Ver o cronograma" }}
+            </a>
+        </div>
+    {% endif %}
+
     {# Tarefa de um board: a etapa atual e as ações dela. #}
     {% if is_edit and flow %}
         {{ stage_actions(task, flow, back_url, max_rejection_length) }}

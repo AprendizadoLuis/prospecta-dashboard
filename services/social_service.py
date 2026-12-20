@@ -2151,7 +2151,12 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
 
         conn.commit()
 
-    return {"status": new_status, "warning": warning, "tasks": tasks}, None
+    return {
+        "status": new_status,
+        "warning": warning,
+        "tasks": tasks,
+        "adjust": new_status == "adjustments",
+    }, None
 
 
 def reject_review(post, actor_id, role, comment):
@@ -2200,7 +2205,7 @@ def reject_review(post, actor_id, role, comment):
             "A peça não tem designer, editor nem responsável: "
             "a tarefa de ajuste não foi criada."
         )
-    return {"status": back, "warning": warning, "tasks": tasks}, None
+    return {"status": back, "warning": warning, "tasks": tasks, "adjust": True}, None
 
 
 # ============================================================

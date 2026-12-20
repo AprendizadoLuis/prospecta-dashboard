@@ -240,6 +240,7 @@
 
             try {
                 const result = await post(`/social/pecas/${card.dataset.postId}/mover`, data);
+                if (result.task_url) { window.location.href = result.task_url; return; }
                 const target = column.querySelector("[data-column-cards]");
                 target.appendChild(card);
                 card.dataset.postStatus = result.status;
@@ -469,6 +470,7 @@
                         return;
                     }
                     const result = await post(`/social/pecas/${row.dataset.inlinePost}/mover`, data);
+                    if (result.task_url) { window.location.href = result.task_url; return; }
                     control.value = result.status;
                     control.dataset.saved = result.status;
                     const option = control.selectedOptions[0];

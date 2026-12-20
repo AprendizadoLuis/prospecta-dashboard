@@ -542,6 +542,24 @@ def register_social_routes(app, login_required):
             next_post=siblings[index + 1] if 0 <= index < len(siblings) - 1 else None,
         )
 
+    def _adjust_task_url(post, result, fallback):
+        """
+        Reprovou ou o cliente pediu ajuste: abre a tarefa de ajuste criada,
+        para revisar prazo, prioridade e detalhes; Salvar volta para a peça.
+        """
+        if not result or not result.get("adjust") or not result.get("tasks"):
+            return None
+        task_id = sp.latest_adjust_task_id(post["id"])
+        if not task_id:
+            return None
+        return url_for(
+            "editar_tarefa",
+            task_id=task_id,
+            next=fallback,
+            message="Tarefa de ajuste criada. Revise o prazo, a prioridade e o que mais "
+            "precisar e clique em Salvar.",
+        )
+
     def _move_response(post, result, error, fallback):
         if _wants_json():
             if error:
@@ -555,11 +573,16 @@ def register_social_routes(app, login_required):
                     "warning": result.get("warning"),
                     "tasks": result.get("tasks") or 0,
                     "rounds": fresh["rounds"] if fresh else 0,
+                    "task_url": _adjust_task_url(post, result, fallback),
                 }
             )
 
         if error:
             return redirect(_with(fallback, error=error))
+
+        task_url = _adjust_task_url(post, result, fallback)
+        if task_url:
+            return redirect(task_url)
 
         message = "Etapa atualizada: " + ss.POST_STATUSES[result["status"]] + "."
         if result.get("tasks"):

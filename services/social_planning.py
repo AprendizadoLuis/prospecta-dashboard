@@ -1686,6 +1686,26 @@ def sync_post_drive(cur, post_id, old_url, new_url):
     )
 
 
+def latest_adjust_task_id(post_id):
+    """A tarefa de ajuste aberta mais recente da peça (para abrir logo depois)."""
+    with get_db_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT t.id
+                FROM social_task_links l
+                JOIN tasks t ON t.id = l.task_id
+                WHERE l.post_id = %s AND l.kind = 'post_adjust'
+                  AND t.status <> ALL(%s)
+                ORDER BY t.created_at DESC
+                LIMIT 1
+                """,
+                (str(post_id), list(CLOSED_TASK_STATUSES)),
+            )
+            row = cur.fetchone()
+    return str(row["id"]) if row else None
+
+
 def task_social_link(task_id):
     """Peça ou cronograma do Social media ligado à tarefa (para a tela da tarefa)."""
     with get_db_connection() as conn:

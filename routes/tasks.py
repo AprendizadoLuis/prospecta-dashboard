@@ -152,6 +152,9 @@ def _return_target():
             parts.path == base
             or parts.path.startswith(base + "/")
             or _CLIENT_TASKS_PATH.fullmatch(parts.path)
+            # Tarefa aberta a partir do Social media volta para a peça.
+            or parts.path == "/social"
+            or parts.path.startswith("/social/")
         )
     ):
         return None

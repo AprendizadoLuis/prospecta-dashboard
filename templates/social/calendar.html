@@ -38,6 +38,7 @@
         </nav>
 
         <div class="sm-pack-actions">
+            <a class="sm-pack-meta sm-pack-link" href="{{ url_for('social', visao='lista', cliente=calendar.client_id, mes=calendar.competence.strftime('%Y-%m')) }}" title="Abrir os conteúdos deste cliente e deste mês na Lista"><i class="bi bi-list-ul"></i> Ver na lista</a>
             <span class="sm-pack-meta" title="Responsável">
                 {% if calendar.owner_name %}<span class="sm-avatar sm-avatar-person">{{ initials(calendar.owner_name) }}</span> {{ calendar.owner_name.split(' ')[0] }}
                 {% else %}<i class="bi bi-person-exclamation"></i> Sem responsável{% endif %}

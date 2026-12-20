@@ -1711,3 +1711,7 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-published-list > summary span { font-weight: 400; color: #7a879c; font-size: 13px; }
 .sm-published-list[open] > summary { margin-bottom: 10px; }
 .sm-published-list .sm-list-table { opacity: .85; }
+
+/* Cronograma: atalho para os conteúdos na Lista. */
+.sm-pack-link { text-decoration: none; color: #1769e0; font-weight: 600; }
+.sm-pack-link:hover { background: #eaf2fe; color: #0f56bd; }

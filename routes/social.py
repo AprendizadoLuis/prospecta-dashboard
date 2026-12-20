@@ -46,9 +46,9 @@ from services.client_service import get_client, list_clients
 from services.user_service import list_active_users
 
 VIEWS = {
-    "kanban": ("Kanban", "bi-kanban"),
-    "calendario": ("Calendário", "bi-calendar3"),
     "lista": ("Lista", "bi-list-ul"),
+    "calendario": ("Calendário", "bi-calendar3"),
+    "kanban": ("Kanban", "bi-kanban"),
     "aprovacao": ("Fila de aprovação", "bi-hourglass-split"),
 }
 
@@ -331,9 +331,9 @@ def register_social_routes(app, login_required):
     @login_required
     def social():
         _auto_approve()
-        view = request.args.get("visao") or "kanban"
+        view = request.args.get("visao") or "lista"
         if view not in VIEWS:
-            view = "kanban"
+            view = "lista"
 
         filters = _filters_from_request()
         users, clients = _people_and_clients(social_only=True)

@@ -139,6 +139,10 @@
                 <label for="f-script" class="form-label">Roteiro</label>
                 <textarea id="f-script" name="script" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.script or '' }}</textarea>
             </div>
+            <details class="sm-field sm-optional-field" {% if post.references_text %}open{% endif %}>
+                <summary><i class="bi bi-plus-lg" aria-hidden="true"></i> Referências (links)</summary>
+                <textarea id="f-references_text" name="references_text" class="form-control" rows="2" placeholder="Um link por linha" aria-label="Referências (links)" {% if not can_edit %}disabled{% endif %}>{{ post.references_text or '' }}</textarea>
+            </details>
             <details class="sm-field sm-optional-field" {% if post.support_text %}open{% endif %}>
                 <summary><i class="bi bi-plus-lg" aria-hidden="true"></i> Texto de apoio para a legenda</summary>
                 <textarea id="f-support_text" name="support_text" class="form-control" rows="4" aria-label="Texto de apoio para a legenda" {% if not can_edit %}disabled{% endif %}>{{ post.support_text or '' }}</textarea>
@@ -150,10 +154,6 @@
                     <input class="form-check-input" type="checkbox" name="caption_ready" value="1" {% if post.caption_ready %}checked{% endif %} {% if not can_edit %}disabled{% endif %}>
                     <span class="form-check-label"><strong>Legenda pronta</strong> <small class="text-muted">(conta na barra de progresso do cronograma)</small></span>
                 </label>
-            </div>
-            <div class="sm-field">
-                <label for="f-references_text" class="form-label">Referências (links)</label>
-                <textarea id="f-references_text" name="references_text" class="form-control" rows="2" placeholder="Um link por linha" {% if not can_edit %}disabled{% endif %}>{{ post.references_text or '' }}</textarea>
             </div>
         </section>
 

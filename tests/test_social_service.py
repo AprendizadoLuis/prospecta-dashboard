@@ -252,7 +252,7 @@ def test_one_published_post_of_eight_is_12_5_percent():
 def test_each_milestone_is_a_fifth_split_by_posts():
     # Arte anexada conta mesmo em ajuste; legenda conta pela caixinha.
     posts = [
-        milestone_post(status="adjustments", file_url="https://x/a.png"),
+        milestone_post(status="adjustments", cover_link="https://x/a.png"),
         milestone_post(caption_ready=True),
         milestone_post(),
         milestone_post(),
@@ -269,6 +269,15 @@ def test_each_milestone_is_a_fifth_split_by_posts():
         "scheduled": True,
         "published": False,
     }
+
+
+def test_art_needs_the_final_file_not_the_folder():
+    folder = "https://drive.google.com/drive/folders/x"
+    assert not ss.post_milestones(milestone_post(format="static", file_url=folder))["art"]
+    assert ss.post_milestones(milestone_post(format="static", cover_link="https://x/a.png"))["art"]
+    assert not ss.post_milestones(milestone_post(format="video", cover_link="https://x/a.png"))["art"]
+    assert ss.post_milestones(milestone_post(format="video", video_url="https://x/v.mp4"))["art"]
+    assert ss.post_milestones(milestone_post(status="published"))["art"]
 
 
 def test_cover_url_only_for_images():

@@ -812,8 +812,12 @@ def post_milestones(post):
         bool(post.get("scheduled")) or post["status"] in ("scheduled", "published")
     )
     return {
+        # Arte pronta: o link do arquivo final (vídeo no Reels, imagem nos
+        # demais). A pasta do Drive sozinha não conta.
         "art": bool(
-            post.get("file_url") or post.get("cover_link") or post.get("video_url")
+            post.get("video_url")
+            if post.get("format") == "video"
+            else post.get("cover_link")
         )
         or published,
         "caption": bool(post.get("caption_ready")) or published,
@@ -1155,8 +1159,9 @@ _CALENDAR_SELECT = """
             )::int AS approved,
             count(*) FILTER (WHERE status = 'published')::int AS published,
             count(*) FILTER (
-                WHERE file_url IS NOT NULL OR cover_link IS NOT NULL
-                   OR video_url IS NOT NULL OR status = 'published'
+                WHERE (format = 'video' AND NULLIF(video_url, '') IS NOT NULL)
+                   OR (format <> 'video' AND NULLIF(cover_link, '') IS NOT NULL)
+                   OR status = 'published'
             )::int AS m_art,
             count(*) FILTER (
                 WHERE caption_ready OR status = 'published'

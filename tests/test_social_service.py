@@ -154,7 +154,7 @@ def test_move_rules_that_need_no_database():
     assert "Só Bia" in move(
         post(status="internal_review"), "client", ANA, "admin"
     )[1]
-    assert "Só peças que estão com o cliente" in move(
+    assert "Só peças na Revisão interna (reprovadas) ou com o cliente" in move(
         post(status="design"), "adjustments", ANA, "social_media", comment="x"
     )[1]
 

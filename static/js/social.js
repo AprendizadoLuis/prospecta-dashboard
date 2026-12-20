@@ -212,8 +212,10 @@
 
             if (to === "adjustments") {
                 const answer = await askDetails({
-                    title: "Cliente pediu ajuste",
-                    hint: "O que o cliente pediu? Fica registrado no histórico da peça.",
+                    title: from === "internal_review" ? "Reprovar: pedir ajuste" : "Cliente pediu ajuste",
+                    hint: from === "internal_review"
+                        ? "O que precisa mudar? Vira a tarefa de ajuste para quem faz a peça."
+                        : "O que o cliente pediu? Fica registrado no histórico da peça.",
                     comment: true,
                     required: true,
                 });
@@ -424,8 +426,10 @@
         }
         if (to === "adjustments") {
             const answer = await askDetails({
-                title: "Cliente pediu ajuste",
-                hint: "O que o cliente pediu? Fica registrado no histórico da peça.",
+                title: from === "internal_review" ? "Reprovar: pedir ajuste" : "Cliente pediu ajuste",
+                hint: from === "internal_review"
+                    ? "O que precisa mudar? Vira a tarefa de ajuste para quem faz a peça."
+                    : "O que o cliente pediu? Fica registrado no histórico da peça.",
                 comment: true,
                 required: true,
             });

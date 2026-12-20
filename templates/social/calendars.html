@@ -128,7 +128,7 @@
         {% for key, label in periods.items() %}
         <a href="{{ url_for('cronogramas_social', **query_args(visao=view, periodo=None if key == 'abertos' else key, mes=None)) }}"
            class="sm-period {% if filters.period == key %}active{% endif %}"
-           {% if key == "abertos" %}title="Todos que ainda não foram concluídos (concluído = aprovado e com todas as peças publicadas)"{% elif key == "concluidos" %}title="Aprovados e com todas as peças publicadas"{% endif %}>{{ label }}</a>
+           {% if key == "abertos" %}title="Todos que ainda não foram concluídos (concluído = aprovado e com todas as peças publicadas)"{% elif key == "concluidos" %}title="Aprovados e com todas as peças publicadas"{% endif %}>{% if key == "daqui2" %}{{ label }} <small>(estamos adiantados)</small>{% else %}{{ label }}{% endif %}</a>
         {% endfor %}
         {% if filters.month %}
         <span class="sm-period active">{{ filters.month.strftime('%m/%Y') }}</span>

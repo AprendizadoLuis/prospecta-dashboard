@@ -256,10 +256,11 @@
 
 .sm-status-script, .sm-status-recording, .sm-status-design { background: #eef4ff; color: #1756b8; }
 .sm-status-internal_review { background: #f3f0ff; color: #6741d9; }
-.sm-status-client { background: var(--warning-bg); color: var(--warning); }
-.sm-status-adjustments { background: #fff0e6; color: #c2410c; }
-.sm-status-approved { background: var(--success-bg); color: var(--success); }
-.sm-status-published { background: #e6f7f9; color: #0c7285; }
+.sm-status-client { background: #fff0e6; color: #c2410c; }
+.sm-status-adjustments { background: #fff8db; color: #8a6d00; }
+.sm-status-approved { background: #fff0f6; color: #c2255c; }
+.sm-status-scheduled { background: #ebfbee; color: #2f9e44; }
+.sm-status-published { background: #d3f9d8; color: #1b7a2f; }
 
 .sm-cal-draft, .sm-cal-none { background: #eef1f6; color: #66758e; }
 .sm-cal-internal_review { background: #f3f0ff; color: #6741d9; }

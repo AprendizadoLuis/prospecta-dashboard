@@ -74,11 +74,11 @@ POST_STATUS_COLORS = {
     "recording": "#0c8599",
     "design": "#1769e0",
     "internal_review": "#7048e8",
-    "client": "#d99a00",
-    "adjustments": "#e8590c",
-    "approved": "#2b8a3e",
-    "scheduled": "#0ca678",
-    "published": "#0c7285",
+    "client": "#e8590c",
+    "adjustments": "#f2b700",
+    "approved": "#f06595",
+    "scheduled": "#51cf66",
+    "published": "#1b7a2f",
 }
 
 # Etapas do cronograma (planejamento do mês), na ordem do Kanban.
@@ -342,6 +342,11 @@ def next_status(post):
     return None
 
 
+def internal_adjust(post):
+    """Em Ajustes por reprovação na Revisão interna (não foi ao cliente)."""
+    return post.get("status") == "adjustments" and post.get("adjust_source") == "internal"
+
+
 def arrow_status(post):
     """
     Seta "avançar" do botão de etapa da peça. Com o cliente, o caminho
@@ -351,7 +356,7 @@ def arrow_status(post):
     if post["status"] == "client":
         return "approved"
     if post["status"] == "adjustments":
-        return "client"
+        return "internal_review" if internal_adjust(post) else "client"
     return next_status(post)
 
 
@@ -794,7 +799,8 @@ def post_milestones(post):
         )
         or published,
         "caption": bool(post.get("caption_ready")) or published,
-        "sent": scheduled or post["status"] in SENT_STATUSES,
+        "sent": scheduled
+        or (post["status"] in SENT_STATUSES and not internal_adjust(post)),
         "scheduled": scheduled,
         "published": published,
     }
@@ -912,7 +918,11 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     stage_due = row.get(due_field) if due_field else None
 
     waiting_days = None
-    if status in ("client", "adjustments") and row.get("status_changed_at"):
+    if (
+        status in ("client", "adjustments")
+        and row.get("adjust_source") != "internal"
+        and row.get("status_changed_at")
+    ):
         waiting_days = (now - local(row["status_changed_at"])).days
 
     approval_days = row.get("client_approval_days") or default_days
@@ -948,6 +958,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "origin_label": ORIGINS.get(row["origin"], row["origin"]),
         "status": status,
         "status_label": POST_STATUSES.get(status, status),
+        "adjust_source": row.get("adjust_source") if status == "adjustments" else None,
         "status_color": POST_STATUS_COLORS.get(status, "#8a94a6"),
         "title": row.get("title"),
         "support_text": row.get("support_text"),
@@ -1134,7 +1145,8 @@ _CALENDAR_SELECT = """
             )::int AS m_caption,
             count(*) FILTER (
                 WHERE scheduled
-                   OR status IN ('client', 'adjustments', 'approved', 'scheduled', 'published')
+                   OR status IN ('client', 'approved', 'scheduled', 'published')
+                   OR (status = 'adjustments' AND adjust_source IS DISTINCT FROM 'internal')
             )::int AS m_sent,
             count(*) FILTER (
                 WHERE scheduled OR status IN ('scheduled', 'published')
@@ -1234,6 +1246,7 @@ CALENDAR_PERIODS = {
     "abertos": "Em aberto",
     "atual": "Mês atual",
     "proximo": "Próximo mês",
+    "daqui2": "Daqui a 2 meses",
     "concluidos": "Concluídos",
 }
 DEFAULT_CALENDAR_PERIOD = "abertos"
@@ -1257,6 +1270,9 @@ def filter_calendar_period(calendars, period, today):
     if period == "proximo":
         nxt = add_months(current, 1)
         return [c for c in calendars if c["competence"] == nxt]
+    if period == "daqui2":
+        later = add_months(current, 2)
+        return [c for c in calendars if c["competence"] == later]
     if period == "concluidos":
         return [c for c in calendars if calendar_is_done(c)]
     return [c for c in calendars if not calendar_is_done(c)]
@@ -2078,9 +2094,15 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
                 "é com quem aprova a peça, admin ou coordenador."
             )
 
+    if new_status == "adjustments" and old == "internal_review":
+        return reject_review(post, actor_id, role, comment)
+
     if new_status == "adjustments":
         if old != "client":
-            return None, "Só peças que estão com o cliente vão para Ajustes."
+            return None, (
+                "Só peças na Revisão interna (reprovadas) ou com o cliente "
+                "vão para Ajustes."
+            )
         if not comment:
             return None, "Escreva o que o cliente pediu."
 
@@ -2117,7 +2139,11 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
                 events.append(("internal_approved", comment))
 
             if new_status == "client":
-                kind = "changes_sent" if old == "adjustments" else "sent_to_client"
+                kind = (
+                    "changes_sent"
+                    if old == "adjustments" and not internal_adjust(post)
+                    else "sent_to_client"
+                )
                 events.append((kind, comment))
                 sets += ["client_since = now()", "auto_approved = FALSE"]
             elif old == "client":
@@ -2125,8 +2151,13 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
 
             if new_status == "adjustments":
                 events.append(("client_requested_changes", comment))
+                sets.append("adjust_source = 'client'")
+            elif old == "adjustments":
+                sets.append("adjust_source = NULL")
 
-            if new_status in ("approved", "scheduled") and old in ("client", "adjustments"):
+            if new_status in ("approved", "scheduled") and (
+                old == "client" or (old == "adjustments" and not internal_adjust(post))
+            ):
                 events.append(("client_approved", comment))
 
             # Etapa Programado marca o "Programado" da peça (barra de progresso).
@@ -2165,7 +2196,7 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
 
 
 def reject_review(post, actor_id, role, comment):
-    """Reprovação interna: volta para a etapa anterior, com comentário."""
+    """Reprovação interna: a peça vai para Ajustes (ajuste interno), com comentário."""
     if post["status"] != "internal_review":
         return None, "A peça não está na Revisão interna."
 
@@ -2177,7 +2208,7 @@ def reject_review(post, actor_id, role, comment):
     if not comment:
         return None, "Escreva o motivo da reprovação."
 
-    back = previous_status(post)
+    back = "adjustments"
 
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
@@ -2193,7 +2224,9 @@ def reject_review(post, actor_id, role, comment):
             cur.execute(
                 """
                 UPDATE social_posts
-                SET status = %s, status_changed_at = now(), updated_at = now()
+                SET status = %s, adjust_source = 'internal',
+                    status_changed_at = now(), updated_at = now(),
+                    client_since = NULL
                 WHERE id = %s
                 """,
                 (back, post["id"]),
@@ -2611,6 +2644,7 @@ def post_approval_queue(filters=None):
     filters.pop("status", None)
     filters.pop("period", None)
     posts = list_posts({**filters, "statuses": ["client", "adjustments"]})
+    posts = [p for p in posts if not internal_adjust(p)]
     items = [{"item": p, "days": p["waiting_days"] or 0} for p in posts]
     items.sort(key=lambda entry: entry["days"], reverse=True)
     return items
@@ -2667,7 +2701,11 @@ def client_panel(client_id, today=None):
     upcoming = [p for p in posts if p["post_at"] >= now and p["status"] != "published"][
         :5
     ]
-    pending = [p for p in posts if p["status"] in ("client", "adjustments")]
+    pending = [
+        p
+        for p in posts
+        if p["status"] in ("client", "adjustments") and not internal_adjust(p)
+    ]
 
     approved = [p for p in posts if p["status"] in ("approved", "scheduled", "published")]
     first_time = [p for p in approved if not p["had_changes"]]

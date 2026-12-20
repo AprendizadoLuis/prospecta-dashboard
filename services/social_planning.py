@@ -1360,17 +1360,24 @@ def on_task_completed(conn, task_id, actor_id):
             SET status = 'internal_review',
                 status_changed_at = now(),
                 updated_at = now(),
-                client_since = NULL
+                client_since = NULL,
+                adjust_source = NULL
             WHERE id = %s AND status = %s
+            RETURNING (SELECT adjust_source FROM social_posts WHERE id = %s) AS source
             """,
-            (row["post_id"], row["status"]),
+            (row["post_id"], row["status"], row["post_id"]),
         )
-        if cur.rowcount:
+        updated = cur.fetchone() if cur.rowcount else None
+        if updated:
             ss._insert_event(
                 cur,
                 actor_id,
                 "status_changed",
-                "Ajuste do cliente feito."
+                (
+                    "Ajuste interno feito."
+                    if updated["source"] == "internal"
+                    else "Ajuste do cliente feito."
+                )
                 if row["status"] == "adjustments"
                 else "Tarefas de design/edição concluídas.",
                 post_id=str(row["post_id"]),

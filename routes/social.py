@@ -443,7 +443,7 @@ def register_social_routes(app, login_required):
             "editor_id": settings["editor_id"] if settings else None,
             "hashtags": settings["hashtags"] if settings else None,
             "post_at_input": request.values.get("data", "")
-            and f"{request.values['data']}T18:00",
+            and f"{request.values['data']}T{sp.DEFAULT_TIME.strftime('%H:%M')}",
         }
 
         if request.method == "POST":

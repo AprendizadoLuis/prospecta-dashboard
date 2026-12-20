@@ -33,7 +33,7 @@ from services.task_service import APP_TZ, insert_task
 
 DEFAULT_COUNTS = {"video": 4, "static": 4, "carousel": 0, "stories": 0, "organic": 0}
 DEFAULT_WEEKDAYS = [2, 4]  # terça e quinta
-DEFAULT_TIME = time(18, 0)
+DEFAULT_TIME = time(12, 5)
 MAX_PER_FORMAT = 60
 
 APPROVER_KEY = "social_default_approver_id"
@@ -246,7 +246,7 @@ def parse_generate_form(form, valid_user_ids):
 
     try:
         hour, minute = (
-            int(part) for part in str(form.get("post_time") or "18:00").split(":")[:2]
+            int(part) for part in str(form.get("post_time") or DEFAULT_TIME.strftime("%H:%M")).split(":")[:2]
         )
         post_time = time(hour, minute)
     except ValueError:

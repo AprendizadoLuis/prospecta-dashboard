@@ -915,8 +915,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
 
-    /* Painel "Filtros": aberto ou fechado fica lembrado neste navegador.
-       Com algum filtro já escolhido ao abrir a página, ele abre. */
+    /* Painel "Filtros": aberto por padrão para todo mundo; quem fechar
+       continua com ele fechado neste navegador. Com algum filtro já
+       escolhido ao abrir a página, ele abre. */
 
     function setFiltersOpen(open, remember) {
         filtersPanel.hidden = !open;
@@ -936,12 +937,12 @@ document.addEventListener("DOMContentLoaded", function () {
         setFiltersOpen(filtersPanel.hidden, true);
     });
 
-    let rememberedOpen = false;
+    let rememberedOpen = true;
 
     try {
-        rememberedOpen = localStorage.getItem(FILTERS_OPEN_KEY) === "1";
+        rememberedOpen = localStorage.getItem(FILTERS_OPEN_KEY) !== "0";
     } catch (error) {
-        rememberedOpen = false;
+        rememberedOpen = true;
     }
 
     setFiltersOpen(rememberedOpen || Boolean(value(managerFilter)), false);

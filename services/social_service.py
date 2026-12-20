@@ -26,6 +26,8 @@ from services.task_service import APP_TZ, is_uuid
 POST_STATUSES = {
     "pauta": "Pauta",
     "script": "Roteiro e copy",
+    "plan_client": "Cronograma em aprovação",
+    "plan_approved": "Cronograma aprovado",
     "recording": "Gravação",
     "design": "Design e edição",
     "internal_review": "Revisão interna",
@@ -71,6 +73,8 @@ ORIGINS = {
 POST_STATUS_COLORS = {
     "pauta": "#8a94a6",
     "script": "#4c8bf5",
+    "plan_client": "#ae3ec9",
+    "plan_approved": "#5c940d",
     "recording": "#0c8599",
     "design": "#1769e0",
     "internal_review": "#7048e8",
@@ -131,6 +135,11 @@ MILESTONES = {
     "scheduled": "Programado",
     "published": "Publicado",
 }
+# Etapas da peça antes do cronograma ser enviado ao cliente.
+PRE_PLAN_STATUSES = ("pauta", "script")
+# Esperando o cliente aprovar (cronograma ou criativo): aprovação automática.
+CLIENT_WAIT_STATUSES = ("plan_client", "client")
+AUTO_APPROVE_TARGET = {"plan_client": "plan_approved", "client": "approved"}
 SENT_STATUSES = ("client", "adjustments", "approved", "scheduled", "published")
 ADJUSTING_STATUSES = ("internal_review", "adjustments")
 
@@ -730,10 +739,11 @@ def apply_auto_approvals(now=None, force=False):
                 LEFT JOIN social_client_settings s ON s.client_id = cal.client_id
                 WHERE cal.status = 'client' AND cal.client_since IS NOT NULL
                 UNION ALL
-                SELECT 'post', p.id, p.client_since, s.approval_days
+                SELECT 'post:' || p.status, p.id, p.client_since, s.approval_days
                 FROM social_posts p
                 LEFT JOIN social_client_settings s ON s.client_id = p.client_id
-                WHERE p.status = 'client' AND p.client_since IS NOT NULL
+                WHERE p.status IN ('client', 'plan_client')
+                  AND p.client_since IS NOT NULL
                 """
             )
             rows = cur.fetchall()
@@ -746,21 +756,28 @@ def apply_auto_approvals(now=None, force=False):
 
                 is_calendar = row["target"] == "calendar"
                 table = "social_calendars" if is_calendar else "social_posts"
+                source = "client" if is_calendar else row["target"].split(":", 1)[1]
+                target_status = "approved" if is_calendar else AUTO_APPROVE_TARGET[source]
                 extra = (
                     ", approved_at = %(due)s, approved_by = NULL" if is_calendar else ""
                 )
+                # Cronograma aprovado sozinho não é "aprovação automática"
+                # do criativo (o selo da peça).
+                auto_flag = "FALSE" if source == "plan_client" else "TRUE"
                 cur.execute(
                     f"""
                     UPDATE {table}
-                    SET status = 'approved', auto_approved = TRUE,
+                    SET status = %(target)s, auto_approved = {auto_flag},
                         client_since = NULL, status_changed_at = %(due)s,
                         updated_at = now(){extra}
-                    WHERE id = %(id)s AND status = 'client'
+                    WHERE id = %(id)s AND status = %(source)s
                     """,
-                    {"id": row["id"], "due": due},
+                    {"id": row["id"], "due": due, "target": target_status, "source": source},
                 )
                 if not cur.rowcount:
                     continue
+                if is_calendar:
+                    sync_calendar_posts(cur, str(row["id"]), "approved", None, at=due)
 
                 target = {
                     ("calendar_id" if is_calendar else "post_id"): str(row["id"])
@@ -768,10 +785,11 @@ def apply_auto_approvals(now=None, force=False):
                 _insert_event(
                     cur,
                     None,
-                    "auto_approved",
-                    f"Sem resposta do cliente em {days} dia(s) útil(eis).",
-                    from_value="client",
-                    to_value="approved",
+                    "status_changed" if source == "plan_client" else "auto_approved",
+                    f"Sem resposta do cliente em {days} dia(s) útil(eis)"
+                    + (": cronograma aprovado." if source == "plan_client" else "."),
+                    from_value=source,
+                    to_value=target_status,
                     at=due,
                     **target,
                 )
@@ -919,7 +937,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
 
     waiting_days = None
     if (
-        status in ("client", "adjustments")
+        status in ("client", "adjustments", "plan_client", "plan_approved")
         and row.get("adjust_source") != "internal"
         and row.get("status_changed_at")
     ):
@@ -928,7 +946,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     approval_days = row.get("client_approval_days") or default_days
     auto_approve_at = (
         approval_deadline(row.get("client_since"), approval_days)
-        if status == "client"
+        if status in CLIENT_WAIT_STATUSES
         else None
     )
 
@@ -2146,7 +2164,10 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
                 )
                 events.append((kind, comment))
                 sets += ["client_since = now()", "auto_approved = FALSE"]
-            elif old == "client":
+            elif new_status == "plan_client":
+                # Etapa do cronograma: não conta como rodada do criativo.
+                sets.append("client_since = now()")
+            elif old in CLIENT_WAIT_STATUSES:
                 sets.append("client_since = NULL")
 
             if new_status == "adjustments":
@@ -2496,10 +2517,54 @@ def move_calendar(calendar, new_status, actor_id, role, comment=None):
                 comment,
                 calendar_id=calendar["id"],
             )
+            sync_calendar_posts(cur, calendar["id"], new_status, actor_id)
             sp.sync_calendar_task(cur, calendar["id"], actor_id)
         conn.commit()
 
     return {"status": new_status}, None
+
+
+def sync_calendar_posts(cur, calendar_id, calendar_status, actor_id, at=None):
+    """
+    As peças acompanham o cronograma (mesma transação):
+      - cronograma com o cliente: Pauta/Roteiro -> Cronograma em aprovação;
+      - cronograma em ajuste: Cronograma em aprovação -> Roteiro e copy;
+      - cronograma aprovado: Pauta/Roteiro/Cronograma em aprovação ->
+        Cronograma aprovado (o tempo parado ali conta a partir daqui).
+    """
+    moves = {
+        "client": (PRE_PLAN_STATUSES, "plan_client"),
+        "adjusting": (("plan_client",), "script"),
+        "approved": (PRE_PLAN_STATUSES + ("plan_client",), "plan_approved"),
+    }
+    if calendar_status not in moves:
+        return 0
+    sources, target = moves[calendar_status]
+    cur.execute(
+        """
+        UPDATE social_posts
+        SET status = %(target)s::text,
+            client_since = CASE WHEN %(target)s::text = 'plan_client'
+                                THEN COALESCE(%(at)s::timestamptz, now()) END,
+            status_changed_at = COALESCE(%(at)s::timestamptz, now()),
+            updated_at = now()
+        WHERE calendar_id = %(cal)s AND status = ANY(%(sources)s)
+        RETURNING id, status
+        """,
+        {"target": target, "at": at, "cal": str(calendar_id), "sources": list(sources)},
+    )
+    rows = cur.fetchall()
+    for row in rows:
+        _insert_event(
+            cur,
+            actor_id,
+            "status_changed",
+            "Acompanhou o cronograma.",
+            post_id=str(row["id"] if isinstance(row, dict) else row[0]),
+            to_value=target,
+            at=at,
+        )
+    return len(rows)
 
 
 def delete_calendar(calendar_id):

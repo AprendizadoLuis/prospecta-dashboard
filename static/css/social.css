@@ -255,6 +255,8 @@
 }
 
 .sm-status-script, .sm-status-recording, .sm-status-design { background: #eef4ff; color: #1756b8; }
+.sm-status-plan_client { background: #f8f0fc; color: #9c36b5; }
+.sm-status-plan_approved { background: #f4fce3; color: #5c940d; }
 .sm-status-internal_review { background: #f3f0ff; color: #6741d9; }
 .sm-status-client { background: #fff0e6; color: #c2410c; }
 .sm-status-adjustments { background: #fff8db; color: #8a6d00; }

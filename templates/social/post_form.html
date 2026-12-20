@@ -225,7 +225,16 @@
             <p class="sm-warning"><i class="bi bi-exclamation-triangle"></i> O cronograma do mês ainda não foi aprovado pelo cliente.</p>
             {% endif %}
 
-            {% if post.status == "internal_review" %}
+            {% if post.status == "plan_client" %}
+                <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="plan_approved">
+                    <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Cliente aprovou o cronograma</button>
+                </form>
+
+            {% elif post.status == "plan_approved" %}
+            <p class="sm-hint">Cronograma aprovado{% if post.waiting_days %} há {{ post.waiting_days }} dia(s){% endif %}. Próximo passo: {{ "gravação" if post.format == "video" else "design" }}.</p>
+
+            {% elif post.status == "internal_review" %}
                 {% if can_review %}
                 <form method="POST" action="{{ move }}">
                     <input type="hidden" name="status" value="client">

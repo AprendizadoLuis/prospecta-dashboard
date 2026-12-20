@@ -39,11 +39,17 @@ def test_weeks_of_the_month_start_on_monday():
 
 
 def test_recording_is_skipped_for_non_video():
-    static = {"status": "script", "format": "static"}
-    video = {"status": "script", "format": "video"}
+    static = {"status": "plan_approved", "format": "static"}
+    video = {"status": "plan_approved", "format": "video"}
     assert ss.next_status(static) == "design"
     assert ss.next_status(video) == "recording"
-    assert ss.previous_status({"status": "design", "format": "carousel"}) == "script"
+    assert ss.previous_status({"status": "design", "format": "carousel"}) == "plan_approved"
+
+
+def test_plan_stages_come_after_script():
+    assert ss.next_status({"status": "script", "format": "static"}) == "plan_client"
+    assert ss.next_status({"status": "plan_client", "format": "static"}) == "plan_approved"
+    assert ss.AUTO_APPROVE_TARGET["plan_client"] == "plan_approved"
     assert ss.next_status({"status": "published", "format": "video"}) is None
 
 
@@ -322,7 +328,7 @@ def test_calendar_move_rules():
 def test_post_arrow_goes_to_approval_when_with_client():
     assert ss.arrow_status({"status": "client", "format": "static"}) == "approved"
     assert ss.arrow_status({"status": "adjustments", "format": "static"}) == "client"
-    assert ss.arrow_status({"status": "script", "format": "static"}) == "design"
+    assert ss.arrow_status({"status": "plan_approved", "format": "static"}) == "design"
 
 
 def test_post_form_reads_ready_checkboxes():

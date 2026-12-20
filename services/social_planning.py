@@ -666,6 +666,8 @@ def _create_task(
     needs_approval,
     actor_id,
     link,
+    unplanned_reason=None,
+    client_followup=False,
 ):
     requires = bool(needs_approval and approver_id and approver_id != owner_id)
     drive_url = None
@@ -689,7 +691,10 @@ def _create_task(
             "task_type": task_type,
             "estimated_hours": Decimal(hours),
             "due_date": due_at,
-            "planning": "planned",
+            # Ajuste pedido: "Surgiu durante a semana · Solicitação de ajuste".
+            "planning": "unplanned" if unplanned_reason else "planned",
+            "unplanned_reason": unplanned_reason,
+            "client_followup": client_followup,
             "requires_approval": requires,
             "approver_id": approver_id if requires else None,
             "product_id": product_id,
@@ -999,6 +1004,7 @@ def create_adjust_task(cur, post, comment, actor_id, hours=ADJUST_TASK_HOURS, so
         needs_approval=False,
         actor_id=actor_id,
         link={"post_id": post["id"], "kind": "post_adjust"},
+        unplanned_reason="adjustment_request",
     )
     return 1
 
@@ -1107,7 +1113,15 @@ def _recording_tasks(cur, post_id):
     return cur.fetchall()
 
 
-def sync_recording_task(cur, post_id, actor_id):
+def recording_task_due(recording_day):
+    """Conferir a gravação: no próximo dia útil depois dela, às 18h."""
+    day = recording_day + timedelta(days=1)
+    while not ss.is_business_day(day):
+        day += timedelta(days=1)
+    return _due_at(day)
+
+
+def sync_recording_task(cur, post_id, actor_id, date_changed=True):
     """
     Peça de vídeo com prazo de gravação: tarefa para o responsável da
     peça acompanhar se a gravação foi feita, com prazo no dia da gravação.
@@ -1154,15 +1168,21 @@ def sync_recording_task(cur, post_id, actor_id):
             )
         return 0
 
-    due = _due_at(post["recording_due"])
+    due = recording_task_due(post["recording_due"])
     owner = str(post["owner_id"])
 
     if open_tasks:
         for task in open_tasks:
-            # A data planejada é travada no banco: só o prazo acompanha.
+            # A data planejada é travada no banco: só o prazo acompanha, e
+            # só quando a data da gravação mudou (senão vale a renovação).
+            if date_changed:
+                cur.execute(
+                    "UPDATE tasks SET due_date = %s WHERE id = %s",
+                    (due, str(task["id"])),
+                )
             cur.execute(
-                "UPDATE tasks SET due_date = %s, assigned_to = %s, updated_at = now() WHERE id = %s",
-                (due, owner, str(task["id"])),
+                "UPDATE tasks SET assigned_to = %s, updated_at = now() WHERE id = %s",
+                (owner, str(task["id"])),
             )
             if str(task["assigned_to"]) != owner:
                 _replace_assignees(cur, str(task["id"]), [owner])
@@ -1183,7 +1203,8 @@ def sync_recording_task(cur, post_id, actor_id):
         lines.append(f"\nOrientações para o criativo:\n{post['edit_notes']}")
     lines.append(
         "\nConfira se a gravação foi feita e se o material chegou para a edição. "
-        "Se não foi, combine a nova data e atualize o prazo de gravação na peça."
+        "Se não chegou, cobre o cliente e use Renovar com a nova data: a tarefa "
+        "continua aberta até o material chegar."
     )
 
     _create_task(
@@ -1200,6 +1221,7 @@ def sync_recording_task(cur, post_id, actor_id):
         needs_approval=False,
         actor_id=actor_id or owner,
         link={"post_id": str(post["id"]), "kind": RECORDING_TASK_KIND},
+        client_followup=True,
     )
     return 1
 

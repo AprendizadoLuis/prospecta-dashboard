@@ -1905,7 +1905,12 @@ def update_post(post, data, actor_id):
 
             from services import social_planning as sp
 
-            sp.sync_recording_task(cur, post["id"], actor_id)
+            sp.sync_recording_task(
+                cur,
+                post["id"],
+                actor_id,
+                date_changed=data.get("recording_due") != post.get("recording_due"),
+            )
             sp.sync_post_drive(cur, post["id"], post.get("file_url"), data.get("file_url"))
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)

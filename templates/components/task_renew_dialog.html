@@ -1,0 +1,19 @@
+{# Renovar o vencimento: nova data + motivo (lista e tela da tarefa). #}
+<dialog class="task-renew-dialog" id="taskRenewDialog">
+    <form method="POST" id="taskRenewForm">
+        <input type="hidden" name="next" value="">
+        <h2><i class="bi bi-calendar-plus" aria-hidden="true"></i> Renovar vencimento</h2>
+        <p class="task-renew-title" data-renew-title></p>
+        <p class="task-renew-current" data-renew-current></p>
+        <label class="form-label" for="taskRenewDate">Novo vencimento *</label>
+        <input type="date" id="taskRenewDate" name="due_date" class="form-control" required>
+        <label class="form-label mt-3" for="taskRenewReason">Motivo *</label>
+        <textarea id="taskRenewReason" name="reason" class="form-control" rows="3" maxlength="500" required
+            placeholder="Ex.: Cobrei o cliente pelo WhatsApp, prometeu enviar os vídeos até sexta."></textarea>
+        <p class="task-renew-hint" data-renew-hint></p>
+        <div class="task-renew-actions">
+            <button type="button" class="btn btn-light" data-renew-cancel>Cancelar</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Renovar</button>
+        </div>
+    </form>
+</dialog>

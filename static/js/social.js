@@ -872,8 +872,55 @@
 
     // HTML colado (Word, Google Docs, páginas, alguns PDFs) vira texto com
     // as quebras de linha e os parágrafos do original.
+    // Leitor de PDF (PDF.js, Edge, Firefox): cada linha é um trecho com
+    // posição na página. Linhas próximas são o mesmo parágrafo; um espaço
+    // maior que o normal entre elas começa outro parágrafo.
+    function positionedText(doc) {
+        const pieces = [];
+        doc.body.querySelectorAll("[style*='top']").forEach((el) => {
+            const match = /(?:^|;)\s*top\s*:\s*(-?[\d.]+)/i.exec(el.getAttribute("style") || "");
+            const text = (el.textContent || "").replace(/\s+/g, " ");
+            if (!match || !text.trim() || el.querySelector("[style*='top']")) return;
+            pieces.push({ top: parseFloat(match[1]), text });
+        });
+        if (pieces.length < 3) return "";
+
+        const lines = [];
+        pieces.forEach((piece) => {
+            const last = lines[lines.length - 1];
+            if (last && Math.abs(piece.top - last.top) < 2) last.text += piece.text;
+            else lines.push({ top: piece.top, text: piece.text });
+        });
+        if (lines.length < 2) return "";
+
+        const gaps = [];
+        for (let i = 1; i < lines.length; i += 1) {
+            const gap = lines[i].top - lines[i - 1].top;
+            if (gap > 0) gaps.push(gap);
+        }
+        // Espaço normal entre linhas do mesmo parágrafo: o menor que aparece.
+        const normal = gaps.length ? Math.min(...gaps) : 0;
+
+        let out = lines[0].text.trim();
+        for (let i = 1; i < lines.length; i += 1) {
+            const gap = lines[i].top - lines[i - 1].top;
+            const newParagraph = gap < 0 || (normal && gap > normal * 1.3);
+            out += (newParagraph ? "\n" : " ") + lines[i].text.trim();
+        }
+        return out.replace(/ +/g, " ").trim();
+    }
+
     function htmlToText(html) {
         const doc = new DOMParser().parseFromString(html, "text/html");
+        // Link copiado: "texto (endereço)", para não perder o endereço.
+        doc.body.querySelectorAll("a[href^='http']").forEach((link) => {
+            const href = link.getAttribute("href");
+            if (href && !(link.textContent || "").includes(href)) {
+                link.appendChild(doc.createTextNode(` (${href})`));
+            }
+        });
+        const positioned = positionedText(doc);
+        if (positioned) return positioned;
         const BLOCKS = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE", "SECTION", "ARTICLE"]);
         let out = "";
 
@@ -929,7 +976,8 @@
             const text = htmlToText(html);
             // Só troca quando o HTML traz mais quebras de linha do que o texto puro.
             const breaks = (value) => (value.match(/\n/g) || []).length;
-            if (!text || breaks(text) <= breaks(plain)) return;
+            const keepsLink = /\(https?:\/\//.test(text) && !/https?:\/\//.test(plain);
+            if (!text || (breaks(text) <= breaks(plain) && !keepsLink)) return;
             event.preventDefault();
             const start = area.selectionStart;
             const end = area.selectionEnd;

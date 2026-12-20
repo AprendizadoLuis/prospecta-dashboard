@@ -108,6 +108,7 @@ TASK_PLANNING = {
 # Por que a tarefa surgiu fora do planejamento.
 UNPLANNED_REASONS = {
     "client_request": "Pedido do cliente",
+    "adjustment_request": "Solicitação de ajuste",
     "account_issue": "Problema na conta ou campanha",
     "internal": "Demanda interna",
     "missed_in_planning": "Ficou de fora do planejamento",
@@ -841,6 +842,9 @@ _TASK_SELECT = """
         approver.name AS approver_name,
         t.product_id,
         t.drive_url,
+        t.client_followup,
+        t.renewal_count,
+        t.original_due_date,
         t.blocked_reason,
         t.blocked_note,
         t.blocked_at,
@@ -1043,6 +1047,9 @@ def _serialize_task(row):
         "approver_name": row["approver_name"],
         "product_id": str(row["product_id"]) if row["product_id"] else None,
         "drive_url": row.get("drive_url"),
+        "client_followup": bool(row.get("client_followup")),
+        "renewal_count": row.get("renewal_count") or 0,
+        "original_due_date": to_local(row.get("original_due_date")),
         "blocked_reason": row["blocked_reason"],
         "blocked_reason_label": BLOCK_REASONS.get(row["blocked_reason"], ""),
         "blocked_note": row["blocked_note"],
@@ -1497,6 +1504,7 @@ def insert_task(cur, data, actor_id):
         "board_id": data.get("board_id"),
         "planned_due_date": data.get("planned_due_date"),
         "drive_url": data.get("drive_url"),
+        "client_followup": bool(data.get("client_followup")),
     }
 
     cur.execute(
@@ -1521,6 +1529,7 @@ def insert_task(cur, data, actor_id):
             approver_id,
             product_id,
             drive_url,
+            client_followup,
             started_at,
             completed_at
         )
@@ -1544,6 +1553,7 @@ def insert_task(cur, data, actor_id):
             %(approver_id)s,
             %(product_id)s,
             %(drive_url)s,
+            %(client_followup)s,
             CASE WHEN %(status)s::varchar = 'in_progress' THEN now() END,
             CASE WHEN %(status)s::varchar = 'completed' THEN now() END
         )
@@ -1592,6 +1602,8 @@ def update_task(task, data, actor_id):
         "blocked_reason": data.get("blocked_reason"),
         "blocked_note": data.get("blocked_note"),
         "drive_url": data.get("drive_url"),
+        # Ausente (outras telas) mantém o que está gravado.
+        "client_followup": data.get("client_followup"),
         "actor_id": actor_id,
     }
 
@@ -1621,6 +1633,7 @@ def update_task(task, data, actor_id):
                     approver_id = %(approver_id)s,
                     product_id = %(product_id)s,
                     drive_url = %(drive_url)s,
+                    client_followup = COALESCE(%(client_followup)s, client_followup),
                     {_BLOCK_SQL},
                     {_STATUS_TIMESTAMPS_SQL},
                     updated_at = now()
@@ -1678,6 +1691,7 @@ def _update_flow_task(task, data, params, actor_id):
                     unplanned_note = %(unplanned_note)s,
                     product_id = %(product_id)s,
                     drive_url = %(drive_url)s,
+                    client_followup = COALESCE(%(client_followup)s, client_followup),
                     {_BLOCK_SQL},
                     updated_at = now()
                 WHERE id = %(task_id)s
@@ -1950,6 +1964,52 @@ def change_task_due(task, due_date, actor_id):
     return True
 
 
+MAX_RENEW_REASON_LENGTH = 500
+
+
+def renew_task(task, due_date, reason, actor_id):
+    """
+    Renovar: novo vencimento com motivo, a tarefa continua aberta. Guarda
+    o vencimento original na primeira vez e conta as renovações. Tarefa
+    com etapas muda o prazo da etapa atual (flow_service).
+    """
+    from services import flow_service as fs
+
+    old_due = task["due_date"]
+
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            if not task.get("board_id"):
+                cur.execute(
+                    "UPDATE tasks SET due_date = %s WHERE id = %s",
+                    (due_date, task["id"]),
+                )
+            cur.execute(
+                """
+                UPDATE tasks
+                SET original_due_date = COALESCE(original_due_date, %s),
+                    renewal_count = renewal_count + 1,
+                    updated_at = now()
+                WHERE id = %s
+                """,
+                (old_due, task["id"]),
+            )
+            _insert_events(
+                cur,
+                task["id"],
+                actor_id,
+                [(
+                    "renewed",
+                    _event_value("due_date", old_due),
+                    f"{_event_value('due_date', due_date)}|{reason}",
+                )],
+            )
+        conn.commit()
+
+    if task.get("board_id"):
+        fs.change_current_due(task, due_date.astimezone(APP_TZ).date(), actor_id)
+
+
 def change_task_approver(task, requires_approval, approver_id, actor_id):
     """
     Liga, desliga ou troca a aprovação (pedido de alteração aprovado,
@@ -2207,6 +2267,14 @@ def describe_event(event_type, old_value, new_value, user_names):
 
     if event_type == "title":
         return f'renomeou a tarefa de "{old_value}" para "{new_value}"'
+
+    if event_type == "renewed":
+        new_due, _, reason = (new_value or "").partition("|")
+        text = (
+            f"renovou o vencimento de {_format_event_due(old_value)} "
+            f"para {_format_event_due(new_due)}"
+        )
+        return text + (f". Motivo: {reason}" if reason else "")
 
     if event_type == "due_date":
         return (

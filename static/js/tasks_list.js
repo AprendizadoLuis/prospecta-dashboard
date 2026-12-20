@@ -1473,6 +1473,16 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
+        /* Cobrança ao cliente: confirma antes de concluir (senão, Renovar). */
+        if (status === "completed" && window.taskRenewConfirmComplete
+            && !window.taskRenewConfirmComplete(item)) {
+            if (check) {
+                check.checked = false;
+            }
+
+            return;
+        }
+
         const body = new FormData();
 
         body.append("status", status);

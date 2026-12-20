@@ -275,6 +275,16 @@
                     <i class="bi bi-copy" aria-hidden="true"></i> Duplicar
                 </button>
             </form>
+            {% if task.status not in ("completed", "cancelled", "not_done") %}
+            <button type="button" class="btn btn-light task-renew-button" data-renew
+                data-task-id="{{ task.id }}"
+                data-title="{{ task.title }}"
+                data-due-iso="{{ task.due_date.isoformat() if task.due_date and task.due_date.isoformat is defined else '' }}"
+                data-client-followup="{{ '1' if task.client_followup else '' }}"
+                title="Cobrou e precisa de um novo prazo">
+                <i class="bi bi-calendar-plus" aria-hidden="true"></i> Renovar
+            </button>
+            {% endif %}
             {% endif %}
             <a href="{{ back_url }}" class="btn btn-light">
                 Voltar
@@ -411,7 +421,7 @@
             </div>
         {% endif %}
 
-        <form method="POST">
+        <form method="POST" data-task-edit-form>
             <input type="hidden" name="next" value="{{ back_url }}">
 
             <div class="row g-3">
@@ -524,6 +534,14 @@
                     <div class="form-text">Pasta onde o criativo vai ficar, para qualquer pessoa da equipe achar o arquivo. Deixe o acesso liberado para a equipe.</div>
                 </div>
 
+                <div class="col-12">
+                    <label class="task-followup-check">
+                        <input class="form-check-input" type="checkbox" name="client_followup" value="1" {% if task and task.client_followup %}checked{% endif %}>
+                        <span><strong>Cobrança ao cliente</strong>
+                        <small>Depende do cliente: dá para renovar o vencimento sem aprovação do supervisor.</small></span>
+                    </label>
+                </div>
+
                 {% if not flow %}
                 <div class="col-md-4">
                     <label for="status" class="form-label">Status</label>
@@ -561,6 +579,12 @@
                         value="{{ task.due_date_input if task else '' }}"
                         required
                     >
+                    {% if task and task.renewal_count %}
+                    <div class="task-due-original">
+                        Vencimento original: {{ task.original_due_date.strftime('%d/%m/%Y') if task.original_due_date else '—' }}
+                        · renovada {{ task.renewal_count }} {{ 'vez' if task.renewal_count == 1 else 'vezes' }}
+                    </div>
+                    {% endif %}
                 </div>
                 {% endif %}
 
@@ -781,6 +805,7 @@
 {% endblock %}
 
 {% block page_scripts %}
+{% include "components/task_renew_dialog.html" %}
 <script src="{{ url_for('static', filename='js/task_planning.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_approval.js') }}"></script>
 <script>
@@ -800,6 +825,7 @@
 <script src="{{ url_for('static', filename='js/task_drawer_embed.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_timer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/task_drive_field.js') }}"></script>
+<script src="{{ url_for('static', filename='js/task_renew.js') }}"></script>
 
 <script>
     document.querySelectorAll("[data-estimate-group]").forEach(function (group) {

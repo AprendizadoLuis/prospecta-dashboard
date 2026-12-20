@@ -88,6 +88,8 @@ from services.task_service import (
     change_task_due,
     change_task_estimate,
     duplicate_task,
+    renew_task,
+    MAX_RENEW_REASON_LENGTH,
     format_hours,
     change_task_priority,
     change_not_done,
@@ -339,6 +341,7 @@ def _get_task_form_data(default_status="pending", principal=None):
         "blocked_reason": request.form.get("blocked_reason", "").strip() or None,
         "blocked_note": request.form.get("blocked_note", "").strip() or None,
         "drive_url": (request.form.get("drive_url") or "").strip()[:1000] or None,
+        "client_followup": request.form.get("client_followup") == "1",
     }
 
 
@@ -2120,6 +2123,61 @@ def register_task_routes(app, login_required):
             next=_back_url(),
             message="Tarefa duplicada. Ajuste o título e o que mais precisar.",
         ))
+
+    @app.route("/tarefas/<uuid:task_id>/renovar", methods=["POST"])
+    @login_required
+    def renovar_tarefa(task_id):
+        """
+        Renovar o vencimento: novo prazo + motivo, a tarefa continua aberta.
+        Cobrança ao cliente renova direto; nas outras tarefas vale a regra
+        do prazo (quem tem supervisor pede aprovação).
+        """
+        task = get_task(task_id)
+
+        if not task or not _can_manage_task(task):
+            return _back_to_list("Tarefa não encontrada.")
+
+        if task["status"] in ("completed", "cancelled", "not_done"):
+            return _back_to_list("Só dá para renovar uma tarefa aberta.")
+
+        raw = (request.form.get("due_date") or "").strip()
+        if len(raw) == 10:
+            # Só a data: mantém a hora do vencimento atual (ou 18h).
+            hour = task["due_date"].strftime("%H:%M") if task.get("due_date") else "18:00"
+            raw = f"{raw}T{hour}"
+        due_date = parse_due_date(raw)
+        reason = (request.form.get("reason") or "").strip()[:MAX_RENEW_REASON_LENGTH]
+
+        if not due_date:
+            return _back_to_list("Informe a nova data de vencimento.")
+        if not reason:
+            return _back_to_list("Informe o motivo da renovação.")
+
+        new_day = due_date.astimezone(APP_TZ).strftime("%d/%m")
+
+        if (
+            task.get("client_followup")
+            or can_edit_directly()
+            or _is_earlier(task, due_date)
+        ):
+            renew_task(task, due_date, reason, current_user_id())
+            return _back_to_list(f"Tarefa renovada: novo vencimento {new_day}.")
+
+        if task.get("board_id"):
+            pending = _propose_current_stage(task, {
+                "due_date": due_date.astimezone(APP_TZ).date().isoformat(),
+            })
+        else:
+            change = cr.due_change(task, due_date)
+            pending = None
+            if change:
+                created = cr.create(task, current_user_id(), [change], note=reason)
+                pending = (
+                    f"A renovação para {new_day} ficou pendente de aprovação de "
+                    f"{created['approver_name'] or 'um admin ou coordenador'}."
+                )
+
+        return _back_to_list(pending or "Nada mudou.")
 
     @app.route("/tarefas/<uuid:task_id>/estimativa", methods=["POST"])
     @login_required

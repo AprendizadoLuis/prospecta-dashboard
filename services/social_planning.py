@@ -873,6 +873,8 @@ def create_post_tasks(cur, post, actor_id):
             lines.append(f"Arquivo: {post['file_url']}")
         if post.get("edit_card_url"):
             lines.append(f"Card de edição: {post['edit_card_url']}")
+        if post.get("edit_notes"):
+            lines.append(f"\nOrientações para o criativo:\n{post['edit_notes']}")
         lines.append("\nConcluir esta tarefa leva a peça para a Revisão interna.")
 
         _create_task(

@@ -132,17 +132,17 @@
                 <input id="f-title" name="title" class="form-control" value="{{ post.title or '' }}" maxlength="500" {% if not can_edit %}disabled{% endif %}>
             </div>
             <div class="sm-field">
-                <label for="f-support_text" class="form-label">Texto de apoio para a legenda</label>
-                <textarea id="f-support_text" name="support_text" class="form-control" rows="4" {% if not can_edit %}disabled{% endif %}>{{ post.support_text or '' }}</textarea>
+                <label for="f-edit_notes" class="form-label">Orientações para desenvolvimento do criativo</label>
+                <textarea id="f-edit_notes" name="edit_notes" class="form-control" rows="4" placeholder="O que o designer ou o editor precisa saber: texto que vai na arte, como fazer, referências, onde estão as fotos ou os vídeos (link da pasta)…" {% if not can_edit %}disabled{% endif %}>{{ post.edit_notes or '' }}</textarea>
             </div>
             <div class="sm-field" data-video-only {% if post.format != 'video' %}hidden{% endif %}>
                 <label for="f-script" class="form-label">Roteiro</label>
                 <textarea id="f-script" name="script" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.script or '' }}</textarea>
             </div>
-            <div class="sm-field" data-video-only {% if post.format != 'video' %}hidden{% endif %}>
-                <label for="f-edit_notes" class="form-label">Orientações para edição</label>
-                <textarea id="f-edit_notes" name="edit_notes" class="form-control" rows="4" placeholder="Onde estão os vídeos (link da pasta), trechos a usar, texto na tela, música, cortes e o que mais o editor precisa saber." {% if not can_edit %}disabled{% endif %}>{{ post.edit_notes or '' }}</textarea>
-            </div>
+            <details class="sm-field sm-optional-field" {% if post.support_text %}open{% endif %}>
+                <summary><i class="bi bi-plus-lg" aria-hidden="true"></i> Texto de apoio para a legenda</summary>
+                <textarea id="f-support_text" name="support_text" class="form-control" rows="4" aria-label="Texto de apoio para a legenda" {% if not can_edit %}disabled{% endif %}>{{ post.support_text or '' }}</textarea>
+            </details>
             <div class="sm-field">
                 <label for="f-caption" class="form-label">Legenda final</label>
                 <textarea id="f-caption" name="caption" class="form-control" rows="6" {% if not can_edit %}disabled{% endif %}>{{ post.caption or '' }}</textarea>

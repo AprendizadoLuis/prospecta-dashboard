@@ -140,7 +140,7 @@ POST_FIELD_LABELS = {
     "title": "Título",
     "support_text": "Texto de apoio",
     "script": "Roteiro",
-    "edit_notes": "Orientações para edição",
+    "edit_notes": "Orientações do criativo",
     "caption": "Legenda",
     "hashtags": "Hashtags",
     "cta": "CTA",
@@ -1712,10 +1712,8 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
         data[field] = clean_text(form.get(field))
 
     if fmt != "video":
-        # Roteiro e orientações de edição só existem para vídeo, mas não
-        # apagamos o que já havia.
+        # Roteiro só existe para vídeo, mas não apagamos o que já havia.
         data.pop("script")
-        data.pop("edit_notes")
 
     for field in POST_URL_FIELDS:
         data[field] = clean_url(form.get(field))

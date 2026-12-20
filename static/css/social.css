@@ -1715,3 +1715,12 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 /* Cronograma: atalho para os conteúdos na Lista. */
 .sm-pack-link { text-decoration: none; color: #1769e0; font-weight: 600; }
 .sm-pack-link:hover { background: #eaf2fe; color: #0f56bd; }
+
+/* Peça: campo opcional recolhido (abre ao clicar). */
+.sm-optional-field > summary {
+    cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
+    color: #1769e0; font-weight: 600; font-size: 14px; padding: 4px 0;
+}
+.sm-optional-field > summary::-webkit-details-marker { display: none; }
+.sm-optional-field[open] > summary { color: #2b3a55; margin-bottom: 6px; }
+.sm-optional-field[open] > summary i { display: none; }

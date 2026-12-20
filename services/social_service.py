@@ -896,7 +896,19 @@ _POST_SELECT = """
             WHERE l.post_id = p.id
               AND l.kind = 'post_adjust'
               AND t.status NOT IN ('completed', 'cancelled', 'not_done')
-        ) AS has_open_adjust
+        ) AS has_open_adjust,
+        COALESCE((
+            SELECT array_agg(pc.client_id::text ORDER BY cc.name)
+            FROM social_post_collabs pc
+            JOIN clients cc ON cc.id = pc.client_id
+            WHERE pc.post_id = p.id
+        ), '{}') AS collab_ids,
+        COALESCE((
+            SELECT array_agg(cc.name ORDER BY cc.name)
+            FROM social_post_collabs pc
+            JOIN clients cc ON cc.id = pc.client_id
+            WHERE pc.post_id = p.id
+        ), '{}') AS collab_names
     FROM social_posts p
     JOIN clients c ON c.id = p.client_id
     LEFT JOIN social_calendars cal ON cal.id = p.calendar_id
@@ -965,6 +977,8 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "client_id": str(row["client_id"]),
         "client_name": row.get("client_name"),
         "client_color": _client_color(row["client_id"]),
+        "collab_ids": list(row.get("collab_ids") or []),
+        "collab_names": list(row.get("collab_names") or []),
         "calendar_id": str(row["calendar_id"]) if row.get("calendar_id") else None,
         "calendar_status": row.get("calendar_status"),
         "calendar_status_label": CALENDAR_STATUSES.get(row.get("calendar_status")),
@@ -1057,12 +1071,30 @@ def list_posts(filters=None, today=None):
     params = []
 
     if _uuid_or_none(filters.get("client_id")):
-        where.append("p.client_id = %s")
-        params.append(filters["client_id"])
+        # O cliente da peça ou um cliente em collab nela.
+        where.append(
+            "(p.client_id = %s OR EXISTS (SELECT 1 FROM social_post_collabs pc "
+            "WHERE pc.post_id = p.id AND pc.client_id = %s))"
+        )
+        params += [filters["client_id"], filters["client_id"]]
 
     if _uuid_or_none(filters.get("calendar_id")):
-        where.append("p.calendar_id = %s")
-        params.append(filters["calendar_id"])
+        if filters.get("with_collabs"):
+            # Cronograma: as peças dele e as collabs do cliente no mesmo mês.
+            where.append(
+                """(p.calendar_id = %s OR EXISTS (
+                    SELECT 1 FROM social_post_collabs pc
+                    JOIN social_calendars oc ON oc.id = %s
+                    WHERE pc.post_id = p.id AND pc.client_id = oc.client_id
+                      AND p.post_at >= oc.competence::timestamp AT TIME ZONE 'America/Sao_Paulo'
+                      AND p.post_at < (oc.competence + interval '1 month')::timestamp
+                                      AT TIME ZONE 'America/Sao_Paulo'
+                ))"""
+            )
+            params += [filters["calendar_id"], filters["calendar_id"]]
+        else:
+            where.append("p.calendar_id = %s")
+            params.append(filters["calendar_id"])
 
     if _uuid_or_none(filters.get("owner_id")):
         where.append("%s IN (p.owner_id, p.designer_id, p.editor_id)")
@@ -1771,7 +1803,44 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
     for field in POST_FLAG_FIELDS:
         data[field] = form.get(field) == "1"
 
+    if form.get("collab_present") == "1":
+        data["collab_ids"] = sorted(
+            {
+                cid
+                for cid in (_uuid_or_none(v) for v in form.getlist("collab_ids"))
+                if cid and cid != data.get("client_id")
+            }
+        )
+
     return data, None
+
+
+def save_collabs(cur, post, collab_ids, actor_id):
+    """Troca os clientes em collab da peça (o cliente principal fica fora)."""
+    wanted = {c for c in collab_ids if c and c != str(post["client_id"])}
+    current = set(post.get("collab_ids") or [])
+    if wanted == current:
+        return
+    cur.execute("DELETE FROM social_post_collabs WHERE post_id = %s", (post["id"],))
+    for client_id in sorted(wanted):
+        cur.execute(
+            "INSERT INTO social_post_collabs (post_id, client_id) VALUES (%s, %s) "
+            "ON CONFLICT DO NOTHING",
+            (post["id"], client_id),
+        )
+    cur.execute(
+        "SELECT string_agg(name, ', ' ORDER BY name) AS names FROM clients WHERE id = ANY(%s::uuid[])",
+        (sorted(wanted),),
+    )
+    row = cur.fetchone()
+    names = (row["names"] if isinstance(row, dict) else row[0]) if row else None
+    _insert_event(
+        cur,
+        actor_id,
+        "edited",
+        f"Collab com: {names}" if names else "Collab removida",
+        post_id=post["id"],
+    )
 
 
 _RENUMBER_SQL = (
@@ -1821,6 +1890,13 @@ def create_post(data, actor_id):
                 },
                 actor_id,
             )
+            if data.get("collab_ids"):
+                save_collabs(
+                    cur,
+                    {"id": post_id, "client_id": data["client_id"], "collab_ids": []},
+                    data["collab_ids"],
+                    actor_id,
+                )
             from services import social_planning as sp
 
             sp.sync_recording_task(cur, post_id, actor_id)
@@ -1957,6 +2033,9 @@ def update_post(post, data, actor_id):
                 date_changed=data.get("recording_due") != post.get("recording_due"),
             )
             sp.sync_post_drive(cur, post["id"], post.get("file_url"), data.get("file_url"))
+
+            if "collab_ids" in data:
+                save_collabs(cur, post, data["collab_ids"], actor_id)
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
 
@@ -2723,6 +2802,16 @@ def social_clients():
                 """
             )
             rows = cur.fetchall()
+            # Clientes que só aparecem em collab (ex.: sem Social media
+            # contratado) também entram no filtro.
+            seen = {row["id"] for row in rows}
+            cur.execute(
+                """
+                SELECT DISTINCT c.id, c.name, NULL::uuid AS responsible_user_id
+                FROM social_post_collabs pc JOIN clients c ON c.id = pc.client_id
+                """
+            )
+            rows += [row for row in cur.fetchall() if row["id"] not in seen]
 
     return sorted(
         (

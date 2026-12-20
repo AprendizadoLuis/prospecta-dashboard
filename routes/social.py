@@ -148,6 +148,15 @@ def _other_clients(social):
     ]
 
 
+def _collab_clients():
+    """Clientes para marcar collab: ativos e em rascunho (ex.: Espaço Tanaka)."""
+    return [
+        c
+        for c in list_clients()
+        if c.get("is_active") is not False or c.get("status") == "draft"
+    ]
+
+
 def _valid_user_ids(users):
     return {user["id"] for user in users}
 
@@ -482,6 +491,7 @@ def register_social_routes(app, login_required):
             error=error,
             pillars=ss.PILLARS,
             origins=ss.ORIGINS,
+            collab_clients=_collab_clients(),
             can_edit=True,
             next_url=_next_url(url_for("social")),
         )
@@ -535,6 +545,7 @@ def register_social_routes(app, login_required):
             message=request.args.get("message"),
             pillars=ss.PILLARS,
             origins=ss.ORIGINS,
+            collab_clients=_collab_clients(),
             can_edit=can_edit,
             can_review=ss.can_decide_review(post, current_user_id(), current_role()),
             next_status=ss.next_status(post),
@@ -784,7 +795,10 @@ def register_social_routes(app, login_required):
                     )
                 )
 
-        posts = ss.list_posts({"calendar_id": calendar["id"]})
+        # As peças do cronograma e as collabs do cliente no mesmo mês; o
+        # andamento conta só as peças do próprio cronograma.
+        posts = ss.list_posts({"calendar_id": calendar["id"], "with_collabs": True})
+        own_posts = [p for p in posts if p["calendar_id"] == calendar["id"]]
         feed = sorted(posts, key=lambda p: p["post_at"], reverse=True)
         previous, following = ss.calendar_neighbors(calendar)
         approver_id = sp.get_default_approver_id()
@@ -811,7 +825,7 @@ def register_social_routes(app, login_required):
                 }
                 for p in feed
             ],
-            progress=ss.progress_from_posts(posts),
+            progress=ss.progress_from_posts(own_posts),
             events=ss.list_events(calendar_id=calendar["id"]),
             messages=ss.list_messages(calendar_id=calendar["id"]),
             tasks=sp.linked_tasks(calendar_id=calendar["id"]),

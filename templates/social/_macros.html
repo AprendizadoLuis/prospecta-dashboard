@@ -108,6 +108,9 @@
 {%- endmacro %}
 
 {% macro post_alerts(post) -%}
+{% if post.collab_names %}
+<span class="sm-badge sm-badge-collab" title="Collab de {{ post.client_name }} com {{ post.collab_names|join(', ') }}"><i class="bi bi-people-fill"></i> Collab</span>
+{% endif %}
 {% if post.auto_approved %}
 <span class="sm-badge sm-badge-auto" title="Aprovada automaticamente: o cliente não respondeu em {{ post.approval_days }} dia(s) útil(eis)"><i class="bi bi-hourglass-bottom"></i> Aprov. automática</span>
 {% endif %}

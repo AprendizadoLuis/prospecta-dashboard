@@ -254,7 +254,8 @@
     white-space: nowrap;
 }
 
-.sm-status-script, .sm-status-recording, .sm-status-design { background: #eef4ff; color: #1756b8; }
+.sm-status-script, .sm-status-design { background: #eef4ff; color: #1756b8; }
+.sm-status-recording { background: #fff4e6; color: #d9480f; }
 .sm-status-plan_client { background: #f8f0fc; color: #9c36b5; }
 .sm-status-plan_approved { background: #ffdeeb; color: #a61e4d; }
 .sm-status-internal_review { background: #f3f0ff; color: #6741d9; }

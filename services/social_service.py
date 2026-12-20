@@ -75,7 +75,7 @@ POST_STATUS_COLORS = {
     "script": "#4c8bf5",
     "plan_client": "#ae3ec9",
     "plan_approved": "#c2255c",
-    "recording": "#0c8599",
+    "recording": "#ffa94d",
     "design": "#1769e0",
     "internal_review": "#7048e8",
     "client": "#e8590c",

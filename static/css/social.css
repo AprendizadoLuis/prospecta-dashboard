@@ -1740,3 +1740,7 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-optional-field > summary::-webkit-details-marker { display: none; }
 .sm-optional-field[open] > summary { color: #2b3a55; margin-bottom: 6px; }
 .sm-optional-field[open] > summary i { display: none; }
+
+/* Atalho Lista -> cronograma do mês */
+.sm-period-calendar { margin-left: auto; color: #1769e0; font-weight: 600; border-color: #b9d3fb; }
+.sm-period-calendar:hover { background: #eaf2fe; color: #0f56bd; }

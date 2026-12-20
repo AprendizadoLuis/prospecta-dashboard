@@ -377,6 +377,20 @@ def register_social_routes(app, login_required):
                 context["by_date"] = ss.group_by_date(posts)
             context["post_total"] = len(posts)
 
+        # Cliente e mês escolhidos: atalho para o cronograma do mês.
+        competence = None
+        if view == "calendario":
+            competence = context.get("shown_month")
+        elif filters.get("month"):
+            competence = filters["month"]
+        elif filters.get("period") in ("current", "next", "plus2"):
+            competence = ss.period_range(filters["period"])[0]
+        if filters.get("client_id") and competence and view != "aprovacao":
+            found = ss.list_calendars(
+                client_id=filters["client_id"], competences=[competence]
+            )
+            context["month_calendar"] = found[0] if found else None
+
         return render_template(
             "social/index.html",
             active_page="social",

@@ -110,6 +110,9 @@
         {% if filters.month %}
         <span class="sm-period active">{{ filters.month.strftime('%m/%Y') }}</span>
         {% endif %}
+        {% if month_calendar %}
+        <a class="sm-period sm-period-calendar" href="{{ url_for('cronograma_social', calendar_id=month_calendar.id) }}" title="Abrir o cronograma de {{ month_calendar.client_name }} · {{ month_calendar.competence_label }}"><i class="bi bi-calendar3"></i> Ver cronograma</a>
+        {% endif %}
     </div>
     {% endif %}
 

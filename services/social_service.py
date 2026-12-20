@@ -31,7 +31,8 @@ POST_STATUSES = {
     "internal_review": "Revisão interna",
     "client": "Com o cliente",
     "adjustments": "Ajustes",
-    "approved": "Aprovado/Programado",
+    "approved": "Aprovado",
+    "scheduled": "Programado",
     "published": "Publicado",
 }
 STATUS_ORDER = list(POST_STATUSES)
@@ -76,6 +77,7 @@ POST_STATUS_COLORS = {
     "client": "#d99a00",
     "adjustments": "#e8590c",
     "approved": "#2b8a3e",
+    "scheduled": "#0ca678",
     "published": "#0c7285",
 }
 
@@ -129,7 +131,7 @@ MILESTONES = {
     "scheduled": "Programado",
     "published": "Publicado",
 }
-SENT_STATUSES = ("client", "adjustments", "approved", "published")
+SENT_STATUSES = ("client", "adjustments", "approved", "scheduled", "published")
 ADJUSTING_STATUSES = ("internal_review", "adjustments")
 
 # Nomes dos campos da peça no histórico de edições.
@@ -768,12 +770,6 @@ def apply_auto_approvals(now=None, force=False):
                     at=due,
                     **target,
                 )
-                if not is_calendar:
-                    from services import social_planning as sp
-
-                    post = get_post(row["id"], cur)
-                    if post:
-                        sp.create_check_task(cur, post, None)
                 approved += 1
         conn.commit()
 
@@ -788,9 +784,9 @@ def apply_auto_approvals(now=None, force=False):
 def post_milestones(post):
     """Marcos cumpridos por uma peça. Publicada conta todos."""
     published = post["status"] == "published"
-    # A etapa "Aprovado/Programado" já conta como programado.
+    # A etapa "Programado" já conta como programado.
     scheduled = (
-        bool(post.get("scheduled")) or post["status"] in ("approved", "published")
+        bool(post.get("scheduled")) or post["status"] in ("scheduled", "published")
     )
     return {
         "art": bool(
@@ -978,7 +974,7 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
         "client_due": row.get("client_due"),
         "stage_due": stage_due,
         "stage_late": bool(stage_due and stage_due < now.date() and not published),
-        "late": bool(post_at < now and status not in ("approved", "published")),
+        "late": bool(post_at < now and status not in ("scheduled", "published")),
         "published_at": local(row.get("published_at")),
         "rounds": row.get("rounds") or 0,
         "had_changes": bool(row.get("had_changes")),
@@ -1052,7 +1048,7 @@ def list_posts(filters=None, today=None):
     if period in ("current", "next", "plus2"):
         start, end = period_range(period, today)
     elif period == "overdue":
-        where.append("p.post_at < now() AND p.status NOT IN ('approved', 'published')")
+        where.append("p.post_at < now() AND p.status NOT IN ('scheduled', 'published')")
     elif period == "published":
         where.append("p.status = 'published'")
 
@@ -1126,7 +1122,7 @@ _CALENDAR_SELECT = """
         SELECT
             count(*)::int AS total,
             count(*) FILTER (
-                WHERE status IN ('approved', 'published')
+                WHERE status IN ('approved', 'scheduled', 'published')
             )::int AS approved,
             count(*) FILTER (WHERE status = 'published')::int AS published,
             count(*) FILTER (
@@ -1138,10 +1134,10 @@ _CALENDAR_SELECT = """
             )::int AS m_caption,
             count(*) FILTER (
                 WHERE scheduled
-                   OR status IN ('client', 'adjustments', 'approved', 'published')
+                   OR status IN ('client', 'adjustments', 'approved', 'scheduled', 'published')
             )::int AS m_sent,
             count(*) FILTER (
-                WHERE scheduled OR status IN ('approved', 'published')
+                WHERE scheduled OR status IN ('scheduled', 'published')
             )::int AS m_scheduled
         FROM social_posts WHERE calendar_id = cal.id
     ) pc ON TRUE
@@ -1780,6 +1776,9 @@ def create_post(data, actor_id):
                 },
                 actor_id,
             )
+            from services import social_planning as sp
+
+            sp.sync_recording_task(cur, post_id, actor_id)
         conn.commit()
 
     return post_id
@@ -1903,6 +1902,10 @@ def update_post(post, data, actor_id):
                 from services import social_planning as sp
 
                 sp.reschedule_check_task(cur, post["id"], data["post_at"])
+
+            from services import social_planning as sp
+
+            sp.sync_recording_task(cur, post["id"], actor_id)
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
 
@@ -2058,14 +2061,14 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
     # Voltar de "Com o cliente" para a Revisão interna (ou antes): quando
     # a equipe viu algo a melhorar antes do cliente responder. Só quem
     # aprova a peça, admin, coordenador ou gestor.
-    if old == "client" and new_status not in ("adjustments", "approved"):
+    if old == "client" and new_status not in ("adjustments", "approved", "scheduled"):
         backward = status_index(new_status) < status_index(old)
         if not backward or not (
             role in FALLBACK_APPROVER_ROLES or can_decide_review(post, actor_id, role)
         ):
             return None, (
                 'De "Com o cliente" a peça só vai para Ajustes '
-                "ou para Aprovado/Programado. Voltar para a Revisão interna "
+                "ou para Aprovado ou Programado. Voltar para a Revisão interna "
                 "é com quem aprova a peça, admin ou coordenador."
             )
 
@@ -2117,8 +2120,12 @@ def move_post(post, new_status, actor_id, role, comment=None, link=None):
             if new_status == "adjustments":
                 events.append(("client_requested_changes", comment))
 
-            if new_status == "approved" and old in ("client", "adjustments"):
+            if new_status in ("approved", "scheduled") and old in ("client", "adjustments"):
                 events.append(("client_approved", comment))
+
+            # Etapa Programado marca o "Programado" da peça (barra de progresso).
+            if new_status == "scheduled":
+                sets.append("scheduled = TRUE")
 
             if new_status == "published":
                 sets.append("published_at = now()")
@@ -2651,7 +2658,7 @@ def client_panel(client_id, today=None):
     ]
     pending = [p for p in posts if p["status"] in ("client", "adjustments")]
 
-    approved = [p for p in posts if p["status"] in ("approved", "published")]
+    approved = [p for p in posts if p["status"] in ("approved", "scheduled", "published")]
     first_time = [p for p in approved if not p["had_changes"]]
     rate = round(100 * len(first_time) / len(approved)) if approved else None
 

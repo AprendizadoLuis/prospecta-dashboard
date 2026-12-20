@@ -136,7 +136,7 @@
     {# ============================== CALENDÁRIO ============================== #}
 {% macro list_head() %}
             <colgroup>
-                <col data-col="code"><col data-col="client"><col data-col="title"><col data-col="format"><col data-col="date"><col data-col="status"><col data-col="owner"><col data-col="alerts">
+                <col data-col="code"><col data-col="client"><col data-col="title"><col data-col="format"><col data-col="date"><col data-col="status"><col data-col="owner"><col data-col="drive"><col data-col="alerts">
             </colgroup>
             <thead>
                 <tr>
@@ -147,6 +147,7 @@
                     <th data-col="date">Data<span class="sm-col-resize" data-resize="date" aria-hidden="true"></span></th>
                     <th data-col="status">Status<span class="sm-col-resize" data-resize="status" aria-hidden="true"></span></th>
                     <th data-col="owner">Responsável<span class="sm-col-resize" data-resize="owner" aria-hidden="true"></span></th>
+                    <th data-col="drive" class="sm-col-drive">Drive</th>
                     <th data-col="alerts"></th>
                 </tr>
             </thead>
@@ -190,6 +191,7 @@
                             {% endif %}
                         </select>
                     </td>
+                    <td class="sm-col-drive">{% if post.file_url %}<a href="{{ post.file_url }}" target="_blank" rel="noopener" class="sm-drive-link" title="Abrir a pasta do Drive" aria-label="Abrir a pasta do Drive de {{ post.code }}"><i class="bi bi-folder2-open"></i></a>{% endif %}</td>
                     <td>{{ post_alerts(post) }}</td>
                 </tr>
                 {% else %}
@@ -201,6 +203,7 @@
                     <td>{{ post.post_at.strftime('%d/%m %H:%M') }}</td>
                     <td>{{ status_pill(post.status, post.status_label) }}</td>
                     <td>{{ post.owner_name or "—" }}</td>
+                    <td class="sm-col-drive">{% if post.file_url %}<a href="{{ post.file_url }}" target="_blank" rel="noopener" class="sm-drive-link" title="Abrir a pasta do Drive" aria-label="Abrir a pasta do Drive de {{ post.code }}"><i class="bi bi-folder2-open"></i></a>{% endif %}</td>
                     <td>{{ post_alerts(post) }}</td>
                 </tr>
                 {% endif %}
@@ -281,7 +284,7 @@
             {{ list_head() }}
             {% for day in by_date.published_days %}
             <tbody>
-                <tr class="sm-week-row{% if day.is_today %} is-today{% endif %}"><th colspan="8">{{ day.label }}</th></tr>
+                <tr class="sm-week-row{% if day.is_today %} is-today{% endif %}"><th colspan="9">{{ day.label }}</th></tr>
                 {% for post in day.posts %}{{ list_row(post) }}{% endfor %}
             </tbody>
             {% endfor %}
@@ -296,7 +299,7 @@
         {{ list_head() }}
         {% for day in by_date.days %}
         <tbody>
-            <tr class="sm-week-row{% if day.is_today %} is-today{% elif day.is_past %} is-past{% endif %}"><th colspan="8">{{ day.label }}</th></tr>
+            <tr class="sm-week-row{% if day.is_today %} is-today{% elif day.is_past %} is-past{% endif %}"><th colspan="9">{{ day.label }}</th></tr>
             {% for post in day.posts %}{{ list_row(post) }}{% endfor %}
         </tbody>
         {% endfor %}

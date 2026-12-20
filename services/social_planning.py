@@ -6,12 +6,12 @@ Tarefas criadas aqui são tarefas comuns do Hub (cliente, produto Social
 media, prazo às 18h, "Planejada"): aparecem na lista, nos filtros por
 pessoa e no Sprint. O vínculo com o módulo fica em social_task_links.
 
-Rotina mensal: cada cliente tem um "dia do cronograma". O sistema cria
-sozinho o cronograma do mês seguinte (com as peças, pelos padrões do
+Rotina mensal: cada cliente tem um "dia útil do cronograma" (o Nº dia
+útil do mês anterior à competência) e as horas estimadas da tarefa. O
+sistema cria sozinho o cronograma (com as peças, pelos padrões do
 cliente) e a tarefa "Cronograma de <mês>" para o social media, com
-prazo nesse dia do mês anterior à competência. Todos os cronogramas do
-mês aparecem de uma vez; a partir do dia ROUTINE_LOOKAHEAD_DAY já
-aparecem também os do mês seguinte.
+prazo nesse dia útil. A tarefa aparece ROUTINE_LEAD_BUSINESS_DAYS dias
+úteis antes do prazo, para o social media poder antecipar.
 
 A tarefa acompanha o cronograma: muda de responsável e de prazo junto
 com ele e é concluída quando ele vai para a aprovação interna; concluir
@@ -21,7 +21,6 @@ As tarefas fixas do antigo playbook (planejamento, legendas, aprovação,
 programação e check-in) não são mais criadas.
 """
 
-import calendar as calendar_module
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
@@ -48,7 +47,9 @@ CALENDAR_TASK_HOURS = "4"
 MANUAL_DEVELOP_BUSINESS_DAYS = 3
 # Etapas em que o cronograma ainda está sendo feito (a tarefa fica aberta).
 CALENDAR_TASK_OPEN_STATUSES = ("to_develop", "developing")
-ROUTINE_LOOKAHEAD_DAY = 25
+# A tarefa do cronograma aparece estes dias úteis antes do prazo.
+ROUTINE_LEAD_BUSINESS_DAYS = 10
+MAX_DEVELOP_BUSINESS_DAY = 20
 
 POST_TASK_KINDS = ("post_design", "post_edit", "post_adjust")
 ADJUST_TASK_HOURS = 24
@@ -56,6 +57,8 @@ CLIENT_ADJUST_TASK_HOURS = 48
 # Peça programada: um dia útil depois da postagem, o responsável confere
 # se ela foi para o feed. Concluir a tarefa marca a peça como Publicada.
 CHECK_TASK_KIND = "post_check"
+# Prazo de gravação na peça de vídeo: o responsável acompanha se gravou.
+RECORDING_TASK_KIND = "post_recording"
 CLOSED_TASK_STATUSES = ("completed", "cancelled", "not_done")
 
 
@@ -570,11 +573,33 @@ def fridays(first_day):
     return ss.month_days_on(first_day, {5})
 
 
+def nth_business_day(first_day, n):
+    """O Nº dia útil do mês (sem sábados, domingos e feriados)."""
+    day = first_day
+    count = 0
+    while True:
+        if ss.is_business_day(day):
+            count += 1
+            if count >= n:
+                return day
+        nxt = day + timedelta(days=1)
+        if nxt.month != first_day.month:
+            return day
+        day = nxt
+
+
+def business_days_before(day, count):
+    """`count` dias úteis antes de `day`."""
+    while count > 0:
+        day -= timedelta(days=1)
+        if ss.is_business_day(day):
+            count -= 1
+    return day
+
+
 def routine_develop_on(competence, develop_day):
-    """Dia de desenvolvimento da rotina: `develop_day` do mês anterior."""
-    previous = ss.add_months(competence, -1)
-    last = calendar_module.monthrange(previous.year, previous.month)[1]
-    return previous.replace(day=min(int(develop_day), last))
+    """Dia de desenvolvimento da rotina: o Nº dia útil do mês anterior."""
+    return nth_business_day(ss.add_months(competence, -1), int(develop_day))
 
 
 def default_develop_on(competence, develop_day=None):
@@ -596,15 +621,20 @@ def manual_develop_on(competence, develop_day=None, today=None):
     return max(default_develop_on(competence, develop_day), minimum)
 
 
-def routine_competences(today):
+def routine_competences(today, develop_day):
     """
-    Meses que a rotina garante hoje: o próximo (feito neste mês) e, a
-    partir do dia ROUTINE_LOOKAHEAD_DAY, também o seguinte.
+    Meses que a rotina cria hoje para um cliente: os que têm o prazo
+    (dia útil do cronograma) entre hoje e os próximos
+    ROUTINE_LEAD_BUSINESS_DAYS dias úteis. Prazo que já passou fica de
+    fora (esse mês se gera à mão, em "Gerar mês").
     """
     first = ss.month_start(today)
-    months = [ss.add_months(first, 1)]
-    if today.day >= ROUTINE_LOOKAHEAD_DAY:
-        months.append(ss.add_months(first, 2))
+    months = []
+    for ahead in (1, 2, 3):
+        competence = ss.add_months(first, ahead)
+        due = routine_develop_on(competence, develop_day)
+        if business_days_before(due, ROUTINE_LEAD_BUSINESS_DAYS) <= today <= due:
+            months.append(competence)
     return months
 
 
@@ -675,9 +705,11 @@ def _calendar_row(cur, calendar_id):
     cur.execute(
         """
         SELECT c.id, c.client_id, c.competence, c.status, c.owner_id,
-               c.develop_on, cl.name AS client_name
+               c.develop_on, cl.name AS client_name,
+               cs.calendar_task_hours
         FROM social_calendars c
         JOIN clients cl ON cl.id = c.client_id
+        LEFT JOIN social_client_settings cs ON cs.client_id = c.client_id
         WHERE c.id = %s
         """,
         (str(calendar_id),),
@@ -733,7 +765,7 @@ def ensure_calendar_task(cur, calendar_id, actor_id=None):
         approver_id=None,
         title=calendar_task_title(row["competence"]),
         task_type="other",
-        hours=CALENDAR_TASK_HOURS,
+        hours=str(row.get("calendar_task_hours") or CALENDAR_TASK_HOURS),
         due_at=_due_at(row["develop_on"] or ss.now_local().date()),
         description=(
             f"Desenvolver o cronograma de Social media de {month} "
@@ -986,7 +1018,7 @@ def _open_check_tasks(cur, post_id):
 
 def create_check_task(cur, post, actor_id):
     """
-    Peça em Aprovado/Programado: tarefa para o responsável da peça
+    Peça em Programado: tarefa para o responsável da peça
     conferir se o post foi para o feed. Retorna 1 se criou, senão 0.
     """
     person = post.get("owner_id")
@@ -1052,6 +1084,117 @@ def reschedule_check_task(cur, post_id, post_at):
         )
 
 
+def _recording_tasks(cur, post_id):
+    cur.execute(
+        """
+        SELECT t.id, t.status, t.requires_approval, t.approver_id,
+               t.created_by, t.assigned_to, t.due_date
+        FROM tasks t
+        JOIN social_task_links l ON l.task_id = t.id
+        WHERE l.post_id = %s AND l.kind = %s
+        """,
+        (str(post_id), RECORDING_TASK_KIND),
+    )
+    return cur.fetchall()
+
+
+def sync_recording_task(cur, post_id, actor_id):
+    """
+    Peça de vídeo com prazo de gravação: tarefa para o responsável da
+    peça acompanhar se a gravação foi feita, com prazo no dia da gravação.
+    Mudou o prazo ou o responsável: a tarefa aberta acompanha. Tirou o
+    prazo (ou deixou de ser vídeo): a tarefa aberta é cancelada.
+    Retorna 1 se criou, senão 0.
+    """
+    from services.task_service import _replace_assignees, _set_status
+
+    cur.execute(
+        """
+        SELECT p.id, p.client_id, p.code, p.title, p.format, p.status,
+               p.post_at, p.owner_id, p.recording_due, p.edit_notes,
+               c.name AS client_name, e.name AS editor_name
+        FROM social_posts p
+        JOIN clients c ON c.id = p.client_id
+        LEFT JOIN users e ON e.id = p.editor_id
+        WHERE p.id = %s
+        """,
+        (str(post_id),),
+    )
+    post = cur.fetchone()
+    if not post:
+        return 0
+
+    tasks = _recording_tasks(cur, post_id)
+    open_tasks = [t for t in tasks if t["status"] not in CLOSED_TASK_STATUSES]
+    wanted = post["format"] == "video" and post["recording_due"] and post["owner_id"]
+
+    if not wanted:
+        for task in open_tasks:
+            _set_status(
+                cur,
+                {
+                    "id": str(task["id"]),
+                    "status": task["status"],
+                    "requires_approval": False,
+                    "approver_id": None,
+                    "created_by": task["created_by"],
+                    "assigned_to": task["assigned_to"],
+                },
+                "cancelled",
+                actor_id,
+            )
+        return 0
+
+    due = _due_at(post["recording_due"])
+    owner = str(post["owner_id"])
+
+    if open_tasks:
+        for task in open_tasks:
+            # A data planejada é travada no banco: só o prazo acompanha.
+            cur.execute(
+                "UPDATE tasks SET due_date = %s, assigned_to = %s, updated_at = now() WHERE id = %s",
+                (due, owner, str(task["id"])),
+            )
+            if str(task["assigned_to"]) != owner:
+                _replace_assignees(cur, str(task["id"]), [owner])
+        return 0
+
+    if any(t["status"] == "completed" for t in tasks):
+        return 0
+
+    label = post["title"] or ss.FORMATS.get(post["format"], post["format"])
+    lines = [
+        f"Peça {post['code']} (Vídeo/Reels) de {post['client_name']}.",
+        f"Gravação prevista para {post['recording_due'].strftime('%d/%m/%Y')}.",
+        f"Postagem: {post['post_at'].astimezone(APP_TZ).strftime('%d/%m/%Y %H:%M')}.",
+    ]
+    if post.get("editor_name"):
+        lines.append(f"Editor do vídeo: {post['editor_name']}.")
+    if post.get("edit_notes"):
+        lines.append(f"\nOrientações para o criativo:\n{post['edit_notes']}")
+    lines.append(
+        "\nConfira se a gravação foi feita e se o material chegou para a edição. "
+        "Se não foi, combine a nova data e atualize o prazo de gravação na peça."
+    )
+
+    _create_task(
+        cur,
+        client_id=post["client_id"],
+        product_id=_social_product(cur),
+        owner_id=owner,
+        approver_id=None,
+        title=f"{post['code']} · Acompanhar gravação: {label}",
+        task_type="other",
+        hours="0.25",
+        due_at=due,
+        description="\n".join(lines),
+        needs_approval=False,
+        actor_id=actor_id or owner,
+        link={"post_id": str(post["id"]), "kind": RECORDING_TASK_KIND},
+    )
+    return 1
+
+
 def _open_post_tasks(cur, post_id):
     cur.execute(
         """
@@ -1096,9 +1239,29 @@ def sync_post_tasks(cur, post, old, new, actor_id, comment=None):
             source="client",
         )
 
-    if new == "approved" and old != "approved":
+    # Chegou ao Design e edição (ou além): a gravação já aconteceu.
+    if ss.status_index(new) >= design >= 0:
+        from services.task_service import _set_status as _close
+
+        for task in _recording_tasks(cur, post["id"]):
+            if task["status"] not in CLOSED_TASK_STATUSES:
+                _close(
+                    cur,
+                    {
+                        "id": str(task["id"]),
+                        "status": task["status"],
+                        "requires_approval": False,
+                        "approver_id": None,
+                        "created_by": task["created_by"],
+                        "assigned_to": task["assigned_to"],
+                    },
+                    "completed",
+                    actor_id,
+                )
+
+    if new == "scheduled" and old != "scheduled":
         created += create_check_task(cur, post, actor_id)
-    elif old == "approved" and new != "approved":
+    elif old == "scheduled" and new != "scheduled":
         close_check_tasks(
             cur,
             post["id"],
@@ -1201,7 +1364,7 @@ def _check_task_completed(cur, task_id, actor_id):
     if not row:
         return False
 
-    if row["status"] == "approved":
+    if row["status"] in ("approved", "scheduled"):
         cur.execute(
             """
             UPDATE social_posts
@@ -1209,7 +1372,7 @@ def _check_task_completed(cur, task_id, actor_id):
                 published_at = now(),
                 status_changed_at = now(),
                 updated_at = now()
-            WHERE id = %s AND status = 'approved'
+            WHERE id = %s AND status IN ('approved', 'scheduled')
             """,
             (row["post_id"],),
         )
@@ -1220,7 +1383,7 @@ def _check_task_completed(cur, task_id, actor_id):
                 "status_changed",
                 "Conferido no feed.",
                 post_id=str(row["post_id"]),
-                from_value="approved",
+                from_value=row["status"],
                 to_value="published",
             )
     return True
@@ -1279,8 +1442,8 @@ def list_routine_clients():
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT c.id, c.name, s.develop_day,
-                       u.name AS owner_name
+                SELECT c.id, c.name, s.develop_day, s.calendar_task_hours,
+                       u.id AS owner_id, u.name AS owner_name
                 FROM clients c
                 LEFT JOIN social_client_settings s ON s.client_id = c.id
                 LEFT JOIN LATERAL (
@@ -1312,6 +1475,8 @@ def list_routine_clients():
             "id": str(row["id"]),
             "name": row["name"],
             "develop_day": row["develop_day"],
+            "hours": row["calendar_task_hours"],
+            "owner_id": str(row["owner_id"]) if row["owner_id"] else None,
             "owner_name": row["owner_name"],
         }
         for row in rows
@@ -1323,29 +1488,57 @@ def parse_develop_day(value):
     raw = str(value or "").strip()
     if not raw:
         return None, None
-    if not raw.isdigit() or not 1 <= int(raw) <= 31:
-        return None, "O dia do cronograma vai de 1 a 31."
+    if not raw.isdigit() or not 1 <= int(raw) <= MAX_DEVELOP_BUSINESS_DAY:
+        return None, f"O dia útil do cronograma vai de 1 a {MAX_DEVELOP_BUSINESS_DAY}."
     return int(raw), None
 
 
-def save_develop_days(days, actor_id):
-    """{client_id: dia ou None}: grava o dia do cronograma de cada cliente."""
+def parse_calendar_hours(value):
+    """Horas da tarefa do cronograma: '' -> padrão; '6' ou '1,5' -> Decimal."""
+    raw = str(value or "").strip().replace(",", ".")
+    if not raw:
+        return None, None
+    try:
+        hours = Decimal(raw)
+    except Exception:  # noqa: BLE001
+        return None, "Horas inválidas."
+    if not Decimal("0.25") <= hours <= Decimal("40"):
+        return None, "As horas vão de 0,25 a 40."
+    return hours, None
+
+
+def save_develop_days(days, actor_id, hours=None, owners=None):
+    """
+    {client_id: dia ou None}: grava o dia útil do cronograma de cada
+    cliente; `hours` ({client_id: horas ou None}) e `owners`
+    ({client_id: social media ou None}) junto, quando vierem.
+    """
+    hours = hours or {}
+    owners = owners or {}
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             for client_id, day in days.items():
                 cur.execute(
                     """
                     INSERT INTO social_client_settings
-                        (client_id, develop_day, updated_by, updated_at)
-                    VALUES (%s, %s, %s, now())
+                        (client_id, develop_day, calendar_task_hours, owner_id,
+                         updated_by, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, now())
                     ON CONFLICT (client_id) DO UPDATE SET
                         develop_day = EXCLUDED.develop_day,
+                        calendar_task_hours = EXCLUDED.calendar_task_hours,
+                        owner_id = COALESCE(EXCLUDED.owner_id, social_client_settings.owner_id),
                         updated_by = EXCLUDED.updated_by,
                         updated_at = now()
                     WHERE social_client_settings.develop_day
-                          IS DISTINCT FROM EXCLUDED.develop_day
+                              IS DISTINCT FROM EXCLUDED.develop_day
+                       OR social_client_settings.calendar_task_hours
+                              IS DISTINCT FROM EXCLUDED.calendar_task_hours
+                       OR (EXCLUDED.owner_id IS NOT NULL
+                           AND social_client_settings.owner_id
+                               IS DISTINCT FROM EXCLUDED.owner_id)
                     """,
-                    (client_id, day, actor_id),
+                    (client_id, day, hours.get(client_id), owners.get(client_id), actor_id),
                 )
         conn.commit()
 
@@ -1412,7 +1605,7 @@ def run_calendar_routine(today=None, force=False):
             approver_id = get_default_approver_id(cur)
 
             for row in rows:
-                for competence in routine_competences(today):
+                for competence in routine_competences(today, row["develop_day"]):
                     cur.execute("SAVEPOINT social_routine")
                     try:
                         created += _routine_month(cur, row, competence, approver_id)
@@ -1452,7 +1645,7 @@ def _routine_month(cur, row, competence, approver_id):
             client_id,
             params,
             None,
-            f"Criado automaticamente (dia {row['develop_day']} do cliente)",
+            f"Criado automaticamente ({row['develop_day']}º dia útil do cliente)",
         )
         if error:
             raise RuntimeError(error)

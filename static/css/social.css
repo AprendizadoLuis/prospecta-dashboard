@@ -1433,12 +1433,13 @@ select.sm-inline {
     --w-date: 175px;
     --w-status: 190px;
     --w-owner: 170px;
+    --w-drive: 70px;
     --w-alerts: 130px;
 }
 .sm-list-table {
     table-layout: fixed;
     width: 100%;
-    min-width: calc(var(--w-code) + var(--w-client) + var(--w-title) + var(--w-format) + var(--w-date) + var(--w-status) + var(--w-owner) + var(--w-alerts));
+    min-width: calc(var(--w-code) + var(--w-client) + var(--w-title) + var(--w-format) + var(--w-date) + var(--w-status) + var(--w-owner) + var(--w-drive) + var(--w-alerts));
 }
 .sm-list-table col[data-col="code"] { width: var(--w-code); }
 .sm-list-table col[data-col="client"] { width: var(--w-client); }
@@ -1447,6 +1448,10 @@ select.sm-inline {
 .sm-list-table col[data-col="date"] { width: var(--w-date); }
 .sm-list-table col[data-col="status"] { width: var(--w-status); }
 .sm-list-table col[data-col="owner"] { width: var(--w-owner); }
+.sm-list-table col[data-col="drive"] { width: var(--w-drive); }
+.sm-list-table .sm-col-drive { text-align: center; }
+.sm-drive-link { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; color: #1769e0; font-size: 17px; text-decoration: none; }
+.sm-drive-link:hover { background: #eaf2fe; color: #0f56bd; }
 .sm-list-table td, .sm-list-table thead th {
     overflow: hidden;
     white-space: nowrap;
@@ -1711,6 +1716,13 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-published-list > summary span { font-weight: 400; color: #7a879c; font-size: 13px; }
 .sm-published-list[open] > summary { margin-bottom: 10px; }
 .sm-published-list .sm-list-table { opacity: .85; }
+
+/* Kanban: clicar no fundo e arrastar rola as colunas. */
+.sm-kanban { cursor: grab; }
+.sm-kanban .sm-card { cursor: pointer; }
+.sm-kanban .sm-card[draggable=true] { cursor: grab; }
+.sm-kanban.is-drag-scrolling,
+.sm-kanban.is-drag-scrolling * { cursor: grabbing !important; user-select: none; }
 
 /* Cronograma: atalho para os conteúdos na Lista. */
 .sm-pack-link { text-decoration: none; color: #1769e0; font-weight: 600; }

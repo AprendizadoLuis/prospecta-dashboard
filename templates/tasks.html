@@ -377,7 +377,7 @@
             {% endif %}
 
             {% if current_user_id %}
-            <button type="button" class="tasks-toolbar-button" id="taskMine" aria-pressed="false" title="Só as tarefas que você executa">
+            <button type="button" class="tasks-toolbar-button" id="taskMine" aria-pressed="false" title="Só as tarefas que você executa" {% if not scope_client %}data-default-on{% endif %}>
                 🙋 Minhas tarefas
             </button>
             {% endif %}

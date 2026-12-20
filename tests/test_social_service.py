@@ -64,11 +64,12 @@ def test_slots_spread_over_the_chosen_weekdays():
     assert len(sp.plan_slots(date(2026, 12, 1), [1], time(9, 0), 7)) == 7
 
 
-def test_routine_develop_day_is_in_the_previous_month():
-    # Dia 1 -> o cronograma de janeiro é feito em 1º de dezembro.
-    assert sp.routine_develop_on(date(2027, 1, 1), 1) == date(2026, 12, 1)
-    # Dia 31 em mês curto: último dia (fevereiro de 2027 tem 28).
-    assert sp.routine_develop_on(date(2027, 3, 1), 31) == date(2027, 2, 28)
+def test_routine_develop_day_is_a_business_day_of_the_previous_month():
+    # 1º dia útil de janeiro de 2027: dia 1 é feriado, 2 e 3 fim de semana.
+    assert sp.routine_develop_on(date(2027, 2, 1), 1) == date(2027, 1, 4)
+    assert sp.routine_develop_on(date(2027, 2, 1), 8) == date(2027, 1, 13)
+    # Mais dias úteis do que o mês tem: o último dia do mês.
+    assert sp.routine_develop_on(date(2027, 3, 1), 30) == date(2027, 2, 28)
 
 
 def test_default_develop_on_without_client_day_is_first_friday():
@@ -76,19 +77,20 @@ def test_default_develop_on_without_client_day_is_first_friday():
     assert sp.default_develop_on(date(2027, 1, 1), 3) == date(2026, 12, 3)
 
 
-def test_routine_competences_look_ahead_from_day_25():
-    assert sp.routine_competences(date(2026, 12, 18)) == [date(2027, 1, 1)]
-    assert sp.routine_competences(date(2026, 12, 25)) == [
-        date(2027, 1, 1),
-        date(2027, 2, 1),
-    ]
+def test_routine_competences_open_ten_business_days_before_the_due():
+    # 1º dia útil de janeiro (04/01): aparece 10 dias úteis antes (17/12).
+    assert sp.routine_competences(date(2026, 12, 16), 1) == []
+    assert sp.routine_competences(date(2026, 12, 17), 1) == [date(2027, 2, 1)]
+    assert sp.routine_competences(date(2027, 1, 4), 1) == [date(2027, 2, 1)]
+    # Prazo que já passou não é criado sozinho.
+    assert sp.routine_competences(date(2027, 1, 5), 1) == []
 
 
 def test_parse_develop_day():
     assert sp.parse_develop_day("") == (None, None)
     assert sp.parse_develop_day(" 5 ") == (5, None)
     assert sp.parse_develop_day("0")[1]
-    assert sp.parse_develop_day("32")[1]
+    assert sp.parse_develop_day("21")[1]
     assert sp.parse_develop_day("x")[1]
 
 

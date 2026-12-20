@@ -182,7 +182,7 @@
                     </div>
                     <div class="sm-field">
                         <label for="c-notes" class="form-label">Observações</label>
-                        <textarea id="c-notes" name="notes" class="form-control" rows="3" {% if not can_edit %}disabled{% endif %}>{{ calendar.notes or '' }}</textarea>
+                        <textarea id="c-notes" name="notes" class="form-control" rows="3" data-sm-grow {% if not can_edit %}disabled{% endif %}>{{ calendar.notes or '' }}</textarea>
                     </div>
                     {% if can_edit %}<button class="btn btn-primary w-100">Salvar</button>{% endif %}
                 </form>

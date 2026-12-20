@@ -123,7 +123,7 @@
     <section class="sm-panel sm-settings">
         <h2>Dia do cronograma</h2>
         {% if develop_day %}
-        <p class="sm-hint">Todo mês o cronograma do mês seguinte é criado sozinho, com a tarefa para o social media no dia <strong>{{ develop_day }}</strong> (ex.: o de janeiro é feito em {{ develop_day }} de dezembro).</p>
+        <p class="sm-hint">Todo mês o cronograma é criado sozinho, com a tarefa para o social media vencendo no <strong>{{ develop_day }}º dia útil</strong> do mês anterior (ex.: o de fevereiro vence no {{ develop_day }}º dia útil de janeiro). A tarefa aparece 10 dias úteis antes, para dar para antecipar.</p>
         {% else %}
         <p class="sm-hint">Sem dia definido: os cronogramas deste cliente não são criados automaticamente.</p>
         {% endif %}

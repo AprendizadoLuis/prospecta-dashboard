@@ -205,8 +205,8 @@
                 return;
             }
 
-            if (from === "client" && to !== "adjustments" && to !== "approved") {
-                showError("De \"Com o cliente\" a peça só vai para Ajustes ou para Aprovado/Programado.");
+            if (from === "client" && to !== "adjustments" && to !== "approved" && to !== "scheduled") {
+                showError("De \"Com o cliente\" a peça só vai para Ajustes, Aprovado ou Programado.");
                 return;
             }
 
@@ -417,8 +417,8 @@
             showError("Gravação é só para vídeo; esta peça vai direto para Design e edição.");
             return null;
         }
-        if (from === "client" && to !== "adjustments" && to !== "approved") {
-            showError("De \"Com o cliente\" a peça só vai para Ajustes ou para Aprovado/Programado.");
+        if (from === "client" && to !== "adjustments" && to !== "approved" && to !== "scheduled") {
+            showError("De \"Com o cliente\" a peça só vai para Ajustes, Aprovado ou Programado.");
             return null;
         }
         if (to === "adjustments") {
@@ -837,10 +837,110 @@
         });
     }
 
+    /* ---------- Kanban: clicar no fundo e arrastar rola as colunas ---------- */
+
+    function setupDragScroll(board) {
+        const SKIP = ".sm-card, .sm-chip, a, button, input, select, textarea, summary, label, [contenteditable]";
+        let start = null;
+
+        board.addEventListener("mousedown", (event) => {
+            if (event.button !== 0 || event.target.closest(SKIP)) return;
+            if (board.scrollWidth <= board.clientWidth) return;
+            start = { x: event.clientX, left: board.scrollLeft, moved: false };
+        });
+        window.addEventListener("mousemove", (event) => {
+            if (!start) return;
+            const dx = event.clientX - start.x;
+            if (!start.moved && Math.abs(dx) < 4) return;
+            if (!start.moved) {
+                start.moved = true;
+                board.classList.add("is-drag-scrolling");
+            }
+            event.preventDefault();
+            board.scrollLeft = start.left - dx;
+        });
+        window.addEventListener("mouseup", () => {
+            if (!start) return;
+            start = null;
+            board.classList.remove("is-drag-scrolling");
+        });
+    }
+
+    /* ---------- Caixas de texto: colar com parágrafos e crescer com o conteúdo ---------- */
+
+    // HTML colado (Word, Google Docs, páginas, alguns PDFs) vira texto com
+    // as quebras de linha e os parágrafos do original.
+    function htmlToText(html) {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const BLOCKS = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE", "SECTION", "ARTICLE"]);
+        let out = "";
+
+        function walk(node) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                out += node.nodeValue.replace(/\s+/g, " ");
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (node.tagName === "BR") { out += "\n"; return; }
+            if (node.tagName === "STYLE" || node.tagName === "SCRIPT") return;
+            const block = BLOCKS.has(node.tagName);
+            if (block && out && !out.endsWith("\n")) out += "\n";
+            if (node.tagName === "LI") out += "• ";
+            node.childNodes.forEach(walk);
+            if (block) out += node.tagName === "P" ? "\n\n" : "\n";
+        }
+
+        walk(doc.body);
+        return out
+            .split("\n").map((line) => line.replace(/^ +| +$/g, "")).join("\n")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+    }
+
+    function autoGrow(area) {
+        area.style.height = "auto";
+        const max = Math.max(240, Math.round(window.innerHeight * 0.7));
+        area.style.height = Math.min(area.scrollHeight + 2, max) + "px";
+        area.style.overflowY = area.scrollHeight + 2 > max ? "auto" : "hidden";
+    }
+
+    function setupTextareas() {
+        const areas = document.querySelectorAll(".sm-post-form textarea, .sm-calendar-form textarea, [data-sm-grow]");
+        areas.forEach((area) => {
+            autoGrow(area);
+            area.addEventListener("input", () => autoGrow(area));
+        });
+        // Campo recolhido (<details>): mede de novo ao abrir.
+        document.querySelectorAll(".sm-optional-field").forEach((box) => {
+            box.addEventListener("toggle", () => {
+                const area = box.querySelector("textarea");
+                if (area && box.open) autoGrow(area);
+            });
+        });
+
+        document.addEventListener("paste", (event) => {
+            const area = event.target.closest && event.target.closest("textarea");
+            if (!area || !event.clipboardData) return;
+            const html = event.clipboardData.getData("text/html");
+            const plain = event.clipboardData.getData("text/plain");
+            if (!html) return;
+            const text = htmlToText(html);
+            // Só troca quando o HTML traz mais quebras de linha do que o texto puro.
+            const breaks = (value) => (value.match(/\n/g) || []).length;
+            if (!text || breaks(text) <= breaks(plain)) return;
+            event.preventDefault();
+            const start = area.selectionStart;
+            const end = area.selectionEnd;
+            area.setRangeText(text, start, end, "end");
+            area.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         const board = document.querySelector("[data-sm-kanban]");
         if (board && board.dataset.kind === "calendar") setupCalendarKanban(board);
         else if (board) setupKanban(board);
+        document.querySelectorAll("[data-sm-kanban]").forEach(setupDragScroll);
 
         const grid = document.querySelector("[data-sm-calendar]");
         const page = document.querySelector("[data-social-page]");
@@ -859,5 +959,6 @@
         setupSideTabs();
         setupMenus();
         setupUnsavedGuard();
+        setupTextareas();
     });
 })();

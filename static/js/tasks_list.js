@@ -761,9 +761,25 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    /* Entrar em Tarefas sem filtro nenhum: já abre em "Minhas tarefas"
+       (só as não concluídas), para cada um focar no que é seu.
+       Desligar o atalho grava pessoas=todas na URL. */
+    const FILTER_PARAMS = URL_KEYS.filter(function (key) {
+        return ["visao", "message", "log_task", "nova"].indexOf(key) === -1;
+    });
+    const MINE_BY_DEFAULT = Boolean(mineButton && mineButton.hasAttribute("data-default-on"));
+
     function readUrlState() {
         const params = new URLSearchParams(window.location.search);
         const people = (params.get("pessoas") || "").split(",").filter(Boolean);
+        const noFilters = !FILTER_PARAMS.some(function (key) { return params.has(key); });
+
+        if (MINE_BY_DEFAULT && noFilters) {
+            people.push(currentUser);
+            if (statusFilter) {
+                params.set("status", "not_completed");
+            }
+        }
 
         peopleBoxes.forEach(function (box) {
             box.checked = people.indexOf(box.value) !== -1;
@@ -805,6 +821,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (people.length) {
             params.set("pessoas", people.join(","));
+        } else if (MINE_BY_DEFAULT) {
+            params.set("pessoas", "todas");
         }
 
         Object.keys(URL_SELECTS).forEach(function (key) {

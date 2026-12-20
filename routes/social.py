@@ -1028,17 +1028,24 @@ def register_social_routes(app, login_required):
         routine_clients = sp.list_routine_clients()
 
         if request.method == "POST" and request.form.get("form") == "routine":
-            days = {}
+            days, hours, owners = {}, {}, {}
+            valid_ids = _valid_user_ids(users)
             for client in routine_clients:
                 day, error = sp.parse_develop_day(
                     request.form.get(f"day_{client['id']}")
                 )
+                if not error:
+                    hours[client["id"]], error = sp.parse_calendar_hours(
+                        request.form.get(f"hours_{client['id']}")
+                    )
                 if error:
                     error = f"{client['name']}: {error}"
                     break
                 days[client["id"]] = day
+                owner = request.form.get(f"owner_{client['id']}") or None
+                owners[client["id"]] = owner if owner in valid_ids else None
             if not error:
-                sp.save_develop_days(days, current_user_id())
+                sp.save_develop_days(days, current_user_id(), hours, owners)
                 created = sp.run_calendar_routine(force=True)
                 message = "Dias do cronograma salvos."
                 if created:
@@ -1062,7 +1069,9 @@ def register_social_routes(app, login_required):
             approval_days=ss.get_default_approval_days(),
             max_approval_days=ss.MAX_APPROVAL_DAYS,
             routine_clients=routine_clients,
-            lookahead_day=sp.ROUTINE_LOOKAHEAD_DAY,
+            lead_days=sp.ROUTINE_LEAD_BUSINESS_DAYS,
+            max_develop_day=sp.MAX_DEVELOP_BUSINESS_DAY,
+            default_hours=sp.CALENDAR_TASK_HOURS,
             message=message,
             error=error,
         )

@@ -259,6 +259,13 @@
 
             {% elif post.status == "approved" %}
                 <form method="POST" action="{{ move }}">
+                    <input type="hidden" name="status" value="scheduled">
+                    <button class="btn btn-success w-100"><i class="bi bi-calendar-check"></i> Marcar como programado</button>
+                </form>
+                <p class="sm-hint mt-2">Aprovada pelo cliente: falta programar na plataforma.</p>
+
+            {% elif post.status == "scheduled" %}
+                <form method="POST" action="{{ move }}">
                     <input type="hidden" name="status" value="published">
                     <input type="url" name="link" class="form-control mb-2" placeholder="Link do post (opcional)">
                     <button class="btn btn-primary w-100"><i class="bi bi-megaphone"></i> Marcar como publicado</button>

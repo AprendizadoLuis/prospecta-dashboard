@@ -46,23 +46,29 @@
     <form method="POST" class="sm-panel sm-settings">
         <input type="hidden" name="form" value="routine">
         <h2>Dia do cronograma de cada cliente</h2>
-        <p class="sm-hint">Todo mês o sistema cria sozinho o cronograma do mês seguinte, com as peças pelos padrões do cliente, e a tarefa "Cronograma de &lt;mês&gt;" para o social media responsável, com prazo nesse dia. Exemplo: dia 1 → o cronograma de janeiro é feito em 1º de dezembro. As tarefas do mês aparecem todas de uma vez; a partir do dia {{ lookahead_day }} já aparecem as do mês seguinte. Deixe em branco para não criar automaticamente.</p>
+        <p class="sm-hint">Para cada cliente: o dia útil do mês anterior em que o cronograma deve estar pronto e as horas estimadas da tarefa. Exemplo: 1 → o cronograma de fevereiro vence no 1º dia útil de janeiro. O sistema cria sozinho o cronograma, com as peças pelos padrões do cliente, e a tarefa "Cronograma de &lt;mês&gt;" para o social media, {{ lead_days }} dias úteis antes do prazo, para dar para antecipar. Sábados, domingos e feriados não contam. Deixe o dia em branco para não criar automaticamente.</p>
         {% if routine_clients %}
         <table class="table table-sm align-middle sm-routine-table">
             <thead>
-                <tr><th>Cliente</th><th>Social media</th><th style="width: 8rem">Dia</th></tr>
+                <tr><th>Cliente</th><th>Social media</th><th style="width: 8rem">Dia útil</th><th style="width: 7rem">Horas</th></tr>
             </thead>
             <tbody>
                 {% for client in routine_clients %}
                 <tr>
                     <td><a href="{{ url_for('cliente_social', client_id=client.id) }}">{{ client.name }}</a></td>
-                    <td>{{ client.owner_name or "—" }}</td>
-                    <td><input type="number" min="1" max="31" name="day_{{ client.id }}" class="form-control form-control-sm" value="{{ client.develop_day or '' }}" aria-label="Dia do cronograma de {{ client.name }}"></td>
+                    <td>
+                        <select name="owner_{{ client.id }}" class="form-select form-select-sm" aria-label="Social media de {{ client.name }}">
+                            <option value="">—</option>
+                            {% for user in users %}<option value="{{ user.id }}" {% if client.owner_id == user.id|string %}selected{% endif %}>{{ user.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td><input type="number" min="1" max="{{ max_develop_day }}" name="day_{{ client.id }}" class="form-control form-control-sm" value="{{ client.develop_day or '' }}" placeholder="—" aria-label="Dia útil do cronograma de {{ client.name }}"></td>
+                    <td><input type="text" inputmode="decimal" name="hours_{{ client.id }}" class="form-control form-control-sm" value="{{ (client.hours|string).rstrip('0').rstrip('.').replace('.', ',') if client.hours else '' }}" placeholder="{{ default_hours }}" aria-label="Horas da tarefa de {{ client.name }}"></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
-        <button class="btn btn-primary">Salvar dias</button>
+        <button class="btn btn-primary">Salvar</button>
         {% else %}
         <p class="sm-hint">Nenhum cliente com Social media. Adicione o produto Social media no cadastro do cliente.</p>
         {% endif %}

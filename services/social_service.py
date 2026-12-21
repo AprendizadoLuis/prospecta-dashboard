@@ -1058,6 +1058,11 @@ def serialize_post(row, now=None, default_days=DEFAULT_APPROVAL_DAYS):
     )
     # Miniatura nas listas (capa, vídeo do Drive ou arquivo).
     post["cover_url"] = (post["preview"] or {}).get("thumb")
+    # Prévia na página da peça: a pasta do Drive (cards do carrossel) e a capa.
+    folder = _media_from_link(row.get("file_url"))
+    post["folder_embed"] = folder["embed_full"] if folder and folder["kind"] == "folder" else None
+    cover = _media_from_link(row.get("cover_link"))
+    post["cover_thumb"] = cover.get("thumb") if cover else None
     post["milestones"] = post_milestones(post)
     return post
 

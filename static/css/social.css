@@ -1772,3 +1772,25 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-collab-icon { color: #1864ab; font-size: 12px; margin-left: 4px; }
 .sm-collab-note { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #e7f5ff; color: #1864ab; font-size: 14px; }
 .sm-collab-note a { color: inherit; font-weight: 600; }
+
+/* Prévia do criativo na lateral da peça */
+.sm-preview-panel h2 { margin-bottom: 12px; }
+.sm-preview-media { position: relative; display: block; width: 100%; margin: 0 auto; overflow: hidden; border-radius: 12px; background: #0f1729; }
+.sm-preview-media.is-post { max-height: 560px; }
+.sm-preview-media.is-post img { height: auto; max-height: 560px; }
+.sm-preview-media.is-reel { aspect-ratio: 9 / 16; max-width: 300px; }
+.sm-preview-media img, .sm-preview-media video, .sm-preview-media iframe { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; }
+.sm-preview-badge { position: absolute; top: 8px; right: 8px; padding: 3px 8px; border-radius: 999px; background: rgba(15,23,41,.7); color: #fff; font-size: 12px; font-weight: 600; }
+.sm-preview-ig { width: 100%; overflow: hidden; border: 1px solid #e4eaf4; border-radius: 12px; background: #fff; }
+.sm-preview-ig iframe { display: block; width: 100%; height: 640px; border: 0; }
+.sm-preview-ig.is-ig-fallback { aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center; background: #0f1729; color: #fff; font-size: 32px; }
+.sm-preview-ig.is-ig-fallback img { width: 100%; height: 100%; object-fit: contain; }
+.sm-preview-open { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; font-weight: 600; }
+.sm-preview-sub { margin: 16px 0 8px; font-size: 14px; font-weight: 700; color: #1b2a4a; }
+.sm-preview-cover { display: block; width: 150px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; background: #0f1729; }
+.sm-preview-cover img { width: 100%; height: 100%; object-fit: cover; }
+.sm-preview-folder { height: 260px; overflow: hidden; border: 1px solid #e4eaf4; border-radius: 10px; }
+.sm-preview-folder iframe { width: 100%; height: 100%; border: 0; }
+.sm-preview-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 14px; border: 1px dashed #cfd8e6; border-radius: 12px; color: #6b7a90; text-align: center; font-size: 13px; }
+.sm-preview-empty i { font-size: 28px; }
+.sm-preview-empty p { margin: 0; }

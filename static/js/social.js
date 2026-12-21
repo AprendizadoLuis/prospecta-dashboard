@@ -712,6 +712,13 @@
         }
         if (data && (data.type === "MOUNTED" || data.type === "MEASURE") && event.source) {
             igMounted.add(event.source);
+            // Prévia da peça: o quadro fica da altura do post.
+            const height = data.details && Number(data.details.height);
+            if (data.type === "MEASURE" && height > 100) {
+                document.querySelectorAll(".sm-preview-ig iframe").forEach((frame) => {
+                    if (frame.contentWindow === event.source) frame.style.height = `${Math.ceil(height)}px`;
+                });
+            }
         }
     });
 

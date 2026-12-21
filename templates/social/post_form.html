@@ -231,6 +231,43 @@
     {% if not is_new %}
     <aside class="sm-side">
 
+        {% set pv = post.preview %}
+        {% set is_video = post.format == "video" %}
+        <section class="sm-panel sm-preview-panel" id="previa">
+            <h2>Prévia {{ "do Reels" if is_video else ("do carrossel" if post.format == "carousel" else ("dos stories" if post.format == "stories" else "do post")) }}</h2>
+            {% if pv and pv.kind == "instagram" %}
+            <div class="sm-preview-ig" {% if pv.fallback %}data-ig-fallback="{{ pv.fallback.thumb or '' }}"{% endif %}>
+                <iframe src="{{ pv.embed }}" scrolling="no" loading="lazy" title="Post no Instagram" allowtransparency="true"></iframe>
+            </div>
+            <a class="sm-preview-open" href="{{ pv.open }}" target="_blank" rel="noopener"><i class="bi bi-instagram"></i> Abrir no Instagram</a>
+            {% elif pv and pv.is_video and pv.kind == "drive" %}
+            <div class="sm-preview-media is-reel"><iframe src="{{ pv.embed_full }}" allow="autoplay; fullscreen" allowfullscreen loading="lazy" title="Vídeo no Drive"></iframe></div>
+            <a class="sm-preview-open" href="{{ pv.open }}" target="_blank" rel="noopener"><i class="bi bi-google"></i> Abrir o vídeo no Drive</a>
+            {% elif pv and pv.is_video and pv.kind == "video" %}
+            <div class="sm-preview-media is-reel"><video src="{{ pv.src }}" controls preload="metadata" {% if pv.thumb %}poster="{{ pv.thumb }}"{% endif %}></video></div>
+            {% elif pv and pv.thumb %}
+            <a class="sm-preview-media {{ 'is-reel' if is_video or post.format == 'stories' else 'is-post' }}" href="{{ pv.open }}" target="_blank" rel="noopener" title="Abrir o arquivo">
+                <img src="{{ pv.thumb }}" alt="Prévia de {{ post.code }}" referrerpolicy="no-referrer" loading="lazy">
+                {% if post.format == "carousel" %}<span class="sm-preview-badge"><i class="bi bi-collection"></i> Carrossel</span>{% endif %}
+            </a>
+            {% elif not post.folder_embed %}
+            <div class="sm-preview-empty">
+                <i class="bi {{ post.format_icon }}"></i>
+                <p>Salve o link {{ "do vídeo" if is_video else "da imagem" }} no Drive ou o link do post no Instagram para ver a prévia aqui.</p>
+            </div>
+            {% endif %}
+
+            {% if is_video and post.cover_thumb and not (pv and pv.kind == "instagram") %}
+            <h3 class="sm-preview-sub">Capa do Reels</h3>
+            <a class="sm-preview-cover" href="{{ post.cover_link }}" target="_blank" rel="noopener"><img src="{{ post.cover_thumb }}" alt="Capa" referrerpolicy="no-referrer" loading="lazy"></a>
+            {% endif %}
+
+            {% if post.folder_embed and not (pv and pv.kind == "instagram") and (post.format == "carousel" or not (pv and (pv.thumb or pv.is_video))) %}
+            <h3 class="sm-preview-sub">{{ "Cards do carrossel" if post.format == "carousel" else "Pasta do Drive" }}</h3>
+            <div class="sm-preview-folder"><iframe src="{{ post.folder_embed }}" loading="lazy" title="Pasta do Drive"></iframe></div>
+            {% endif %}
+        </section>
+
         <section class="sm-panel" id="etapa">
             <h2>Etapa</h2>
             <ol class="sm-steps">

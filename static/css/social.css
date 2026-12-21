@@ -1758,6 +1758,17 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 /* Collab: a peça aparece para mais de um cliente */
 .sm-badge-collab { background: #e7f5ff; color: #1864ab; }
 .sm-collab-field { grid-column: 1 / -1; }
-.sm-collab-list { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid #e4eaf4; border-radius: 10px; }
-.sm-collab-option { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.sm-collab-field { position: relative; max-width: 620px; }
+.sm-collab-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 42px; padding: 5px 8px; border: 1px solid #dee2e6; border-radius: 8px; background: #fff; cursor: text; }
+.sm-collab-box:focus-within { border-color: #86b7fe; box-shadow: 0 0 0 .2rem rgba(13,110,253,.15); }
+.sm-collab-chips { display: contents; }
+.sm-collab-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #e7f5ff; color: #1864ab; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sm-collab-remove { border: 0; background: none; color: inherit; font-size: 16px; line-height: 1; padding: 0 5px; border-radius: 999px; cursor: pointer; }
+.sm-collab-remove:hover { background: #d0ebff; }
+.sm-collab-search { flex: 1 1 160px; min-width: 120px; border: 0; outline: 0; padding: 4px 2px; font-size: 15px; background: transparent; }
+.sm-collab-results { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 240px; overflow: auto; background: #fff; border: 1px solid #e4eaf4; border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.12); }
+.sm-collab-results button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; font-size: 14px; }
+.sm-collab-results button:hover, .sm-collab-results button.is-active { background: #f1f5fb; }
 .sm-collab-icon { color: #1864ab; font-size: 12px; margin-left: 4px; }
+.sm-collab-note { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #e7f5ff; color: #1864ab; font-size: 14px; }
+.sm-collab-note a { color: inherit; font-weight: 600; }

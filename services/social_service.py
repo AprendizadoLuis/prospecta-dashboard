@@ -744,6 +744,8 @@ def apply_auto_approvals(now=None, force=False):
                 FROM social_calendars cal
                 LEFT JOIN social_client_settings s ON s.client_id = cal.client_id
                 WHERE cal.status = 'client' AND cal.client_since IS NOT NULL
+                  -- Cronograma só de collab segue o principal.
+                  AND EXISTS (SELECT 1 FROM social_posts own WHERE own.calendar_id = cal.id)
                 UNION ALL
                 SELECT 'post:' || p.status, p.id, p.client_since, s.approval_days
                 FROM social_posts p
@@ -784,6 +786,7 @@ def apply_auto_approvals(now=None, force=False):
                     continue
                 if is_calendar:
                     sync_calendar_posts(cur, str(row["id"]), "approved", None, at=due)
+                    sync_collab_calendars(cur, str(row["id"]))
 
                 target = {
                     ("calendar_id" if is_calendar else "post_id"): str(row["id"])
@@ -1212,7 +1215,13 @@ _CALENDAR_SELECT = """
             count(*) FILTER (
                 WHERE scheduled OR status IN ('scheduled', 'published')
             )::int AS m_scheduled
-        FROM social_posts WHERE calendar_id = cal.id
+        FROM social_posts sp
+        WHERE sp.calendar_id = cal.id
+           OR (sp.id IN (SELECT post_id FROM social_post_collabs
+                         WHERE client_id = cal.client_id)
+               AND sp.post_at >= cal.competence::timestamp AT TIME ZONE 'America/Sao_Paulo'
+               AND sp.post_at < (cal.competence + interval '1 month')::timestamp
+                                AT TIME ZONE 'America/Sao_Paulo')
     ) pc ON TRUE
     LEFT JOIN LATERAL (
         SELECT created_at FROM social_approval_events
@@ -1819,8 +1828,13 @@ def save_collabs(cur, post, collab_ids, actor_id):
     """Troca os clientes em collab da peça (o cliente principal fica fora)."""
     wanted = {c for c in collab_ids if c and c != str(post["client_id"])}
     current = set(post.get("collab_ids") or [])
-    if wanted == current:
-        return
+    if wanted != current:
+        _replace_collabs(cur, post, wanted, actor_id)
+    if wanted and post.get("post_at"):
+        ensure_collab_calendars(cur, post, wanted, actor_id)
+
+
+def _replace_collabs(cur, post, wanted, actor_id):
     cur.execute("DELETE FROM social_post_collabs WHERE post_id = %s", (post["id"],))
     for client_id in sorted(wanted):
         cur.execute(
@@ -1841,6 +1855,76 @@ def save_collabs(cur, post, collab_ids, actor_id):
         f"Collab com: {names}" if names else "Collab removida",
         post_id=post["id"],
     )
+
+
+_COLLAB_CALENDAR_FIELDS = (
+    "status", "status_changed_at", "sent_at", "client_since",
+    "approved_at", "approved_by", "auto_approved",
+)
+
+
+def ensure_collab_calendars(cur, post, client_ids, actor_id):
+    """
+    Cada cliente em collab tem o cronograma do mês da peça: quando não
+    tem, nasce um (sem tarefas, as peças são do cronograma principal),
+    na mesma etapa do cronograma da peça.
+    """
+    competence = competence_of(post["post_at"])
+    main_id = post.get("calendar_id")
+    created = 0
+    for client_id in sorted(client_ids):
+        if find_calendar(client_id, competence, cur):
+            continue
+        cur.execute(
+            """
+            INSERT INTO social_calendars
+                (client_id, competence, status, owner_id, develop_on, created_by)
+            SELECT %(client)s, %(competence)s, COALESCE(m.status, 'to_develop'),
+                   m.owner_id, m.develop_on, %(actor)s
+            FROM (SELECT 1) one
+            LEFT JOIN social_calendars m ON m.id = %(main)s::uuid
+            RETURNING id
+            """,
+            {"client": client_id, "competence": competence,
+             "actor": actor_id, "main": str(main_id) if main_id else None},
+        )
+        new_id = str(cur.fetchone()["id"])
+        _insert_event(
+            cur, actor_id, "created",
+            "Criado pela collab: as peças são do cronograma do cliente principal.",
+            calendar_id=new_id,
+        )
+        created += 1
+    if main_id:
+        sync_collab_calendars(cur, main_id)
+    return created
+
+
+def sync_collab_calendars(cur, calendar_id):
+    """
+    Cronogramas só de collab (sem peças próprias) acompanham a etapa do
+    cronograma de onde vêm as peças deles (mesmo mês).
+    """
+    sets = ", ".join(f"{f} = m.{f}" for f in _COLLAB_CALENDAR_FIELDS)
+    cur.execute(
+        f"""
+        UPDATE social_calendars oc
+        SET {sets}, updated_at = now()
+        FROM social_calendars m
+        WHERE m.id = %(id)s
+          AND oc.id <> m.id
+          AND oc.competence = m.competence
+          AND oc.status IS DISTINCT FROM m.status
+          AND NOT EXISTS (SELECT 1 FROM social_posts own WHERE own.calendar_id = oc.id)
+          AND EXISTS (
+              SELECT 1 FROM social_posts p
+              JOIN social_post_collabs pc ON pc.post_id = p.id
+              WHERE p.calendar_id = m.id AND pc.client_id = oc.client_id
+          )
+        """,
+        {"id": str(calendar_id)},
+    )
+    return cur.rowcount
 
 
 _RENUMBER_SQL = (
@@ -1893,7 +1977,8 @@ def create_post(data, actor_id):
             if data.get("collab_ids"):
                 save_collabs(
                     cur,
-                    {"id": post_id, "client_id": data["client_id"], "collab_ids": []},
+                    {"id": post_id, "client_id": data["client_id"], "collab_ids": [],
+                     "post_at": data["post_at"], "calendar_id": calendar_id},
                     data["collab_ids"],
                     actor_id,
                 )
@@ -2035,7 +2120,13 @@ def update_post(post, data, actor_id):
             sp.sync_post_drive(cur, post["id"], post.get("file_url"), data.get("file_url"))
 
             if "collab_ids" in data:
-                save_collabs(cur, post, data["collab_ids"], actor_id)
+                save_collabs(
+                    cur,
+                    {**post, "post_at": data["post_at"],
+                     "calendar_id": values.get("calendar_id", post.get("calendar_id"))},
+                    data["collab_ids"],
+                    actor_id,
+                )
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
 
@@ -2608,6 +2699,7 @@ def move_calendar(calendar, new_status, actor_id, role, comment=None):
                 calendar_id=calendar["id"],
             )
             sync_calendar_posts(cur, calendar["id"], new_status, actor_id)
+            sync_collab_calendars(cur, calendar["id"])
             sp.sync_calendar_task(cur, calendar["id"], actor_id)
         conn.commit()
 

@@ -795,10 +795,13 @@ def register_social_routes(app, login_required):
                     )
                 )
 
-        # As peças do cronograma e as collabs do cliente no mesmo mês; o
-        # andamento conta só as peças do próprio cronograma.
+        # As peças do cronograma e as collabs do cliente no mesmo mês: a
+        # peça é uma só e aparece no cronograma de cada cliente dela.
         posts = ss.list_posts({"calendar_id": calendar["id"], "with_collabs": True})
-        own_posts = [p for p in posts if p["calendar_id"] == calendar["id"]]
+        collab_sources = {}
+        for p in posts:
+            if p["calendar_id"] and p["calendar_id"] != calendar["id"]:
+                collab_sources.setdefault(p["calendar_id"], p["client_name"])
         feed = sorted(posts, key=lambda p: p["post_at"], reverse=True)
         previous, following = ss.calendar_neighbors(calendar)
         approver_id = sp.get_default_approver_id()
@@ -825,7 +828,9 @@ def register_social_routes(app, login_required):
                 }
                 for p in feed
             ],
-            progress=ss.progress_from_posts(own_posts),
+            progress=ss.progress_from_posts(posts),
+            collab_sources=collab_sources,
+            collab_only=bool(posts) and all(p["calendar_id"] != calendar["id"] for p in posts),
             events=ss.list_events(calendar_id=calendar["id"]),
             messages=ss.list_messages(calendar_id=calendar["id"]),
             tasks=sp.linked_tasks(calendar_id=calendar["id"]),

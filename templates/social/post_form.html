@@ -105,17 +105,26 @@
                     <label for="f-post_at" class="form-label">Data de postagem *</label>
                     <input id="f-post_at" type="datetime-local" name="post_at" class="form-control" value="{{ post.post_at_input or '' }}" required {% if not can_edit %}disabled{% endif %}>
                 </div>
-                <div class="sm-field sm-collab-field">
+                <div class="sm-field sm-collab-field" data-collab-picker data-main="{{ post.client_id or '' }}">
                     <input type="hidden" name="collab_present" value="1">
-                    <details class="sm-optional-field" {% if post.collab_ids %}open{% endif %}>
-                        <summary><i class="bi bi-plus-lg"></i> Collab com outros clientes{% if post.collab_names %}: {{ post.collab_names|join(', ') }}{% endif %}</summary>
-                        <div class="sm-collab-list">
-                            {% for client in collab_clients if client.id != post.client_id %}
-                            <label class="sm-collab-option"><input class="form-check-input" type="checkbox" name="collab_ids" value="{{ client.id }}" {% if client.id in (post.collab_ids or []) %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> {{ client.name }}</label>
+                    <label for="f-collab-search" class="form-label">Collab com outros clientes</label>
+                    <div class="sm-collab-box">
+                        <div class="sm-collab-chips">
+                            {% for client in collab_clients if client.id in (post.collab_ids or []) and client.id != post.client_id %}
+                            <span class="sm-collab-chip" data-id="{{ client.id }}"><input type="hidden" name="collab_ids" value="{{ client.id }}">{{ client.name }}{% if can_edit %}<button type="button" class="sm-collab-remove" aria-label="Tirar {{ client.name }}">&times;</button>{% endif %}</span>
                             {% endfor %}
                         </div>
-                        <p class="sm-hint">Uma peça só, do cliente principal: ela aparece também na lista e no cronograma dos clientes marcados.</p>
-                    </details>
+                        {% if can_edit %}
+                        <input id="f-collab-search" type="search" class="sm-collab-search" placeholder="Pesquisar cliente..." autocomplete="off">
+                        {% endif %}
+                    </div>
+                    {% if can_edit %}
+                    <ul class="sm-collab-results" hidden>
+                        {% for client in collab_clients %}
+                        <li><button type="button" data-id="{{ client.id }}" data-name="{{ client.name }}">{{ client.name }}</button></li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
                 </div>
                 <div class="sm-field">
                     <label for="f-pillar" class="form-label">Pilar / intenção</label>

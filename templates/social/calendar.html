@@ -76,6 +76,14 @@
     <p class="sm-warning"><i class="bi bi-hourglass-split"></i> Com o cliente. Se ele não responder, o cronograma é aprovado automaticamente em {{ calendar.auto_approve_at.strftime('%d/%m às %H:%M') }} ({{ calendar.approval_days }} dia(s) útil(eis)).</p>
     {% endif %}
 
+    {% if collab_sources %}
+    <p class="sm-collab-note"><i class="bi bi-people-fill"></i>
+        {% if collab_only %}Cronograma de collab: as peças são do{% else %}Também tem collabs do{% endif %}
+        {% for cal_id, name in collab_sources.items() %}<a href="{{ url_for('cronograma_social', calendar_id=cal_id) }}">cronograma de {{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
+        É o mesmo criativo: o que mudar lá muda aqui{% if collab_only %}, e a etapa acompanha a de lá{% endif %}.
+    </p>
+    {% endif %}
+
     {# ---------------- PROGRESSO ---------------- #}
     <section class="sm-panel sm-progress-panel {% if not calendar.approved %}is-muted-panel{% endif %}">
         <div class="sm-progress-title">

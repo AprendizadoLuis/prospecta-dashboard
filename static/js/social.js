@@ -353,6 +353,99 @@
 
     /* ---------- Formulários ---------- */
 
+    function setupCollabPicker() {
+        document.querySelectorAll("[data-collab-picker]").forEach((field) => {
+            const search = field.querySelector(".sm-collab-search");
+            const results = field.querySelector(".sm-collab-results");
+            const chips = field.querySelector(".sm-collab-chips");
+            if (!search || !results) return;
+            const clientSelect = document.getElementById("f-client");
+            const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+            const mainId = () => (clientSelect ? clientSelect.value : field.dataset.main) || "";
+            const chosen = () => new Set([...chips.querySelectorAll("[data-id]")].map((chip) => chip.dataset.id));
+            let active = -1;
+
+            const visible = () => [...results.querySelectorAll("button")].filter((b) => !b.parentElement.hidden);
+            const highlight = (index) => {
+                const items = visible();
+                items.forEach((b, i) => b.classList.toggle("is-active", i === index));
+                active = index;
+                if (items[index]) items[index].scrollIntoView({ block: "nearest" });
+            };
+            const render = () => {
+                const query = plain(search.value.trim());
+                const taken = chosen();
+                let shown = 0;
+                results.querySelectorAll("button").forEach((button) => {
+                    const ok = button.dataset.id !== mainId() && !taken.has(button.dataset.id)
+                        && plain(button.dataset.name).includes(query);
+                    button.parentElement.hidden = !ok;
+                    if (ok) shown += 1;
+                });
+                results.hidden = !shown;
+                highlight(shown ? 0 : -1);
+            };
+            const changed = () => field.closest("form")?.dispatchEvent(new Event("input", { bubbles: true }));
+            const add = (button) => {
+                const chip = document.createElement("span");
+                chip.className = "sm-collab-chip";
+                chip.dataset.id = button.dataset.id;
+                const hidden = document.createElement("input");
+                hidden.type = "hidden"; hidden.name = "collab_ids"; hidden.value = button.dataset.id;
+                const remove = document.createElement("button");
+                remove.type = "button"; remove.className = "sm-collab-remove";
+                remove.setAttribute("aria-label", "Tirar " + button.dataset.name);
+                remove.innerHTML = "&times;";
+                chip.append(hidden, document.createTextNode(button.dataset.name), remove);
+                chips.append(chip);
+                search.value = "";
+                results.hidden = true;
+                search.focus();
+                changed();
+            };
+
+            search.addEventListener("input", render);
+            search.addEventListener("focus", render);
+            search.addEventListener("keydown", (event) => {
+                const items = visible();
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    if (results.hidden) { render(); return; }
+                    const step = event.key === "ArrowDown" ? 1 : -1;
+                    highlight((active + step + items.length) % items.length);
+                } else if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (!results.hidden && items[active]) add(items[active]);
+                } else if (event.key === "Escape") {
+                    results.hidden = true;
+                } else if (event.key === "Backspace" && !search.value) {
+                    const last = chips.querySelector(".sm-collab-chip:last-child");
+                    if (last) { last.remove(); changed(); }
+                }
+            });
+            results.addEventListener("mousedown", (event) => event.preventDefault());
+            results.addEventListener("click", (event) => {
+                const button = event.target.closest("button[data-id]");
+                if (button) add(button);
+            });
+            chips.addEventListener("click", (event) => {
+                const remove = event.target.closest(".sm-collab-remove");
+                if (!remove) return;
+                remove.closest(".sm-collab-chip").remove();
+                changed();
+            });
+            search.addEventListener("blur", () => { results.hidden = true; });
+            field.querySelector(".sm-collab-box").addEventListener("click", (event) => {
+                if (event.target === event.currentTarget || event.target === chips) search.focus();
+            });
+            if (clientSelect) clientSelect.addEventListener("change", () => {
+                chips.querySelectorAll(".sm-collab-chip").forEach((chip) => {
+                    if (chip.dataset.id === clientSelect.value) chip.remove();
+                });
+            });
+        });
+    }
+
     function setupFormatToggle() {
         const select = document.querySelector("[data-format-select]");
         if (!select) return;
@@ -1073,6 +1166,7 @@
         setupInstagramEmbeds();
         const feed = document.querySelector("[data-sm-feed]");
         if (feed) setupFeed(feed);
+        setupCollabPicker();
         setupFormatToggle();
         setupGenerateForm();
         setupSideTabs();

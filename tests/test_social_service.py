@@ -361,3 +361,34 @@ def test_calendar_form():
     assert ss.parse_calendar_form(other, {ANA})[1] == "Pessoa inválida."
     bad_day = MultiDict([("develop_on", "x")])
     assert "inválida" in ss.parse_calendar_form(bad_day, {ANA})[1]
+
+
+def test_transfer_only_to_a_calendar_of_the_same_client(monkeypatch):
+    post = {
+        "id": "p1",
+        "client_id": "c1",
+        "calendar_id": "dez",
+        "competence": date(2026, 12, 1),
+        "post_at": datetime(2026, 12, 9, 12, 0, tzinfo=APP_TZ),
+    }
+    calendars = {
+        "jan": {"id": "jan", "client_id": "c1", "competence": date(2027, 1, 1)},
+        "dez": {"id": "dez", "client_id": "c1", "competence": date(2026, 12, 1)},
+        "outro": {"id": "outro", "client_id": "c2", "competence": date(2027, 1, 1)},
+    }
+    monkeypatch.setattr(ss, "get_calendar", lambda cid: calendars.get(cid))
+    moved = []
+    monkeypatch.setattr(
+        ss,
+        "reschedule_post",
+        lambda p, day, actor, transfer_to=None: moved.append((day, transfer_to["id"])) or day,
+    )
+
+    assert ss.transfer_post(post, "outro", date(2027, 1, 20), "u")[1]
+    assert ss.transfer_post(post, "dez", date(2026, 12, 20), "u")[1]
+    assert ss.transfer_post(post, "jan", None, "u")[1]
+    assert "janeiro" in ss.transfer_post(post, "jan", date(2027, 2, 1), "u")[1]
+    assert not moved
+
+    assert ss.transfer_post(post, "jan", date(2027, 1, 20), "u") == (date(2027, 1, 20), None)
+    assert moved == [(date(2027, 1, 20), "jan")]

@@ -1174,6 +1174,7 @@
         const feed = document.querySelector("[data-sm-feed]");
         if (feed) setupFeed(feed);
         setupCollabPicker();
+    setupTransfer();
         setupFormatToggle();
         setupGenerateForm();
         setupSideTabs();
@@ -1182,3 +1183,17 @@
         setupTextareas();
     });
 })();
+
+// Transferir peça: o dia acompanha o mês do cronograma escolhido.
+function setupTransfer() {
+    document.querySelectorAll("[data-transfer]").forEach((form) => {
+        const select = form.querySelector("select[name=calendar_id]");
+        const input = form.querySelector("input[name=date]");
+        select.addEventListener("change", () => {
+            const option = select.selectedOptions[0];
+            input.min = option.dataset.first;
+            input.max = option.dataset.last;
+            input.value = option.dataset.suggested;
+        });
+    });
+}

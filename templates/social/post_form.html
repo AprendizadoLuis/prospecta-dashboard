@@ -390,6 +390,29 @@
         </section>
         {% endif %}
 
+        {% if can_edit and transfer_targets %}
+        <section class="sm-panel" id="transferir">
+            <h2>Transferir para outro cronograma</h2>
+            <form method="POST" action="{{ url_for('transferir_peca_social', post_id=post.id) }}" class="sm-transfer" data-transfer>
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <label class="sm-field">
+                    <span>Cronograma de {{ post.client_name }}</span>
+                    <select name="calendar_id" class="form-select form-select-sm" required>
+                        {% for target in transfer_targets %}
+                        <option value="{{ target.id }}" data-first="{{ target.first }}" data-last="{{ target.last }}" data-suggested="{{ target.suggested }}">{{ target.label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="sm-field">
+                    <span>Novo dia da postagem</span>
+                    <input type="date" name="date" class="form-control form-control-sm" value="{{ transfer_targets[0].suggested }}" min="{{ transfer_targets[0].first }}" max="{{ transfer_targets[0].last }}" required>
+                </label>
+                <button class="btn btn-sm btn-outline-primary" onclick="return confirm('Transferir a peça {{ post.code }} para o cronograma escolhido? Ela ganha o código do novo mês e o horário continua o mesmo.')"><i class="bi bi-arrow-left-right"></i> Transferir</button>
+            </form>
+            <p class="sm-hint">O horário continua o mesmo; o código muda para o do novo mês.</p>
+        </section>
+        {% endif %}
+
         {% if can_edit %}
         <form method="POST" action="{{ url_for('excluir_peca_social', post_id=post.id) }}" onsubmit="return confirm('Excluir a peça {{ post.code }}? O histórico dela também é apagado.')">
             <input type="hidden" name="next" value="{{ next_url }}">

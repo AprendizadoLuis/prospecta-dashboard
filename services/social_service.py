@@ -2205,7 +2205,56 @@ def update_post_field(post, field, value, actor_id, valid_user_ids):
     return None
 
 
-def reschedule_post(post, new_day, actor_id):
+def transfer_targets(post):
+    """Outros cronogramas do mesmo cliente, para transferir a peça."""
+    with get_db_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, competence FROM social_calendars
+            WHERE client_id = %s AND competence <> %s
+            ORDER BY competence
+            """,
+            (str(post["client_id"]), post["competence"]),
+        ).fetchall()
+
+    targets = []
+    for row in rows:
+        competence = row[1]
+        day = min(local(post["post_at"]).day, month_end(competence).day)
+        targets.append(
+            {
+                "id": str(row[0]),
+                "label": competence_name(competence).capitalize(),
+                "first": competence.isoformat(),
+                "last": month_end(competence).isoformat(),
+                "suggested": competence.replace(day=day).isoformat(),
+            }
+        )
+    return targets
+
+
+def transfer_post(post, calendar_id, new_day, actor_id):
+    """
+    Passa a peça para outro cronograma do mesmo cliente: a data vai para
+    o mês dele (horário mantido) e a peça ganha o código do novo mês.
+    Retorna (post_at, erro).
+    """
+    calendar = get_calendar(calendar_id) if calendar_id else None
+    if not calendar or calendar["client_id"] != str(post["client_id"]):
+        return None, "Escolha um cronograma do mesmo cliente."
+    if calendar["id"] == post.get("calendar_id"):
+        return None, "A peça já está nesse cronograma."
+    if not new_day:
+        return None, "Escolha o dia da postagem."
+    if month_start(new_day) != calendar["competence"]:
+        return None, (
+            "O dia precisa ser de "
+            f"{competence_name(calendar['competence'])}."
+        )
+    return reschedule_post(post, new_day, actor_id, transfer_to=calendar), None
+
+
+def reschedule_post(post, new_day, actor_id, transfer_to=None):
     """Arrastar no calendário: muda o dia e mantém o horário."""
     post_at = datetime.combine(new_day, post["post_at"].timetz())
     post_at = post_at.replace(tzinfo=APP_TZ)
@@ -2230,11 +2279,19 @@ def reschedule_post(post, new_day, actor_id):
                 """,
                 values,
             )
+            notes = []
+            if transfer_to:
+                notes.append(
+                    "Transferida para o cronograma de "
+                    f"{competence_name(transfer_to['competence'])}"
+                )
+            if values.get("code"):
+                notes.append(f"Novo código: {values['code']}")
             _insert_event(
                 cur,
                 actor_id,
                 "rescheduled",
-                f"Novo código: {values['code']}" if values.get("code") else None,
+                ". ".join(notes) or None,
                 post_id=post["id"],
                 from_value=_fmt_moment(post["post_at"]),
                 to_value=_fmt_moment(post_at),
@@ -2242,6 +2299,16 @@ def reschedule_post(post, new_day, actor_id):
             from services import social_planning as sp
 
             sp.reschedule_check_task(cur, post["id"], post_at)
+
+            # Collab: o cliente da collab ganha o cronograma do novo mês.
+            if values.get("code") and post.get("collab_ids"):
+                ensure_collab_calendars(
+                    cur,
+                    {**post, "post_at": post_at,
+                     "calendar_id": values.get("calendar_id")},
+                    post["collab_ids"],
+                    actor_id,
+                )
         conn.commit()
 
     return post_at

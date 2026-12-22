@@ -547,6 +547,7 @@ def register_social_routes(app, login_required):
             origins=ss.ORIGINS,
             collab_clients=_collab_clients(),
             can_edit=can_edit,
+            transfer_targets=ss.transfer_targets(post) if can_edit else [],
             can_review=ss.can_decide_review(post, current_user_id(), current_role()),
             next_status=ss.next_status(post),
             arrow_status=ss.arrow_status(post),
@@ -749,6 +750,40 @@ def register_social_routes(app, login_required):
                 "post_at": post_at.isoformat(),
                 "code": fresh["code"] if fresh else post["code"],
             }
+        )
+
+    @app.route("/social/pecas/<uuid:post_id>/transferir", methods=["POST"])
+    @login_required
+    def transferir_peca_social(post_id):
+        post = ss.get_post(post_id)
+        if not post:
+            return redirect(url_for("social", error="Peça não encontrada."))
+        back = request.form.get("next") or None
+        if not ss.can_edit(current_role()):
+            error = "Você não tem permissão para transferir peças."
+        else:
+            _, error = ss.transfer_post(
+                post,
+                request.form.get("calendar_id"),
+                ss.parse_date(request.form.get("date")),
+                current_user_id(),
+            )
+        if error:
+            return redirect(
+                url_for("peca_social", post_id=post_id, error=error, next=back)
+            )
+        fresh = ss.get_post(post_id)
+        return redirect(
+            url_for(
+                "peca_social",
+                post_id=post_id,
+                message=f"Peça transferida: agora é {fresh['code']}.",
+                next=(
+                    url_for("cronograma_social", calendar_id=fresh["calendar_id"])
+                    if fresh.get("calendar_id")
+                    else back
+                ),
+            )
         )
 
     @app.route("/social/pecas/<uuid:post_id>/excluir", methods=["POST"])

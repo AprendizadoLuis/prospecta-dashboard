@@ -7,11 +7,12 @@ Rotas de acesso que complementam o login e o cadastro do app.py:
 """
 
 import secrets
+import time
 from datetime import timedelta
 
 from flask import redirect, render_template, request, session, url_for
 
-from services.auth_service import get_active_user_by_email
+from services.auth_service import get_active_user_by_email, get_db_connection
 from services.google_calendar_service import (
     GoogleCalendarError,
     build_login_url,
@@ -55,6 +56,39 @@ def start_user_session(user, remember=False):
     session["user_email"] = user["email"]
     session["user_role"] = user["role"]
     session["user_avatar_url"] = user.get("avatar_url")
+
+
+ROLE_REFRESH_SECONDS = 60
+
+
+def refresh_user_session():
+    """
+    Relê o papel do usuário no banco (no máximo uma vez por minuto): quem
+    teve o acesso mudado não precisa sair e entrar de novo. Retorna False
+    se o usuário foi desativado (a sessão é encerrada).
+    """
+    now = time.time()
+    if now - (session.get("role_checked_at") or 0) < ROLE_REFRESH_SECONDS:
+        return True
+    try:
+        with get_db_connection() as conn:
+            row = conn.execute(
+                "SELECT role, is_active FROM users WHERE id::text = %s",
+                (str(session.get("user_id")),),
+            ).fetchone()
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERRO AO ATUALIZAR A SESSÃO: {exc}")
+        return True
+    session["role_checked_at"] = now
+    if not row:
+        return True
+    role, is_active = row
+    if not is_active:
+        session.clear()
+        return False
+    if role and session.get("user_role") != role:
+        session["user_role"] = role
+    return True
 
 
 def login_notice(error=None, message=None):

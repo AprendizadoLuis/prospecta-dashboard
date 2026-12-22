@@ -24,6 +24,7 @@ from routes.agenda import register_agenda_routes
 from routes.auth import (
     google_login_available,
     pop_login_notice,
+    refresh_user_session,
     register_auth_routes,
     start_user_session,
 )
@@ -213,6 +214,9 @@ def login_required(view):
     def wrapped_view(*args, **kwargs):
 
         if "user_id" not in session:
+            return redirect(url_for("login"))
+
+        if not refresh_user_session():
             return redirect(url_for("login"))
 
         return view(*args, **kwargs)

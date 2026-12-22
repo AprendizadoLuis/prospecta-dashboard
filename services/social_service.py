@@ -2254,7 +2254,12 @@ def delete_post(post_id):
 
 
 def can_decide_review(post, user_id, role):
-    """Quem passa a peça da Revisão interna adiante (ou reprova)."""
+    """
+    Quem passa a peça da Revisão interna adiante (ou reprova): o aprovador
+    da peça e, sempre, os administradores.
+    """
+    if role == "admin":
+        return True
     if post.get("approver_id"):
         return post["approver_id"] == str(user_id)
     return role in FALLBACK_APPROVER_ROLES
@@ -2460,7 +2465,7 @@ def reject_review(post, actor_id, role, comment):
 
 def can_decide_calendar_review(user_id, role, approver_id=None):
     """Quem aprova o cronograma internamente (supervisor)."""
-    if approver_id and str(approver_id) == str(user_id):
+    if role == "admin" or (approver_id and str(approver_id) == str(user_id)):
         return True
     return role in FALLBACK_APPROVER_ROLES
 

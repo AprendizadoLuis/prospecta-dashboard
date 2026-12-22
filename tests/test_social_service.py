@@ -158,7 +158,7 @@ def test_move_rules_that_need_no_database():
         post(status="script"), "recording", ANA, "social_media"
     )[1]
     assert "Só Bia" in move(
-        post(status="internal_review"), "client", ANA, "admin"
+        post(status="internal_review"), "client", ANA, "coordenador"
     )[1]
     assert "Só peças na Revisão interna (reprovadas) ou com o cliente" in move(
         post(status="design"), "adjustments", ANA, "social_media", comment="x"
@@ -167,7 +167,9 @@ def test_move_rules_that_need_no_database():
 
 def test_who_decides_the_internal_review():
     assert ss.can_decide_review(post(), BIA, "designer")
-    assert not ss.can_decide_review(post(), ANA, "admin")
+    assert not ss.can_decide_review(post(), ANA, "coordenador")
+    # Administrador decide sempre, mesmo com outro aprovador na peça.
+    assert ss.can_decide_review(post(), ANA, "admin")
     no_approver = post(approver_id=None)
     assert ss.can_decide_review(no_approver, ANA, "coordenador")
     assert not ss.can_decide_review(no_approver, ANA, "social_media")

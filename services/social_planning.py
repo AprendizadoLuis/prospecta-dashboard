@@ -1636,7 +1636,8 @@ def run_calendar_routine(today=None, force=False):
                 SELECT s.*
                 FROM social_client_settings s
                 JOIN clients c ON c.id = s.client_id
-                WHERE s.develop_day IS NOT NULL AND c.is_active
+                WHERE s.develop_day IS NOT NULL
+                  AND (c.is_active OR c.status = 'draft')
                 """
             )
             rows = cur.fetchall()

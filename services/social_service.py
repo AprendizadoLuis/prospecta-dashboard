@@ -2885,7 +2885,10 @@ def month_grid(first_day):
 
 
 def social_clients():
-    """Clientes ativos com Social media contratado (e o responsável)."""
+    """
+    Clientes com Social media contratado (e o responsável): ativos e em
+    rascunho (cliente ainda em cadastro já entra no Social media).
+    """
     with get_db_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
@@ -2895,7 +2898,7 @@ def social_clients():
                 FROM clients c
                 JOIN client_products cp ON cp.client_id = c.id
                 JOIN products p ON p.id = cp.product_id
-                WHERE COALESCE(c.is_active, TRUE)
+                WHERE (COALESCE(c.is_active, TRUE) OR c.status = 'draft')
                   AND (
                       p.default_role = 'social_media'
                       OR lower(p.name) LIKE '%%social%%'

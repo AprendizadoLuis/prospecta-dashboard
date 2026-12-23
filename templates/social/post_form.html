@@ -101,9 +101,38 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="sm-field">
-                    <label for="f-post_at" class="form-label">Data de postagem *</label>
+                <div class="sm-field sm-post-at-field">
+                    <div class="sm-post-at-label">
+                        <label for="f-post_at" class="form-label">Data de postagem *</label>
+                        {% if not is_new and can_edit %}
+                        <button type="button" class="sm-transfer-toggle" data-transfer-toggle aria-expanded="false" aria-controls="smTransferBox" title="Transferir para outro cronograma do cliente"><i class="bi bi-arrow-left-right"></i> Transferir</button>
+                        {% endif %}
+                    </div>
                     <input id="f-post_at" type="datetime-local" name="post_at" class="form-control" value="{{ post.post_at_input or '' }}" required {% if not can_edit %}disabled{% endif %}>
+                    {% if not is_new and can_edit %}
+                    <div class="sm-transfer-box" id="smTransferBox" data-transfer hidden>
+                        {% if transfer_targets %}
+                        <div class="sm-transfer-fields">
+                            <label>
+                                <span>Cronograma de {{ post.client_name }}</span>
+                                <select name="calendar_id" form="smTransferForm" class="form-select form-select-sm" required>
+                                    {% for target in transfer_targets %}
+                                    <option value="{{ target.id }}" data-first="{{ target.first }}" data-last="{{ target.last }}" data-suggested="{{ target.suggested }}">{{ target.label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </label>
+                            <label>
+                                <span>Novo dia da postagem</span>
+                                <input type="date" name="date" form="smTransferForm" class="form-control form-control-sm" value="{{ transfer_targets[0].suggested }}" min="{{ transfer_targets[0].first }}" max="{{ transfer_targets[0].last }}" required>
+                            </label>
+                            <button type="submit" form="smTransferForm" class="btn btn-sm btn-primary"><i class="bi bi-arrow-left-right"></i> Transferir</button>
+                        </div>
+                        <p class="sm-hint">O horário continua o mesmo e a peça ganha o código do novo mês. Salve antes o que mudou no formulário.</p>
+                        {% else %}
+                        <p class="sm-hint">{{ post.client_name }} ainda não tem outro cronograma. Crie o cronograma do mês em Cronogramas e volte aqui para transferir.</p>
+                        {% endif %}
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="sm-field sm-collab-field" data-collab-picker data-main="{{ post.client_id or '' }}">
                     <input type="hidden" name="collab_present" value="1">
@@ -390,30 +419,11 @@
         </section>
         {% endif %}
 
-        {% if can_edit and transfer_targets %}
-        <section class="sm-panel" id="transferir">
-            <h2>Transferir para outro cronograma</h2>
-            <form method="POST" action="{{ url_for('transferir_peca_social', post_id=post.id) }}" class="sm-transfer" data-transfer>
-                <input type="hidden" name="next" value="{{ next_url }}">
-                <label class="sm-field">
-                    <span>Cronograma de {{ post.client_name }}</span>
-                    <select name="calendar_id" class="form-select form-select-sm" required>
-                        {% for target in transfer_targets %}
-                        <option value="{{ target.id }}" data-first="{{ target.first }}" data-last="{{ target.last }}" data-suggested="{{ target.suggested }}">{{ target.label }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
-                <label class="sm-field">
-                    <span>Novo dia da postagem</span>
-                    <input type="date" name="date" class="form-control form-control-sm" value="{{ transfer_targets[0].suggested }}" min="{{ transfer_targets[0].first }}" max="{{ transfer_targets[0].last }}" required>
-                </label>
-                <button class="btn btn-sm btn-outline-primary" onclick="return confirm('Transferir a peça {{ post.code }} para o cronograma escolhido? Ela ganha o código do novo mês e o horário continua o mesmo.')"><i class="bi bi-arrow-left-right"></i> Transferir</button>
-            </form>
-            <p class="sm-hint">O horário continua o mesmo; o código muda para o do novo mês.</p>
-        </section>
-        {% endif %}
 
         {% if can_edit %}
+        <form method="POST" action="{{ url_for('transferir_peca_social', post_id=post.id) }}" id="smTransferForm" onsubmit="return confirm('Transferir a peça {{ post.code }} para o cronograma escolhido? Ela ganha o código do novo mês e o horário continua o mesmo.')">
+            <input type="hidden" name="next" value="{{ next_url }}">
+        </form>
         <form method="POST" action="{{ url_for('excluir_peca_social', post_id=post.id) }}" onsubmit="return confirm('Excluir a peça {{ post.code }}? O histórico dela também é apagado.')">
             <input type="hidden" name="next" value="{{ next_url }}">
             <button class="btn btn-sm btn-link text-danger"><i class="bi bi-trash"></i> Excluir peça</button>

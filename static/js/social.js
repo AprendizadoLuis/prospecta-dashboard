@@ -1186,9 +1186,29 @@
 
 // Transferir peça: o dia acompanha o mês do cronograma escolhido.
 function setupTransfer() {
+    document.querySelectorAll("[data-transfer-toggle]").forEach((button) => {
+        const box = document.getElementById(button.getAttribute("aria-controls"));
+        if (!box) return;
+        button.addEventListener("click", () => {
+            box.hidden = !box.hidden;
+            button.setAttribute("aria-expanded", String(!box.hidden));
+            if (!box.hidden) box.querySelector("select, input")?.focus();
+        });
+        const close = () => {
+            box.hidden = true;
+            button.setAttribute("aria-expanded", "false");
+        };
+        document.addEventListener("click", (event) => {
+            if (!box.hidden && !box.contains(event.target) && !button.contains(event.target)) close();
+        });
+        box.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { close(); button.focus(); }
+        });
+    });
     document.querySelectorAll("[data-transfer]").forEach((form) => {
         const select = form.querySelector("select[name=calendar_id]");
         const input = form.querySelector("input[name=date]");
+        if (!select || !input) return;
         select.addEventListener("change", () => {
             const option = select.selectedOptions[0];
             input.min = option.dataset.first;

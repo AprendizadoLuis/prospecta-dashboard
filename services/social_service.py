@@ -1826,7 +1826,71 @@ def parse_post_form(form, valid_user_ids, clients_ids=None):
             }
         )
 
+    if form.get("number") is not None:
+        try:
+            number = int(str(form.get("number")).strip())
+        except ValueError:
+            number = 0
+        if not 1 <= number <= 999:
+            return None, "Informe o número do criativo (de 1 a 999)."
+        data["number"] = number
+
     return data, None
+
+
+def rename_post_code(cur, post_id, old_code, new_code, actor_id, note):
+    """Registra a troca de código e renomeia as tarefas da peça."""
+    _insert_event(
+        cur,
+        actor_id,
+        "rescheduled",
+        f"Novo código: {new_code} ({note})",
+        post_id=str(post_id),
+        from_value=old_code,
+        to_value=new_code,
+    )
+    cur.execute(
+        """
+        UPDATE tasks t SET title = replace(t.title, %s, %s), updated_at = now()
+        FROM social_task_links l
+        WHERE l.task_id = t.id AND l.post_id = %s AND t.title LIKE %s
+        """,
+        (old_code + " ", new_code + " ", str(post_id), old_code + " %"),
+    )
+
+
+def change_post_number(cur, post, number, actor_id):
+    """
+    Muda o número do criativo no mesmo mês; se outro criativo do cliente
+    já tinha esse número, os dois trocam.
+    """
+    competence = post["competence"]
+    start = datetime.combine(competence, time.min, APP_TZ)
+    end = datetime.combine(add_months(competence, 1), time.min, APP_TZ)
+    cur.execute(
+        """
+        SELECT id, code FROM social_posts
+        WHERE client_id = %s AND number = %s AND id <> %s
+          AND post_at >= %s AND post_at < %s
+        """,
+        (str(post["client_id"]), number, str(post["id"]), start, end),
+    )
+    others = cur.fetchall()
+    new_code = post_code(number, competence)
+    old_code = post_code(post["number"], competence)
+    for other in others:
+        cur.execute(
+            "UPDATE social_posts SET number = %s, code = %s, updated_at = now() WHERE id = %s",
+            (post["number"], old_code, other["id"]),
+        )
+        rename_post_code(cur, other["id"], other["code"], old_code, actor_id,
+                         f"trocou de número com o {new_code}")
+    cur.execute(
+        "UPDATE social_posts SET number = %s, code = %s, updated_at = now() WHERE id = %s",
+        (number, new_code, str(post["id"])),
+    )
+    rename_post_code(cur, post["id"], post["code"], new_code, actor_id,
+                     "número ajustado à mão")
 
 
 def save_collabs(cur, post, collab_ids, actor_id):
@@ -2134,6 +2198,19 @@ def update_post(post, data, actor_id):
                 )
 
             _log_people_changes(cur, actor_id, post, data, PERSON_LABELS, **target)
+
+            # Número ajustado à mão (só no mesmo mês; mudar de mês renumera).
+            if (
+                not extra.startswith(_RENUMBER_SQL)
+                and data.get("number")
+                and data["number"] != post.get("number")
+            ):
+                change_post_number(cur, post, data["number"], actor_id)
+
+            # Já em Design e edição: designer/editor definido depois de mudar
+            # a etapa também ganha a tarefa (a etapa só cria na entrada).
+            if (new_status or post["status"]) == "design":
+                sp.sync_design_tasks(cur, post["id"], actor_id)
 
             notes = _changed_fields(post, data)
             for field, on, off in (

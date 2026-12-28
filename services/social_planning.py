@@ -894,6 +894,17 @@ def _post_task_specs(post):
         )
 
 
+def sync_design_tasks(cur, post_id, actor_id):
+    """
+    Peça em Design e edição: cria a tarefa do designer/editor que ainda
+    não existe (ex.: a pessoa foi escolhida depois de mudar a etapa).
+    """
+    post = ss.get_post(post_id, cur)
+    if not post or post["status"] != "design":
+        return 0
+    return create_post_tasks(cur, post, actor_id)
+
+
 def create_post_tasks(cur, post, actor_id):
     cur.execute(
         "SELECT kind FROM social_task_links WHERE post_id = %s",

@@ -392,3 +392,13 @@ def test_transfer_only_to_a_calendar_of_the_same_client(monkeypatch):
 
     assert ss.transfer_post(post, "jan", date(2027, 1, 20), "u") == (date(2027, 1, 20), None)
     assert moved == [(date(2027, 1, 20), "jan")]
+
+
+def test_post_form_reads_the_creative_number():
+    base = {"format": "static", "post_at": "2027-01-04T12:05"}
+    data, error = ss.parse_post_form(MultiDict({**base, "number": "7"}), set())
+    assert error is None and data["number"] == 7
+    data, error = ss.parse_post_form(MultiDict(base), set())
+    assert error is None and "number" not in data
+    assert ss.parse_post_form(MultiDict({**base, "number": "0"}), set())[1]
+    assert ss.parse_post_form(MultiDict({**base, "number": "x"}), set())[1]

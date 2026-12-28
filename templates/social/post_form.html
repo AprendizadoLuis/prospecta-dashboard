@@ -93,6 +93,17 @@
                     </select>
                 </div>
                 {% endif %}
+                {% if not is_new %}
+                <div class="sm-field">
+                    <label for="f-number" class="form-label">Nome do criativo</label>
+                    <div class="input-group">
+                        <span class="input-group-text">CRIATIVO</span>
+                        <input id="f-number" type="number" name="number" min="1" max="999" class="form-control" value="{{ post.number }}" {% if not can_edit %}disabled{% endif %}>
+                        <span class="input-group-text">{{ post.competence_label }}</span>
+                    </div>
+                    <small class="sm-hint">Se outro criativo do mês já tem esse número, os dois trocam.</small>
+                </div>
+                {% endif %}
                 <div class="sm-field">
                     <label for="f-format" class="form-label">Formato *</label>
                     <select id="f-format" name="format" class="form-select" data-format-select {% if not can_edit %}disabled{% endif %}>

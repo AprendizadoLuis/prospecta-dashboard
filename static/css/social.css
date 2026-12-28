@@ -263,7 +263,7 @@
 .sm-status-adjustments { background: #fff8db; color: #8a6d00; }
 .sm-status-approved { background: #fff0f6; color: #c2255c; }
 .sm-status-scheduled { background: #ebfbee; color: #2f9e44; }
-.sm-status-published { background: #d3f9d8; color: #1b7a2f; }
+.sm-status-published { background: #2b8a3e; color: #fff; }
 
 .sm-cal-draft, .sm-cal-none { background: #eef1f6; color: #66758e; }
 .sm-cal-internal_review { background: #f3f0ff; color: #6741d9; }
@@ -1719,7 +1719,7 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-published-list > summary::-webkit-details-marker { display: none; }
 .sm-published-list > summary span { font-weight: 400; color: #7a879c; font-size: 13px; }
 .sm-published-list[open] > summary { margin-bottom: 10px; }
-.sm-published-list .sm-list-table { opacity: .85; }
+.sm-published-list .sm-list-table td { color: #5b6678; }
 
 /* Kanban: clicar no fundo e arrastar rola as colunas. */
 .sm-kanban { cursor: grab; }
@@ -1806,3 +1806,13 @@ body.sm-resizing, body.sm-resizing * { cursor: col-resize !important; user-selec
 .sm-transfer-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #334155; }
 .sm-transfer-fields .btn { align-self: flex-start; }
 .sm-transfer-box .sm-hint { margin: 8px 0 0; }
+
+/* Publicado: verde cheio (destaca do "Programado", verde claro). */
+.sm-inline-status[data-saved="published"],
+.sm-inline-status[data-saved="published"]:hover {
+    background-color: #2b8a3e;
+    color: #fff;
+    border-color: #2b8a3e;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
+}
+.sm-inline-status[data-saved="published"] option { background: #fff; color: #1d2433; }
